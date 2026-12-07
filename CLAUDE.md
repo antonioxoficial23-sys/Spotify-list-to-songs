@@ -7,11 +7,12 @@ Interfaz y mensajes al usuario en español.
 - `listacd/spotify.py` lee la lista (API con claves o página embed, máx. 100).
 - `listacd/matcher.py` busca en YouTube Music y puntúa coincidencias.
 - `listacd/downloader.py` descarga original (yt-dlp), volumen, conversión ffmpeg, etiquetas.
+- `listacd/duplicados.py` repetidas exactas (se quitan) y dudas (mismo título, distinto artista).
 - `listacd/core.py` `run_job()`: orquesta y emite `Event`s; reparte en discos.
 - `listacd/cd.py` reparto en discos y `.cue`. `listacd/burner.py` grabación y borrado IMAPI2 (solo Windows).
 - `listacd/disc_reader.py` lee un CD (MP3: etiquetas; audio: `.cda` → historial o MusicBrainz).
   `listacd/history.py` apunta cada disco grabado (para reconocerlo al leerlo).
-- `listacd/web/` interfaz principal (HTML/CSS/JS) y `listacd/webapp.py` su puente (`Api`, eventos con `poll()`).
+- `listacd/web/` interfaz principal (HTML/CSS/JS; `app.css` se genera con `python3 tools/fusionar_css.py` desde `docs/bocetos/` + `extra.css`) y `listacd/webapp.py` su puente (`Api`, eventos con `poll()`).
 - `listacd/gui.py` ventana clásica de reserva (si falta WebView2). `listacd/cli.py` entrada (+ `--selftest`).
 - Diseño: `docs/diseno.md` (concepto). Para cambios visuales usa la skill `diseno-listacd`
   (tokens, estados, WCAG 2.2 AA y lista de control) y, para ideas nuevas, `frontend-design`.

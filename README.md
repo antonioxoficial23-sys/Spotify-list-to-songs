@@ -2,8 +2,9 @@
 
 **Pasa listas de Spotify a CDs para el coche, con la mejor calidad posible.**
 
-Pegas el enlace de una lista, eliges el tipo de CD y la app descarga las canciones, las prepara
-y graba los discos con tu grabadora. Si la lista no cabe en un CD, la reparte sola en varios.
+Pegas el enlace de una lista, ListaCD quita las canciones repetidas (y te pregunta si duda),
+eliges el tipo de CD y la app descarga las canciones, las prepara y graba los discos con tu
+grabadora. Si la lista no cabe en un CD, la reparte sola en varios.
 
 ![ListaCD en acción: se carga una lista, se preparan las canciones y se graba el primer disco](docs/capturas/demo.gif)
 
@@ -24,8 +25,14 @@ Todo va incluido (ffmpeg, etc.); no hay que instalar nada más.
 ## Cómo se usa
 
 1. En Spotify: **⋯** en la lista → **Compartir** → **Copiar enlace**.
-2. En ListaCD pulsa **Pegar** (o pega el enlace y pulsa *Cargar lista*).
-3. Elige el **tipo de CD**:
+2. En ListaCD, pestaña **1. Lista**, pulsa **Pegar** (o pega el enlace y pulsa *Cargar lista*).
+   - Las **repetidas exactas** (misma canción, mismo artista) se quitan solas; si quieres alguna,
+     pulsa **Recuperar**.
+   - Si dos canciones tienen el **mismo título y distinto artista** (otra versión, o en solitario
+     y con otro cantante), no se quita nada: te pregunta si grabar las dos o solo una.
+   - Puedes desmarcar canciones y ver cómo quedan repartidas en los CD.
+   Pulsa **Siguiente: preparar los CD**.
+3. En **2. Discos**, elige el **tipo de CD**:
 
    | | **CD de audio** (recomendado) | **CD MP3** |
    |---|---|---|
@@ -34,9 +41,9 @@ Todo va incluido (ffmpeg, etc.); no hay que instalar nada más.
    | ¿Funciona en mi coche? | En **cualquier** radio con CD | Solo si la radio lee MP3 |
    | Títulos en la pantalla | Si la radio tiene CD-Text y grabas con ImgBurn | Sí (etiquetas ID3) |
 
-4. Pulsa **Descargar y preparar**. La app te dice cuántos CD-R vas a necesitar.
+4. Pulsa **Preparar los CD**. La app te dice cuántos CD-R vas a necesitar.
 5. Mete un **CD-R virgen** (mejor que CD-RW: muchas radios no leen los regrabables) y pulsa
-   **Grabar disco 1**. Al acabar, lo expulsa y te pide el siguiente.
+   **Grabar CD 1**. Al acabar, lo expulsa y te pide el siguiente.
 
 Los archivos quedan en `Música\ListaCD\<nombre de la lista>\CD Audio\Disco N\` (o `CD MP3`),
 por si quieres volver a grabarlos o copiarlos a un USB.

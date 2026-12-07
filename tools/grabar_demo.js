@@ -17,7 +17,7 @@ const { pathToFileURL } = require("url");
   page.on("pageerror", (e) => console.log("ERROR JS:", e.message));
   await page.addInitScript({ path: path.join(root, "tools", "web_demo.js") });
   await page.goto(pathToFileURL(path.join(root, "listacd", "web", "index.html")).href + "?estado=pelicula");
-  await page.waitForTimeout(16000);
+  await page.waitForTimeout(19500);
   const video = await page.video().path();
   await ctx.close();
   await browser.close();

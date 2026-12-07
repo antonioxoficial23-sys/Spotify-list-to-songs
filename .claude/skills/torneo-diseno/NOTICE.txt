@@ -1,0 +1,10 @@
+Esta skill adapta y combina:
+
+1. "UX Design Tournament" (design-tournament/SKILL.md) del proyecto LUCI de Chromium,
+   https://chromium.googlesource.com/infra/luci/luci-go (milo/ui/src/fleet/.agents/skills/design-tournament)
+   Copyright The LUCI Authors. Licencia Apache 2.0: http://www.apache.org/licenses/LICENSE-2.0
+   Cambios: traducido, adaptado a ListaCD y a subagentes de Claude Code, añadidas las fases de
+   juez ciego, concursante trampa, semilla real y enfrentamiento final.
+
+2. Ideas de "design-tournament" de marcusgoll/deep-loop-plugin (concursante trampa, semilla real,
+   clasificación por victorias, injerto). Copyright (c) 2025 Marcus Gollahon. Licencia MIT.

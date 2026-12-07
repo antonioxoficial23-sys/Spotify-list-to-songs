@@ -457,12 +457,12 @@ function errorCarga(msg) {
   $("url").setAttribute("aria-invalid", "true");
   render();
 }
-async function load(ev, append = false) {
+async function load(ev, append = false, confirmado = false) {
   ev && ev.preventDefault();
   const url = $("url").value.trim();
   if (S.busy || S.cargando) return;
   if (!url) { $("url").focus(); return; }
-  if (S.col && !append && !(await ask("¿Cambiar de lista?", `Se perderán los cambios en «${S.col.name}».`, "Cambiar de lista"))) return;
+  if (S.col && !append && !confirmado && !(await ask("¿Cambiar de lista?", `Se perderán los cambios en «${S.col.name}».`, "Cambiar de lista"))) return;
   S.cargando = append ? "add" : "load";
   $("l-error").hidden = true; $("url").removeAttribute("aria-invalid");
   $("l-cargando-t").textContent = "Leyendo la lista…"; $("l-cargando-b").style.width = "30%";
@@ -470,6 +470,17 @@ async function load(ev, append = false) {
   render();
   const r = await S.api.load(url, append);
   if (!r.ok) errorCarga(r.error);
+}
+// Algo pegado: sin lista, se carga; con lista, se pregunta si añadirlo o empezar otra
+async function pegado(t) {
+  $("url").value = t.trim();
+  if (S.busy || S.cargando) return;
+  if (!S.col) return load();
+  const varias = (t.match(/track[/:]/g) || []).length > 1;
+  const añadir = await ask(varias ? "Canciones pegadas" : "Enlace pegado",
+    `¿Las añades a «${S.col.name}» o empiezas una lista nueva?`, "Añadir a esta lista", "Empezar una nueva");
+  if (añadir) return load(null, true);
+  if ($("dlg-msg").returnValue === "cancel") load(null, false, true); // «Empezar una nueva» (Esc no hace nada)
 }
 async function readDisc() {
   if (S.busy || S.cargando) return;
@@ -592,8 +603,13 @@ async function start() {
     let t = await S.api.paste();
     if (!t && navigator.clipboard) { try { t = await navigator.clipboard.readText(); } catch (_) {} }
     if (!t) return $("url").focus();
-    $("url").value = t.trim();
-    if (!S.col) load(); else $("url").focus();
+    pegado(t);
+  });
+  // Ctrl+V en el campo hace lo mismo que «Pegar» (y conserva los saltos de línea de las canciones copiadas)
+  $("url").addEventListener("paste", (ev) => {
+    const t = ev.clipboardData && ev.clipboardData.getData("text");
+    if (!t || !/spotify/i.test(t) || S.busy || S.cargando) return;
+    ev.preventDefault(); pegado(t);
   });
   $("tab-lista").addEventListener("click", () => irA("lista"));
   $("tab-discos").addEventListener("click", () => irA("discos"));

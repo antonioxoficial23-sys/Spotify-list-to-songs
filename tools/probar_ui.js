@@ -37,6 +37,36 @@ caso("Mientras carga otra lista no se puede ir a Discos ni preparar", "lista", a
   return p.evaluate(() => document.getElementById("tab-discos").disabled && document.getElementById("prepare").disabled);
 });
 
+const COPIADAS = "https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv?si=a\nhttps://open.spotify.com/track/7tFiyTwD0nx5a1eklYtX2J?si=b\n";
+const espiarCarga = (p) => p.evaluate((txt) => {
+  window.__cargas = [];
+  S.api.paste = async () => txt;
+  S.api.load = async (u, append) => { window.__cargas.push([u, append]); return { ok: true }; };
+}, COPIADAS);
+caso("«Pegar» con canciones copiadas carga sin lista previa", "vacia", async (p) => {
+  await espiarCarga(p); await p.click("#paste"); await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && /4u7EnebtmKWzUH433cf5Qv[\s\S]*7tFiyTwD0nx5a1eklYtX2J/.test(window.__cargas[0][0]));
+});
+caso("«Pegar» con una lista ya cargada ofrece añadir las canciones", "lista", async (p) => {
+  await espiarCarga(p); await p.click("#paste"); await sleep(200);
+  await p.click("#m-ok"); await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && window.__cargas[0][1] === true);
+});
+caso("Ctrl+V de canciones en el campo las carga", "vacia", async (p) => {
+  await espiarCarga(p);
+  await p.evaluate((txt) => {
+    const dt = new DataTransfer(); dt.setData("text/plain", txt);
+    document.getElementById("url").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, COPIADAS);
+  await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && window.__cargas[0][1] === false);
+});
+caso("«Empezar una nueva» no vuelve a preguntar", "lista", async (p) => {
+  await espiarCarga(p); await p.click("#paste"); await sleep(200);
+  await p.click("#m-cancel"); await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && window.__cargas[0][1] === false && !document.getElementById("dlg-msg").open);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;

@@ -1,14 +1,22 @@
-// Simula el puente de Python para ver la interfaz en un navegador (tools/captura_web.py).
+// Simula el puente de Python para ver la interfaz en un navegador (tools/captura_web.js, tools/grabar_demo.js).
+// Estados: vacia, cargando, error, lista, sin-repetidas, cd-leido, ajustes,
+//          elegir, preparando, grabar, grabando, sin-grabadora, pelicula
 (() => {
   const state = new URLSearchParams(location.search).get("estado") || "vacia";
   const SONGS = [["Bohemian Rhapsody","Queen",354],["Hotel California","Eagles",391],["Sweet Child O' Mine","Guns N' Roses",356],
     ["Billie Jean","Michael Jackson",294],["Despechá","ROSALÍA",157],["Tití Me Preguntó","Bad Bunny",243],
-    ["La Bachata","Manuel Turizo",162],["Wonderwall","Oasis",258],["Smells Like Teen Spirit","Nirvana",301],
-    ["Mr. Brightside","The Killers",222],["Africa","TOTO",295],["Take On Me","a-ha",225],
-    ["Livin' On A Prayer","Bon Jovi",249],["Don't Stop Me Now","Queen",209],["Back In Black","AC/DC",255],
-    ["Cuando zarpa el amor","Camela",233],["Mediterráneo","Joan Manuel Serrat",203],["Zombie","The Cranberries",306],
-    ["La Flaca","Jarabe de Palo",240],["Rosas","La Oreja de Van Gogh",232]];
-  const tracks = [...SONGS, ...SONGS.slice(0, 18)].map(([title, artist, seconds]) => ({ title, artist, seconds }));
+    ["Cuando zarpa el amor","Camela",232],["Wonderwall","Oasis",258],["Despechá (Remastered)","ROSALÍA",158],
+    ["Mediterráneo","Joan Manuel Serrat",203],["Zombie","The Cranberries",306],["La Flaca","Jarabe de Palo",240],
+    ["Cuando zarpa el amor","Camela, Rubén Martín",238],["Hallelujah","Jeff Buckley",413],["Hallelujah","Leonard Cohen",279],
+    ["Bohemian Rhapsody","Queen",354],["Rosas","La Oreja de Van Gogh",232],["Smells Like Teen Spirit","Nirvana",301],
+    ["Mr. Brightside","The Killers",222],["Africa","TOTO",295],["Take On Me","a-ha",225],["Livin' On A Prayer","Bon Jovi",249],
+    ["Back In Black","AC/DC",255],["La Bachata","Manuel Turizo",162],["Corazón espinado","Santana, Maná",275]];
+  const DUP = {
+    quitadas: [{ index: 9, igual_a: 5, motivo: "Ya está en la lista (n.º 5)." }, { index: 16, igual_a: 1, motivo: "Ya está en la lista (n.º 1)." }],
+    dudas: [{ id: "d7", titulo: "Cuando zarpa el amor", versiones: [7, 13] }, { id: "d14", titulo: "Hallelujah", versiones: [14, 15] }],
+  };
+  const SIN_DUP = { quitadas: [], dudas: [] };
+  let tracks = SONGS.map(([title, artist, seconds]) => ({ title, artist, seconds, unknown: false }));
   let mode = "audio";
   const plan = (ex) => {
     const discs = []; let cur = null, used = 0;
@@ -21,40 +29,58 @@
     });
     return discs;
   };
-  const cover = (() => { const c = document.createElement("canvas"); c.width = c.height = 200; const g = c.getContext("2d");
-    const gr = g.createLinearGradient(0, 0, 200, 200); gr.addColorStop(0, "#F2B84B"); gr.addColorStop(1, "#C2462E");
-    g.fillStyle = gr; g.fillRect(0, 0, 200, 200); g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(150, 60, 26, 0, 7); g.fill();
-    g.fillStyle = "#3A2418"; g.fillRect(0, 150, 200, 50); return c.toDataURL(); })();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const col = (extra = {}) => ({ name: "Viaje a la playa 2026", owner: "Antonio", kind: "playlist", cover: "", warning: "", note: "", tracks, duplicados: DUP, ...extra });
   window.pywebview = { api: {
     init: async () => ({ version: "demo", canBurn: true, settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4 } }),
     poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
-    load: async () => ({ ok: true }), start: async () => true, cancel: async () => {}, drives: async () => (state === "sin-grabadora" ? [] : [{ id: "1", name: "E: ASUS SDRW-08U9M-U" }]),
+    load: async () => (state === "error" ? { ok: false, error: "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, después Compartir y Copiar enlace." } : { ok: true }),
+    start: async () => true, cancel: async () => {},
+    drives: async () => (state === "sin-grabadora" ? [] : [{ id: "1", name: "E: ASUS SDRW-08U9M-U" }]),
     check_disc: async () => ({ ok: true, message: "CD-R virgen en E:." }), burn: async () => true,
     cache_info: async () => ({ bytes: 812e6 }), clear_cache: async () => ({ ok: true, bytes: 0 }),
-    save_settings: async () => ({}), read_disc: async () => ({ ok: true }), rename: async (n) => ({ name: n.trim(), changed: true }), paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,
+    save_settings: async () => ({}), read_disc: async () => ({ ok: true }), rename: async (n) => ({ name: n.trim(), changed: true }),
+    paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,
   } };
+  const pulsar = (sel) => document.querySelector(sel).click();
   window.LISTACD_DEMO = async (emit, S, render) => {
+    const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
+    if (state === "vacia") return;
+    if (state === "ajustes") { setTimeout(() => pulsar("#open-settings"), 100); return; }
+    if (state === "cargando" || state === "error") {
+      document.getElementById("url").value = url; pulsar("#load");
+      if (state === "cargando") { await sleep(50); emit({ type: "load_progress", done: 37, total: 112 }); }
+      return;
+    }
+    if (state === "cd-leido") {
+      tracks = [...tracks.slice(0, 8), ...[10, 11, 12].map((n) => ({ title: `Pista ${n}`, artist: "", seconds: 214 + n, unknown: true }))];
+      emit({ type: "loaded", collection: { ...col(), name: "Verano 2024", owner: "", kind: "disc", duplicados: SIN_DUP,
+        note: "CD de audio con 11 pistas. Lo grabó ListaCD: las canciones salen de su historial. 3 pistas no se pudieron identificar: no se pueden volver a grabar, pero sí puedes añadir canciones nuevas." } });
+      return;
+    }
     if (state === "pelicula") {  // secuencia para el GIF de demostración (tools/grabar_demo.js)
-      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(700);
-      const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
       for (let k = 0; k <= url.length; k += 3) { document.getElementById("url").value = url.slice(0, k); await sleep(25); }
       await sleep(400);
-      emit({ type: "loaded", collection: { name: "Viaje a la playa 2026", owner: "Antonio", kind: "playlist", cover, warning: "", note: "", tracks } });
-      await sleep(1600);
+      emit({ type: "loaded", collection: col() });
+      await sleep(1800);
+      document.querySelector('#duda input[value="7"]').click();
+      await sleep(1200);
+      document.querySelector('#duda input[value="todas"]').click();
+      await sleep(1200);
+      pulsar("#siguiente"); await sleep(1500);
       await window.prepare();
-      const order = tracks.map((_, k) => k + 1);
+      const order = plan(Array.from(new Set([9, 16, 13]))).flatMap((d) => d.items);
       for (let k = 0; k < order.length; k++) {
-        const i = order[k];
-        emit({ type: "track", index: i, status: "Descargando" });
+        emit({ type: "track", index: order[k], status: "Descargando" });
         if (k > 0) emit({ type: "track", index: order[k - 1], status: "Lista" });
         emit({ type: "progress", done: k, total: order.length });
-        await sleep(90);
+        await sleep(110);
       }
       emit({ type: "track", index: order[order.length - 1], status: "Lista" });
-      emit({ type: "job_done", cancelled: false, folder: "", discs: plan([]), failed: [] });
+      emit({ type: "job_done", cancelled: false, folder: "", discs: plan(Array.from(new Set([9, 16, 13]))), failed: [] });
       await sleep(1800);
-      S.busy = S.burning = true; S.selectedDisc = 1; render();
+      S.busy = S.burning = true; S.burnDisc = 1; render();
       for (let f = 0; f <= 20; f++) {
         emit({ type: "burn_progress", disc: 1, text: `Grabando la pista ${Math.min(17, 1 + Math.floor(f * 17 / 20))} de 17…`, frac: f / 20 });
         await sleep(140);
@@ -62,34 +88,34 @@
       emit({ type: "burn_done", disc: 1, more: true });
       return;
     }
-    if (state === "cd-leido") {
-      const disc = [...tracks.slice(0, 9).map((t) => ({ ...t, unknown: false })),
-        ...[10, 11, 12].map((n) => ({ title: `Pista ${n}`, artist: "", seconds: 214 + n, unknown: true }))];
-      tracks.splice(0, tracks.length, ...disc);  // el plan simulado usa estas canciones
-      emit({ type: "loaded", collection: { name: "Verano 2024", owner: "", kind: "disc", cover: "", warning: "",
-        note: "CD de audio con 12 pistas. Lo grabó ListaCD: las canciones salen de su historial. 3 pistas no se pudieron identificar: no se pueden volver a grabar, pero sí puedes añadir canciones nuevas.", tracks: disc } });
+    if (state === "sin-repetidas") {
+      tracks = tracks.filter((_, k) => ![8, 12, 14, 15].includes(k));
+      emit({ type: "loaded", collection: col({ duplicados: SIN_DUP }) });
       return;
     }
-    if (state === "ajustes") { setTimeout(() => document.getElementById("open-settings").click(), 100); return; }
-    if (state === "vacia") return;
-    emit({ type: "loaded", collection: { name: "Viaje a la playa 2026", owner: "Antonio", kind: "playlist", cover, warning: "", tracks } });
-    await new Promise((r) => setTimeout(r, 50));
-    for (const i of [5, 6]) S.excluded.add(i);
-    S.discs = plan([...S.excluded]); render();
+    document.getElementById("url").value = url;
+    emit({ type: "loaded", collection: col() });
+    await sleep(80);
+    S.decision.set("d14", "todas"); S.desmarcadas.add(17); S.discos = plan([9, 16, 17]); render();
+    if (state === "lista") return;
+    S.pestaña = "discos"; render();
+    if (state === "elegir") return;
+    const ex = [9, 16, 17];
     if (state === "preparando") {
-      S.busy = true; S.t0 = Date.now() - 70000; render();
-      for (let i = 1; i <= 14; i++) if (!S.excluded.has(i)) emit({ type: "track", index: i, status: "Lista" });
-      emit({ type: "track", index: 4, status: "Error", text: "No está en YouTube Music. Prueba a quitarla o busca otra versión en Spotify." });
-      emit({ type: "track", index: 15, status: "Convirtiendo" }); emit({ type: "track", index: 16, status: "Descargando" });
-      emit({ type: "track", index: 17, status: "Buscando" });
-      emit({ type: "progress", done: 13, total: 36 });
+      await window.prepare(); S.t0 = Date.now() - 70000;
+      const items = plan(ex).flatMap((d) => d.items);
+      items.slice(0, 12).forEach((i) => emit({ type: "track", index: i, status: "Lista" }));
+      emit({ type: "track", index: 4, status: "Error", text: "YouTube bloqueó la descarga (error 403). Se volverá a intentar al final." });
+      emit({ type: "track", index: items[12], status: "Convirtiendo" }); emit({ type: "track", index: items[13], status: "Descargando" });
+      emit({ type: "track", index: items[14], status: "Buscando" });
+      emit({ type: "progress", done: 11, total: items.length });
+      return;
     }
-    if (state === "lista" || state === "grabando" || state === "sin-grabadora") {
-      const discs = plan([...S.excluded, 4]);
-      tracks.forEach((_, k) => { if (!S.excluded.has(k + 1) && k + 1 !== 4) emit({ type: "track", index: k + 1, status: "Lista" }); });
-      emit({ type: "job_done", cancelled: false, folder: "", discs, failed: [{ index: 4, reason: "YouTube bloqueó la descarga (error 403). Pulsa «Reintentar»; si sigue fallando, en Ajustes elige el navegador con el que entras en YouTube." }] });
-      S.burned.add(1); render();
-      if (state === "grabando") { S.busy = S.burning = true; S.selectedDisc = 2; render(); emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 7 de 17…", frac: 0.38 }); }
-    }
+    // grabar, grabando, sin-grabadora
+    const discs = plan([...ex, 4]);
+    emit({ type: "job_done", cancelled: false, folder: "", discs, failed: [{ index: 4, reason: "YouTube bloqueó la descarga (error 403)." }] });
+    await sleep(80);
+    S.burned.add(1); render();
+    if (state === "grabando") { S.busy = S.burning = true; S.burnDisc = 2; render(); emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 4 de 6…", frac: 0.62 }); }
   };
 })();

@@ -308,7 +308,7 @@ class Api:
             return {"ok": False, "message": "Las canciones no caben en este disco."}
         return {"ok": True, "message": f"{info.kind} virgen en {drive}."}
 
-    def burn(self, number: int, drive_id: str, erase: bool = False):
+    def burn(self, number: int, drive_id: str, erase: bool = False, eject: bool = True):
         disc, drive = self._disc(number), self._drive(drive_id)
         if not disc or not drive or not self._claim():
             return False
@@ -324,9 +324,9 @@ class Api:
                 if erase:
                     burner.erase(drive, prog)
                 if audio:
-                    burner.burn_audio(drive, [it.path for it in disc.items], prog)
+                    burner.burn_audio(drive, [it.path for it in disc.items], prog, eject=bool(eject))
                 else:
-                    burner.burn_data(drive, disc.folder, name, prog)
+                    burner.burn_data(drive, disc.folder, name, prog, eject=bool(eject))
                 self._burned.add(number)
                 col = self._col
                 if col:  # para reconocer el disco cuando se lea más adelante

@@ -666,3 +666,18 @@ def test_append_recomputes_duplicates(fake_env, monkeypatch):
     assert api.load("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", append=True)["ok"]
     dup = _esperar(api, "loaded")["collection"]["duplicados"]
     assert dup["dudas"][0]["versiones"] == [1, 2]
+
+
+def test_burn_respects_eject_option(fake_env, monkeypatch, config_tmp):
+    from listacd import webapp
+    col, s, FakeMatcher = fake_env
+    monkeypatch.setattr(webapp.Settings, "load", classmethod(lambda cls: s))
+    api = webapp.Api()
+    api._col = col
+    api._result = core.run_job(col, s, matcher=FakeMatcher(), include={1})
+    api._drives = [burner.Drive("id", "E:", "Grabadora")]
+    vistos = []
+    monkeypatch.setattr(burner, "burn_audio", lambda *a, **k: vistos.append(k.get("eject", True)))
+    assert api.burn(1, "id", False, False)
+    _esperar(api, "burn_done")
+    assert vistos == [False]

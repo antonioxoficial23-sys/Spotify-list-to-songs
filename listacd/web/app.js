@@ -1,38 +1,41 @@
 "use strict";
 // Interfaz de ListaCD. Habla con Python a través de window.pywebview.api.
+// Dos pestañas: «1. Lista» (cargar, quitar repetidas, decidir dudas) y «2. Discos» (tipo, preparar, grabar).
 
 const $ = (id) => document.getElementById(id);
 const S = {
-  api: null, mode: "audio", normalize: true, canBurn: false, drives: [], failed: [],
-  col: null, excluded: new Set(), status: {}, errors: {},
-  discs: [], prepared: false, burned: new Set(), busy: false, burning: false,
-  selectedDisc: 1, t0: 0, done: 0, total: 0,
+  api: null, mode: "audio", normalize: true, canBurn: false, drives: [], drivesLeidas: false,
+  col: null, pestaña: "lista", cargando: null, // null | "load" | "add" | "read"
+  desmarcadas: new Set(), // canciones que el usuario ha desmarcado
+  quitadas: new Map(),    // repetidas quitadas solas: índice → {igual_a, motivo}
+  decision: new Map(),    // id de duda → "todas" | índice de la versión elegida
+  dudaAbierta: null,      // id de la duda decidida que se está cambiando
+  discos: [], prepared: false, busy: false, burning: false, burned: new Set(),
+  status: {}, errors: {}, failed: [], burnDisc: 0, burnFrac: 0, burnText: "", t0: 0, done: 0, total: 0,
 };
-const STATUS_TEXT = { Buscando: "Buscando", Descargando: "Descargando", Convirtiendo: "Convirtiendo", Lista: "Lista", Error: "Falló", Unknown: "Sin identificar" };
-const MODE_HINT = {
-  audio: "Calidad CD, sin pasar por MP3. Suena en cualquier radio con CD. Unas 18 canciones por disco.",
-  mp3: "MP3 a 320 kbps, unas 70 canciones por disco. Solo si tu radio pone «MP3» en el frontal.",
+const TIPOS = {
+  audio: { nombre: "CD de audio", ayuda: "Calidad CD. Suena en cualquier radio con CD. Unas 18 canciones por disco.", corto: "Suena en cualquier radio con CD." },
+  mp3: { nombre: "CD MP3", ayuda: "MP3 a 320 kbps, unas 70 canciones por disco. Solo si tu radio pone «MP3» en el frontal.", corto: "Solo para radios con «MP3» en el frontal." },
 };
+const CAP_AUDIO = 79.5 * 60, CAP_MP3 = 716800000;
+const TICK = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>';
+const TICK16 = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>';
 
+// --------------------------------------------------------------- utilidades
 function fmt(sec) {
   sec = Math.round(sec);
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
-function minutes(sec) { return `${Math.round(sec / 60)} min`; }
-function longDur(sec) {
+const minutos = (sec) => Math.round(sec / 60);
+function largo(sec) {
   const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
   return h ? `${h} h ${m} min` : `${m} min`;
 }
-function el(tag, attrs = {}, ...kids) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
-    else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
-  }
-  for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : document.createTextNode(k));
-  return n;
-}
+const canc = (n) => `${n} ${n === 1 ? "canción" : "canciones"}`;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pista = (i) => S.col.tracks[i - 1];
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ------------------------------------------------------------------ diálogos
 function ask(title, text, okText = "Aceptar", cancelText = "Cancelar") {
@@ -44,270 +47,492 @@ function ask(title, text, okText = "Aceptar", cancelText = "Cancelar") {
 }
 const tell = (title, text) => ask(title, text, "Entendido", null);
 
-// --------------------------------------------------------------------- disco
-function renderDisc() {
-  const disc = $("disc");
-  disc.classList.toggle("empty", !S.col);
-  $("disc-title").textContent = S.col ? S.col.name : "Tu lista aquí";
-  disc.classList.toggle("spinning", S.busy && !reduceMotion());
-  let burn = 0;
-  if (S.burning) burn = S.burnFrac || 0;
-  else if (S.busy && S.total) burn = S.done / S.total;
-  else if (S.prepared) burn = S.burned.has(S.selectedDisc) ? 1 : 0;
-  disc.style.setProperty("--burn", burn.toFixed(3));
+// ------------------------------------------------------- qué se va a grabar
+function dudas() { return (S.col && S.col.duplicados && S.col.duplicados.dudas) || []; }
+function opcionesDuda(d) {
+  const ops = [["todas", d.versiones.length === 2 ? "Grabar las dos" : "Grabar todas"]];
+  for (const i of d.versiones) ops.push([i, `Solo la de ${pista(i).artist || "artista desconocido"}`]);
+  return ops;
 }
-const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function renderChips() {
-  const box = $("chips"); box.replaceChildren();
-  const cap = S.mode === "audio" ? 79.5 * 60 : 716800000;
-  for (const d of S.discs) {
-    const fill = S.mode === "audio" ? (d.seconds + 2 * (d.items.length - 1)) / cap : d.size / cap;
-    const done = S.burned.has(d.number);
-    box.append(el("button", {
-      class: "chip" + (done ? " done" : ""), style: `--fill:${Math.min(1, fill).toFixed(3)}`,
-      "aria-current": String(d.number === S.selectedDisc),
-      title: `Disco ${d.number}: ${d.items.length} canciones, ${minutes(d.seconds)}${done ? ", grabado" : ""}`,
-      onclick: () => { S.selectedDisc = d.number; renderChips(); renderDisc(); scrollToDisc(d.number); },
-    }, el("span", {}, String(d.number))));
+function textoDecision(d) {
+  const v = S.decision.get(d.id);
+  return v === "todas" ? (d.versiones.length === 2 ? "las dos versiones" : "todas las versiones") : `solo la de ${pista(v).artist}`;
+}
+// Posiciones (1..N) que no se graban: desmarcadas, repetidas, sin identificar y versiones descartadas
+function excluidas() {
+  if (!S.col) return [];
+  const fuera = new Set([...S.desmarcadas, ...S.quitadas.keys()]);
+  S.col.tracks.forEach((t, k) => { if (t.unknown) fuera.add(k + 1); });
+  for (const d of dudas()) {
+    const v = S.decision.get(d.id);
+    if (v != null && v !== "todas") for (const i of d.versiones) if (i !== v) fuera.add(i);
   }
-  const n = S.discs.length;
-  const kind = S.mode === "audio" ? "CD-R de 80 minutos" : "CD-R de 700 MB";
-  $("plan").textContent = !S.col ? "Pega un enlace para ver cuántos CD necesitas."
-    : n === 0 ? "No has marcado ninguna canción."
-    : `${n === 1 ? `Cabe en un ${kind}` : `Necesitas ${n} ${kind}`}${S.prepared ? "" : " (aproximado)"}.`;
+  return [...fuera].sort((a, b) => a - b);
 }
-function scrollToDisc(n) { const g = document.querySelector(`[data-disc="${n}"]`); if (g) g.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" }); }
+const enDuda = (i) => dudas().find((d) => d.versiones.includes(i));
+const pendientes = () => dudas().filter((d) => !S.decision.has(d.id));
 
-// ------------------------------------------------------------------- lista
-function renderTracks() {
-  const box = $("tracks"); box.replaceChildren();
-  if (!S.col) {
-    box.append(el("ol", { class: "empty-steps" },
-      el("li", {}, el("span", {}, "En Spotify, abre tu lista y pulsa ", el("b", {}, "⋯"), ".")),
-      el("li", {}, el("span", {}, "Elige ", el("b", {}, "Compartir"), " y después ", el("b", {}, "Copiar enlace"), ".")),
-      el("li", {}, el("span", {}, "Vuelve aquí y pulsa ", el("b", {}, "Pegar"), "."))),
-      S.canBurn ? el("p", { class: "empty-note" }, el("b", {}, "¿Qué tiene un CD? "),
-        "Mételo en la grabadora y pulsa ", el("b", {}, "Leer un CD"),
-        ". Después puedes añadirle canciones con ", el("b", {}, "Añadir"), ".") : null,
-      el("p", { class: "empty-note" }, el("b", {}, "¿Más de 100 canciones? "),
-        "En Spotify para ordenador, abre la lista, pulsa en una canción y después ",
-        el("kbd", {}, "Ctrl"), "+", el("kbd", {}, "A"), " y ", el("kbd", {}, "Ctrl"), "+", el("kbd", {}, "C"),
-        ". Vuelve aquí y pulsa ", el("b", {}, "Pegar"), ": se leerán todas, una a una."));
-    return;
-  }
-  const groups = S.discs.map((d) => ({ title: "Disco", n: d.number, items: d.items, seconds: d.seconds }));
-  const off = S.col.tracks.map((_, i) => i + 1).filter((i) => S.excluded.has(i));
-  const assigned = new Set(S.discs.flatMap((d) => d.items));
-  const failed = S.col.tracks.map((_, i) => i + 1).filter((i) => !assigned.has(i) && !S.excluded.has(i));
-  if (failed.length) groups.push({ title: "No se pudieron conseguir", items: failed, failed: true });
-  if (off.length) groups.push({ title: "No se grabarán", items: off, off: true });
-
-  for (const g of groups) {
-    const head = el("div", { class: "group-head" },
-      el("h2", {}, g.title, g.n ? el("span", { class: "n" }, String(g.n)) : null),
-      el("span", {}, g.n ? `${g.items.length} canciones, ${minutes(g.seconds)}` : `${g.items.length}`));
-    const sec = el("section", { class: "group" + (g.off ? " off" : ""), "data-disc": g.n || "" }, head);
-    for (const i of g.items) sec.append(trackRow(i));
-    box.append(sec);
-  }
-}
-function trackRow(i) {
-  const t = S.col.tracks[i - 1], on = !S.excluded.has(i);
-  const st = t.unknown ? "Unknown" : S.prepared && S.status[i] === "Lista" ? null : S.status[i];
-  const cls = st === "Lista" ? "ok" : st === "Error" ? "err" : st === "Unknown" ? "unk" : st ? "work" : "";
-  const row = el("div", { class: "row-t" + (on ? "" : " off"), id: `t${i}` },
-    el("button", { class: "chk", role: "checkbox", "aria-checked": String(on), disabled: S.busy || t.unknown || null,
-      "aria-label": `${on ? "Quitar" : "Poner"} ${t.title}`, onclick: () => toggle(i) }),
-    el("span", { class: "num" }, String(i)),
-    el("div", { class: "what" }, el("strong", {}, t.title), el("span", {}, t.artist)),
-    el("span", { class: "dur" }, fmt(t.seconds)),
-    el("span", { class: "st " + cls }, st ? STATUS_TEXT[st] || st : ""));
-  if (st === "Error" && S.errors[i]) row.append(el("span", { class: "row-why" }, S.errors[i]));
-  return row;
-}
-function updateRow(i) { const old = $(`t${i}`); if (old) old.replaceWith(trackRow(i)); }
-
-async function toggle(i) {
-  if (S.busy || S.col.tracks[i - 1].unknown) return;
-  S.excluded.has(i) ? S.excluded.delete(i) : S.excluded.add(i);
-  S.prepared = false; S.burned.clear();
-  await replan();
-}
 async function replan() {
-  S.discs = S.col ? await S.api.plan([...S.excluded]) : [];
-  if (!S.discs.some((d) => d.number === S.selectedDisc)) S.selectedDisc = 1;
+  S.discos = S.col ? await S.api.plan(excluidas()) : [];
   render();
 }
+// Cualquier cambio en la lista deshace lo preparado
+function cambiaLista() { S.prepared = false; S.burned.clear(); S.failed = []; return replan(); }
 
-// ---------------------------------------------------------------- controles
-function render() {
-  renderDisc(); renderChips(); renderTracks();
-  document.querySelectorAll(".segmented button").forEach((b) => {
-    b.setAttribute("aria-checked", String(b.dataset.mode === S.mode)); b.disabled = S.busy;
-  });
-  $("mode-hint").textContent = MODE_HINT[S.mode];
-  $("normalize").checked = S.normalize; $("normalize").disabled = S.busy;
-  const n = S.discs.length;
-  const prep = $("prepare");
-  prep.disabled = S.busy || !S.col || n === 0;
-  prep.textContent = S.busy && !S.burning ? "Preparando…" : n > 1 ? `Preparar los ${n} discos` : "Preparar el disco";
-  if (!S.col) prep.textContent = "Preparar los discos";
-  $("cancel").hidden = !(S.busy && !S.burning);
-  // Con los discos preparados, las opciones se resumen en una línea para dejar sitio al disco
-  $("options").hidden = S.prepared; prep.hidden = S.prepared;
-  $("summary").hidden = !S.prepared;
-  $("summary-text").textContent = `${S.mode === "audio" ? "CD de audio" : "CD MP3"}${S.normalize ? ", volumen igualado" : ""}`;
-  $("change").disabled = S.busy;
-  $("load").disabled = S.busy;
-  $("add").hidden = !S.col; $("add").disabled = S.busy;
-  $("read-disc").hidden = !S.canBurn; $("read-disc").disabled = S.busy;
-  if (S.col) $("list-name").contentEditable = S.busy ? "false" : "plaintext-only";
-  renderBurn();
+// --------------------------------------------------------------- pestañas
+const puedeDiscos = () => !!S.col && (S.discos.length > 0 || S.prepared || S.busy);
+function irA(p) {
+  if (p === "discos" && !puedeDiscos()) return;
+  S.pestaña = p; render();
+  $(p === "lista" ? "tab-lista" : "tab-discos").focus();
 }
-function setStatus(html, cls = "") { $("status").replaceChildren(cls ? el("span", { class: cls }, html) : html); }
 
-function renderBurn() {
-  const box = $("burn");
-  box.hidden = !S.prepared || !S.discs.length;
-  if (box.hidden) return;
-  const list = $("burn-list"); list.replaceChildren();
-  const noDrive = S.canBurn && !S.drives.length;
-  $("drive").closest(".field").hidden = !S.canBurn || noDrive;
-  if (noDrive) {
-    list.append(el("p", { class: "hint" }, "No se encuentra ninguna grabadora. Conéctala y pulsa ",
-      el("button", { class: "btn link inline", onclick: loadDrives }, "Buscar de nuevo"), "."));
+// ============================================================== 1. LISTA
+function estadoLista() {
+  if (S.cargando && !S.col) return "cargando";
+  if (!S.col) return $("l-error").hidden ? "vacia" : "error";
+  return "lista";
+}
+function pistasDeDisco(d) {
+  const cap = S.mode === "audio" ? CAP_AUDIO : CAP_MP3;
+  return d.items.map((i) => {
+    const t = pista(i), w = S.mode === "audio" ? t.seconds / cap : (t.seconds * 40000) / cap;
+    return `<i style="width:${(Math.min(1, w) * 100).toFixed(2)}%" title="${esc(t.title)}"></i>`;
+  }).join("");
+}
+function cabDisco(d) {
+  return S.mode === "audio" ? `CD ${d.number}: ${minutos(d.seconds)} de 80 min`
+    : `CD ${d.number}: ${Math.round(d.size / 1e6)} de 700 MB`;
+}
+function renderLista() {
+  const est = estadoLista();
+  $("v-lista").dataset.estado = est;
+  $("l-vacia").hidden = est === "cargando";
+  $("l-cargando").hidden = est !== "cargando";
+  $("l-leer").hidden = !S.canBurn;
+  if (!(S.col && S.cargando)) {
+    $("load").textContent = S.cargando === "load" ? "Cargando…" : S.col ? "Cargar otra lista" : "Cargar lista";
+    $("add").textContent = "Añadir otra lista";
   }
-  if (S.failed.length && !S.busy) {
-    const n = S.failed.length;
-    list.append(el("div", { class: "retry" },
-      el("span", {}, n === 1 ? "Falta una canción." : `Faltan ${n} canciones.`),
-      el("button", { class: "btn quiet", onclick: prepare }, n === 1 ? "Reintentar" : `Reintentar las ${n}`)));
+  $("load").className = S.col ? "btn" : "btn primario-sm";
+  $("add").hidden = !S.col;
+  for (const id of ["load", "add", "paste"]) $(id).disabled = S.busy || !!S.cargando;
+  $("read-disc").hidden = !S.canBurn; $("read-disc").disabled = S.busy || !!S.cargando;
+  if (est !== "lista") return;
+
+  const fuera = new Set(excluidas()), col = S.col;
+  const marcadas = col.tracks.map((_, k) => k + 1).filter((i) => !fuera.has(i));
+  const seg = marcadas.reduce((a, i) => a + pista(i).seconds, 0);
+  const nq = S.quitadas.size, n = S.discos.length;
+  if (document.activeElement !== $("titulo")) $("titulo").textContent = col.name;
+  $("titulo").contentEditable = S.busy ? "false" : "plaintext-only";
+  const tipo = S.mode === "audio" ? "CD" : "CD MP3";
+  $("resumen").innerHTML = esc(`${marcadas.length} de ${col.tracks.length - nq} canciones marcadas, ${largo(seg)}, en ${n} ${tipo}.`)
+    + (nq ? ` <a href="#rep" id="ir-rep">Se ${nq === 1 ? "ha quitado 1 repetida" : `han quitado ${nq} repetidas`}</a>.` : "");
+  const nota = [col.note, col.warning].filter(Boolean).join(" ");
+  $("nota").hidden = !nota; $("nota").textContent = nota;
+
+  // Mapa de los CD: cada tramo es una canción, a escala del disco
+  $("cds").innerHTML = S.discos.map((d) => {
+    const corto = S.mode === "audio" && n > 1 && d.seconds < 40 * 60;
+    return `<div class="cd${corto ? " corto" : ""}"><div class="cd-cab num"><strong>${cabDisco(d)}</strong></div>
+      <div class="pistas" role="img" aria-label="${cabDisco(d)}, ${canc(d.items.length)}">${pistasDeDisco(d)}</div></div>`;
+  }).join("");
+
+  // Aviso: el último CD va casi vacío
+  const ult = S.discos[n - 1];
+  const corto = S.mode === "audio" && n > 1 && ult.seconds < 20 * 60;
+  $("aviso-caja").hidden = !corto;
+  if (corto) $("aviso").textContent = `El CD ${n} solo lleva ${minutos(ult.seconds)} min. Desmarcando unos ${Math.max(1, minutos(ult.seconds))} min de canciones, todo cabe en ${n - 1} CD.`;
+
+  renderFilas(fuera);
+  renderDudas();
+  renderQuitadas();
+
+  const pend = pendientes().length;
+  $("pie-l").innerHTML = pend ? `<i aria-hidden="true"></i>${pend === 1 ? "Queda 1 duda. Si sigues, se grabarán las dos versiones."
+    : `Quedan ${pend} dudas. Si sigues, se grabarán todas las versiones.`}`
+    : !marcadas.length ? "No hay ninguna canción marcada." : esc(`${canc(marcadas.length)} en ${n} ${tipo}.`);
+  $("siguiente").disabled = !marcadas.length && !S.prepared;
+}
+function renderFilas(fuera) {
+  const asignada = new Set(S.discos.flatMap((d) => d.items));
+  const grupos = S.discos.map((d) => ({ cab: `CD ${d.number} (${minutos(d.seconds)} min, ${canc(d.items.length)})`, items: d.items, id: `g${d.number}` }));
+  const noVan = S.col.tracks.map((_, k) => k + 1).filter((i) => !asignada.has(i) && !S.quitadas.has(i));
+  if (noVan.length) grupos.push({ cab: `No se grabarán (${canc(noVan.length)})`, items: noVan, id: "gfuera" });
+  let html = "";
+  for (const g of grupos) {
+    html += `<tr class="grupo" id="${g.id}"><td colspan="5" class="num">${esc(g.cab)}</td></tr>`;
+    for (const i of g.items) {
+      const t = pista(i), on = !fuera.has(i), d = enDuda(i);
+      const fija = t.unknown || (d && S.decision.has(d.id) && S.decision.get(d.id) !== "todas");
+      html += `<tr class="${on ? "" : "off"} ${d ? "duda" : ""}" id="t${i}">
+        <td class="c-chk"><input class="chk" type="checkbox" data-i="${i}" ${on ? "checked" : ""} ${S.busy || fija ? "disabled" : ""}
+          aria-label="Grabar ${esc(t.title)}"></td>
+        <td class="c-n num">${i}</td>
+        <td class="c-tit"><span>${esc(t.title)}</span>${d ? '<span class="et">Duda</span>' : ""}${t.unknown ? '<span class="unk">Sin identificar</span>' : ""}</td>
+        <td>${esc(t.artist)}</td>
+        <td class="c-dur num">${fmt(t.seconds)}</td></tr>`;
+    }
   }
-  if (!S.canBurn) {
-    list.append(el("p", { class: "hint" }, "Desde aquí solo se puede grabar en Windows. Graba la carpeta de cada disco con tu programa de grabación."));
+  $("filas").innerHTML = html;
+}
+function htmlDuda(d) {
+  const v = S.decision.get(d.id);
+  return `<div class="duda-tit">${esc(d.titulo)}</div>
+    <ul class="versiones num">${d.versiones.map((i) => `<li><span class="a">${esc(pista(i).artist)}</span><span class="d">n.º ${i}, ${fmt(pista(i).seconds)}</span></li>`).join("")}</ul>
+    <div class="opciones" role="radiogroup" aria-label="${esc(d.titulo)}">${opcionesDuda(d).map(([val, txt]) =>
+      `<label class="op"><input type="radio" name="${d.id}" value="${val}" data-duda="${d.id}" ${v === val ? "checked" : ""} ${S.busy ? "disabled" : ""}>${esc(txt)}</label>`).join("")}</div>
+    <div class="duda-pie"><button type="button" class="enl" data-ver="${d.id}">${d.versiones.length === 2 ? "Ver las dos en la lista" : "Verlas en la lista"}</button></div>`;
+}
+function renderDudas() {
+  const ds = dudas(), pend = pendientes();
+  $("sec-dudas").hidden = !ds.length;
+  if (!ds.length) return;
+  $("n-dudas").textContent = pend.length ? `${pend.length} por decidir` : "Decididas";
+  const abierta = ds.find((d) => d.id === S.dudaAbierta) || pend[0];
+  $("duda").hidden = !abierta;
+  $("duda").innerHTML = abierta ? htmlDuda(abierta) : "";
+  $("decididas").innerHTML = ds.filter((d) => S.decision.has(d.id) && d !== abierta).map((d) =>
+    `<div class="decidida"><span>${TICK16}${esc(d.titulo)}: ${esc(textoDecision(d))}</span>
+      <button type="button" class="btn sm" data-cambiar="${d.id}" ${S.busy ? "disabled" : ""}>Cambiar</button></div>`).join("");
+}
+function renderQuitadas() {
+  const q = [...S.quitadas.entries()];
+  $("rep").hidden = !q.length; $("sin-rep").hidden = !!q.length;
+  $("rep-t").textContent = q.length === 1 ? "1 repetida quitada automáticamente" : `${q.length} repetidas quitadas automáticamente`;
+  $("quitadas").innerHTML = q.map(([i, r]) => `<li><div><div class="t">${esc(pista(i).title)}</div>
+    <div class="m">${esc(pista(i).artist)}. ${esc(r.motivo)}</div></div>
+    <button type="button" class="btn sm" data-recuperar="${i}" ${S.busy ? "disabled" : ""}>Recuperar</button></li>`).join("");
+}
+function resaltar(ids) {
+  document.querySelectorAll("#filas tr.resaltada").forEach((r) => r.classList.remove("resaltada"));
+  const filas = ids.map((i) => $(`t${i}`)).filter(Boolean);
+  filas.forEach((r) => r.classList.add("resaltada"));
+  if (filas[0]) filas[0].scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "center" });
+  setTimeout(() => filas.forEach((r) => r.classList.remove("resaltada")), 2500);
+}
+
+// Eventos de la pestaña Lista (delegados: el contenido se repinta entero)
+function enlazarLista() {
+  $("filas").addEventListener("change", (ev) => {
+    const i = +ev.target.dataset.i; if (!i || S.busy) return;
+    ev.target.checked ? S.desmarcadas.delete(i) : S.desmarcadas.add(i);
+    cambiaLista();
+  });
+  $("sec-dudas").addEventListener("change", (ev) => {
+    const id = ev.target.dataset.duda; if (!id || S.busy) return;
+    S.decision.set(id, ev.target.value === "todas" ? "todas" : +ev.target.value);
+    const d = dudas().find((x) => x.id === id);
+    for (const i of d.versiones) S.desmarcadas.delete(i); // la decisión manda sobre las casillas
+    S.dudaAbierta = null;
+    cambiaLista();
+  });
+  $("sec-dudas").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.ver) resaltar(dudas().find((d) => d.id === b.dataset.ver).versiones);
+    if (b.dataset.cambiar) { S.dudaAbierta = b.dataset.cambiar; renderLista(); }
+  });
+  $("quitadas").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-recuperar]"); if (!b || S.busy) return;
+    const i = +b.dataset.recuperar;
+    S.quitadas.delete(i); cambiaLista().then(() => resaltar([i]));
+  });
+  $("resumen").addEventListener("click", (ev) => {
+    if (ev.target.id !== "ir-rep") return;
+    ev.preventDefault(); $("rep").open = true; $("rep").scrollIntoView({ block: "nearest" }); $("rep").querySelector("summary").focus();
+  });
+  $("ver-cuales").addEventListener("click", () => resaltar(S.discos[S.discos.length - 1].items));
+  $("siguiente").addEventListener("click", () => irA("discos"));
+  const nombre = $("titulo");
+  nombre.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); nombre.blur(); } });
+  nombre.addEventListener("blur", async () => {
+    if (!S.col) return;
+    const r = await S.api.rename(nombre.textContent);
+    nombre.textContent = r.name || S.col.name;
+    if (r.changed) { S.col.name = r.name; S.prepared = false; S.burned.clear(); render(); }
+  });
+}
+
+// =============================================================== 2. DISCOS
+function estadoDiscos() { return S.prepared ? "grabar" : S.busy && !S.burning ? "preparando" : "elegir"; }
+function renderDiscos() {
+  const est = estadoDiscos();
+  $("v-discos").dataset.estado = est;
+  if (!S.col) return;
+  const n = S.discos.length, tipo = TIPOS[S.mode];
+  const nCanc = S.col.tracks.length - excluidas().length;
+  const idx = { elegir: 0, preparando: 1, grabar: 2 }[est];
+  const pasos = [["Elegir", idx > 0 ? `${tipo.nombre}${S.normalize ? ", volumen igualado" : ""}` : ""],
+    ["Preparar", idx > 1 ? `${nCanc - S.failed.length} de ${nCanc} preparadas` : ""], ["Grabar", ""]];
+  $("pasos").innerHTML = pasos.map(([t, d], i) => {
+    const cls = i < idx ? "hecho" : i === idx ? "actual" : "";
+    const e = i < idx ? "hecho" : i === idx ? "paso actual" : "pendiente";
+    return (i ? `<li class="raya ${i <= idx ? "hecha" : ""}" aria-hidden="true"></li>` : "")
+      + `<li class="paso ${cls}" ${i === idx ? 'aria-current="step"' : ""}><span class="c">${i < idx ? TICK : i + 1}</span><span>${t}${d ? ` <span class="d num">· ${esc(d)}</span>` : ""}<span class="sr"> (${e})</span></span></li>`;
+  }).join("");
+
+  // Lateral
+  $("tipo-fijo").textContent = tipo.nombre; $("tipo-fijo-a").textContent = tipo.corto;
+  $("vol-fijo").textContent = S.normalize ? "Igualado entre canciones" : "Sin igualar";
+  $("vol-fijo-a").textContent = S.normalize ? "No cambia el sonido." : "Cada canción con su volumen original.";
+  $("bloqueo").hidden = est === "elegir" || (est === "grabar" && !S.burning);
+  $("bloqueo-t").textContent = est === "preparando" ? "No se puede cambiar mientras prepara. Para cambiarlo, pulsa «Cancelar»."
+    : "No se puede cambiar mientras graba.";
+  $("cambiar").hidden = est !== "grabar" || S.burning;
+  const kind = S.mode === "audio" ? "de 80 min" : "de 700 MB";
+  $("necesitas").innerHTML = `<b>${n} CD-R ${n === 1 ? "virgen" : "vírgenes"} ${kind}</b><span>Uno por disco. Los regrabables (CD-RW) no suenan en muchas radios.</span>`;
+  renderGrabadora();
+
+  // 1. Elegir
+  $("lista1").textContent = `${S.col.name}. Elige uno; puedes cambiarlo hasta pulsar «Preparar».`;
+  $("tipos").innerHTML = Object.entries(TIPOS).map(([id, t]) => `<label class="tipo"><input type="radio" name="tipo" value="${id}" ${id === S.mode ? "checked" : ""} ${S.busy ? "disabled" : ""}>
+    <span><b>${t.nombre}${id === "audio" ? '<span class="rec">Recomendado</span>' : ""}</b><span>${t.ayuda}</span></span></label>`).join("");
+  $("normalize").checked = S.normalize; $("normalize").disabled = S.busy; $("vol-e").textContent = S.normalize ? "Sí" : "No";
+  $("d-cds").innerHTML = S.discos.map((d) => `<div><div class="cd-cab"><strong>${cabDisco(d)}</strong></div>
+    <div class="pistas" role="img" aria-label="${cabDisco(d)}, ${canc(d.items.length)}">${pistasDeDisco(d)}</div>
+    <div class="cd-pie">${canc(d.items.length)}</div></div>`).join("");
+  const seg = S.discos.reduce((a, d) => a + d.seconds, 0);
+  $("total").textContent = `${canc(nCanc)}, ${largo(seg)}, en ${n} ${S.mode === "mp3" ? "CD MP3" : "CD de audio"}.`;
+  $("pie-elegir").innerHTML = `<strong>Después:</strong> se buscan y preparan las ${nCanc} canciones. Tarda unos minutos.`;
+  $("prepare").textContent = n === 1 ? "Preparar el CD" : `Preparar los ${n} CD`;
+  $("prepare").disabled = S.busy || !n;
+
+  if (est === "preparando") renderPreparando();
+  if (est === "grabar") renderGrabar();
+}
+function renderGrabadora() {
+  const sin = S.canBurn && S.drivesLeidas && !S.drives.length;
+  $("grabadora").textContent = !S.canBurn ? "Solo en Windows" : !S.drivesLeidas ? "Buscando…"
+    : sin ? "No se encuentra ninguna grabadora." : S.drives.length === 1 ? S.drives[0].name : "";
+  $("drive").hidden = S.drives.length < 2;
+  $("drive").disabled = S.busy;
+  $("buscar").hidden = !sin;
+  $("expulsar-l").hidden = !S.canBurn || sin;
+  $("expulsar").disabled = S.busy;
+}
+const ORDEN = { Error: 0, Convirtiendo: 1, Descargando: 2, Buscando: 3 };
+const ACTIVA = { Convirtiendo: 1, Descargando: 1, Buscando: 1 };
+function renderPreparando() {
+  const listas = [], pend = [], fuera = new Set(excluidas());
+  S.col.tracks.forEach((t, k) => {
+    const i = k + 1; if (fuera.has(i)) return;
+    (S.status[i] === "Lista" ? listas : pend).push(i);
+  });
+  pend.sort((a, b) => (ORDEN[S.status[a]] ?? 4) - (ORDEN[S.status[b]] ?? 4) || a - b);
+  const total = S.total || listas.length + pend.length;
+  $("h-prep").textContent = `Preparando las canciones: ${S.done} de ${total}.`;
+  const left = S.done ? (Date.now() - S.t0) / S.done * (total - S.done) / 1000 : 0;
+  $("prog-q").textContent = S.done && left > 30 ? `Quedan unos ${Math.ceil(left / 60)} min.` : "";
+  $("prog-b").setAttribute("aria-valuemax", total); $("prog-b").setAttribute("aria-valuenow", S.done);
+  $("prog-b").firstChild.style.width = `${(S.done / Math.max(1, total)) * 100}%`;
+  const fila = (i) => {
+    const e = S.status[i], t = pista(i), fallo = e === "Error", act = ACTIVA[e];
+    const txt = fallo ? "Falló" : act ? `${e}…` : "En espera";
+    return `<li class="${fallo ? "fallo" : act ? "ahora" : ""}"><span class="n">${i}</span>
+      <span class="t">${esc(t.title)} <em>· ${esc(t.artist)}</em>${fallo && S.errors[i] ? `<span class="motivo">${esc(S.errors[i])}</span>` : ""}</span>
+      <span class="est ${fallo ? "fallo" : act ? "activa" : ""}"><i aria-hidden="true"></i>${txt}</span></li>`;
+  };
+  $("canc").innerHTML = pend.map(fila).join("");
+  const abierto = $("listas").open;
+  $("listas").hidden = !listas.length;
+  $("listas").innerHTML = `<summary><span class="ok" aria-hidden="true">${TICK}</span>
+    <span class="t"><strong>${canc(listas.length)} ya ${listas.length === 1 ? "preparada" : "preparadas"}</strong></span>
+    <span class="ver">Ver ${listas.length === 1 ? "la" : `las ${listas.length}`} <svg class="flecha" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span></summary>
+    <ul class="canc num">${listas.map((i) => `<li><span class="n">${i}</span><span class="t">${esc(pista(i).title)} <em>· ${esc(pista(i).artist)}</em></span><span class="est"><i aria-hidden="true" style="background:var(--acento);border-color:var(--acento)"></i>Lista</span></li>`).join("")}</ul>`;
+  $("listas").open = abierto;
+  const n = S.discos.length;
+  if (!$("pie-prep").dataset.cancelando) $("pie-prep").innerHTML = `<strong>Después:</strong> grabar los CD. Ten a mano ${n} CD-R ${n === 1 ? "virgen" : "vírgenes"}.`;
+}
+const siguienteDisco = () => (S.discos.find((d) => !S.burned.has(d.number)) || {}).number;
+function renderGrabar() {
+  const sinGrab = !S.canBurn || !S.drives.length, sig = siguienteDisco();
+  $("grab-sub").textContent = !S.canBurn
+    ? "Desde aquí solo se puede grabar en Windows. Graba la carpeta de cada disco con tu programa de grabación."
+    : "Mete un CD-R virgen, grábalo, sácalo y mete el siguiente.";
+  $("discos").innerHTML = S.discos.map((d) => {
+    const cab = `<b>CD ${d.number}</b> <span>· ${canc(d.items.length)}, ${minutos(d.seconds)} min</span><br>`;
+    const espera = S.burning ? ` title="Espera a que acabe el CD ${S.burnDisc}"` : "";
+    const off = S.busy || sinGrab ? " disabled" : "";
+    if (S.burning && d.number === S.burnDisc) {
+      const pct = Math.round(S.burnFrac * 100);
+      return `<li class="disco vivo" aria-current="true"><span class="c">${d.number}</span>
+        <span class="t">${cab}<span class="ahora">${esc(S.burnText || "Grabando…")}</span></span>
+        <span class="pct">${pct} %</span>
+        <span class="bar"><span class="barra-p" role="progressbar" aria-label="Grabando CD ${d.number}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><b style="width:${pct}%"></b></span>
+        <span class="nota"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.8v3.8M8 10.8v.4"/></svg>No cierres ListaCD mientras graba.</span></span></li>`;
+    }
+    if (S.burned.has(d.number)) return `<li class="disco hecho"><span class="c">${TICK}</span>
+      <span class="t">${cab}<span class="ok">Grabado</span></span>
+      <button type="button" class="btn" data-grabar="${d.number}"${off}${espera}>Grabar otra copia</button></li>`;
+    return `<li class="disco"><span class="c">${d.number}</span>
+      <span class="t">${cab}<span>${S.burning ? `Pendiente. Podrás grabarlo cuando acabe el CD ${S.burnDisc}.` : "Listo para grabar."}</span></span>
+      <button type="button" class="${sig === d.number && !S.busy && !sinGrab ? "primario" : "btn"}" data-grabar="${d.number}"${off}${espera}>Grabar CD ${d.number}</button></li>`;
+  }).join("");
+  const nf = S.failed.length;
+  $("faltan-caja").hidden = !nf;
+  if (nf) {
+    const nombres = S.failed.slice(0, 3).map((i) => `«${pista(i).title}»`).join(", ");
+    $("faltan").textContent = `${nf === 1 ? "Falta 1 canción" : `Faltan ${nf} canciones`}: ${nombres}${nf > 3 ? "…" : ""}. ${nf === 1 ? S.errors[S.failed[0]] || "" : ""}`.trim();
+    $("reintentar").textContent = nf === 1 ? "Reintentar" : `Reintentar las ${nf}`;
+    $("reintentar").disabled = S.busy;
   }
-  for (const d of S.discs) {
-    const done = S.burned.has(d.number);
-    list.append(el("div", { class: "burn-item" + (done ? " done" : "") },
-      el("div", {}, el("strong", {}, done ? `Disco ${d.number} grabado` : `Disco ${d.number}`),
-        el("small", {}, `${d.items.length} canciones, ${minutes(d.seconds)}`)),
-      el("button", { class: "btn " + (done ? "quiet" : "primary"), disabled: !S.canBurn || noDrive || S.busy || null,
-        onclick: () => burn(d.number) }, done ? "Grabar otra copia" : `Grabar disco ${d.number}`)));
-  }
+  $("pie-grab").innerHTML = S.burning
+    ? (S.burnDisc < S.discos.length ? `<strong>Siguiente:</strong> cuando acabe, saca el CD ${S.burnDisc} y mete un CD-R virgen para el CD ${S.burnDisc + 1}.` : "<strong>Último disco.</strong> Cuando acabe, ya puedes llevártelos al coche.")
+    : sig ? `<strong>Siguiente:</strong> mete un CD-R virgen y pulsa «Grabar CD ${sig}».`
+    : "<strong>Hecho:</strong> todos los CD están grabados. Ya puedes llevártelos al coche.";
+}
+
+function enlazarDiscos() {
+  $("tipos").addEventListener("change", async (ev) => {
+    if (S.busy || ev.target.value === S.mode) return;
+    S.mode = ev.target.value === "mp3" ? "mp3" : "audio"; S.prepared = false; S.burned.clear();
+    await S.api.set_options(S.mode, S.normalize); replan();
+  });
+  $("normalize").addEventListener("change", async () => {
+    S.normalize = $("normalize").checked; S.prepared = false;
+    await S.api.set_options(S.mode, S.normalize); render();
+  });
+  $("prepare").addEventListener("click", prepare);
+  $("reintentar").addEventListener("click", prepare);
+  $("cancel").addEventListener("click", () => {
+    S.api.cancel(); $("pie-prep").dataset.cancelando = "1";
+    $("pie-prep").textContent = "Cancelando: se terminan las canciones en curso…";
+  });
+  $("cambiar").addEventListener("click", () => { if (S.busy) return; S.prepared = false; S.burned.clear(); render(); });
+  $("open-folder").addEventListener("click", () => S.api.open_folder());
+  $("buscar").addEventListener("click", loadDrives);
+  $("discos").addEventListener("click", (ev) => { const b = ev.target.closest("[data-grabar]"); if (b) burn(+b.dataset.grabar); });
+}
+
+// ============================================================== general
+function render() {
+  if (S.pestaña === "discos" && !puedeDiscos()) S.pestaña = "lista";
+  const enLista = S.pestaña === "lista";
+  $("v-lista").hidden = !enLista; $("v-discos").hidden = enLista;
+  $("tab-lista").setAttribute("aria-selected", String(enLista));
+  $("tab-discos").setAttribute("aria-selected", String(!enLista));
+  $("tab-discos").disabled = !puedeDiscos();
+  renderLista(); renderDiscos();
 }
 
 async function loadDrives() {
-  if (!S.canBurn) return renderBurn();
-  S.drives = await S.api.drives();
-  const sel = $("drive"); sel.replaceChildren();
-  for (const d of S.drives) sel.append(el("option", { value: d.id }, d.name));
-  renderBurn();
+  if (!S.canBurn) return render();
+  S.drives = await S.api.drives(); S.drivesLeidas = true;
+  const sel = $("drive"), prev = sel.value; sel.replaceChildren();
+  for (const d of S.drives) { const o = document.createElement("option"); o.value = d.id; o.textContent = d.name; sel.append(o); }
+  if (S.drives.some((d) => d.id === prev)) sel.value = prev;
+  render();
 }
+const unidad = () => $("drive").value || (S.drives[0] && S.drives[0].id) || "";
 
-// ------------------------------------------------------------------ acciones
-let loadingBtn = "load";
-const BTN_TEXT = { load: "Cargar lista", add: "Añadir", "read-disc": "Leer un CD" };
-function resetLoadButtons() { for (const id of Object.keys(BTN_TEXT)) { $(id).textContent = BTN_TEXT[id]; } render(); }
+function errorCarga(msg) {
+  S.cargando = null;
+  if (S.col) { render(); return tell("No se pudo cargar", msg); }
+  $("l-error").hidden = false; $("l-error-t").textContent = " " + msg;
+  $("url").setAttribute("aria-invalid", "true");
+  render();
+}
 async function load(ev, append = false) {
   ev && ev.preventDefault();
   const url = $("url").value.trim();
-  if (S.busy) return;
+  if (S.busy || S.cargando) return;
   if (!url) { $("url").focus(); return; }
-  loadingBtn = append ? "add" : "load";
-  $(loadingBtn).disabled = true; $(loadingBtn).textContent = append ? "Añadiendo…" : "Cargando…";
+  if (S.col && !append && !(await ask("¿Cambiar de lista?", `Se perderán los cambios en «${S.col.name}».`, "Cambiar de lista"))) return;
+  S.cargando = append ? "add" : "load";
+  $("l-error").hidden = true; $("url").removeAttribute("aria-invalid");
+  $("l-cargando-t").textContent = "Leyendo la lista…"; $("l-cargando-b").style.width = "30%";
+  if (S.col) $(append ? "add" : "load").textContent = append ? "Añadiendo…" : "Cargando…";
+  render();
   const r = await S.api.load(url, append);
-  if (!r.ok) { resetLoadButtons(); tell("Revisa el enlace", r.error); }
+  if (!r.ok) errorCarga(r.error);
 }
 async function readDisc() {
-  if (S.busy) return;
-  loadingBtn = "read-disc";
-  $("read-disc").disabled = true; $("read-disc").textContent = "Leyendo el CD…";
-  const r = await S.api.read_disc($("drive").value || "");
-  if (!r.ok) { resetLoadButtons(); tell("No se puede leer el CD", r.error); }
+  if (S.busy || S.cargando) return;
+  if (S.col && !(await ask("¿Leer un CD?", `Se perderán los cambios en «${S.col.name}».`, "Leer el CD"))) return;
+  S.cargando = "read"; $("l-cargando-t").textContent = "Leyendo el CD…"; render();
+  const r = await S.api.read_disc(unidad());
+  if (!r.ok) { S.cargando = null; render(); tell("No se puede leer el CD", r.error); }
 }
 async function prepare() {
-  if (!(await S.api.start([...S.excluded]))) return;
+  const fuera = excluidas();
+  if (!(await S.api.start(fuera))) return;
   S.busy = true; S.prepared = false; S.status = {}; S.errors = {}; S.failed = []; S.burned.clear();
-  S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - S.excluded.size;
-  setStatus("Buscando las canciones…");
-  render();
+  S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - fuera.length;
+  delete $("pie-prep").dataset.cancelando;
+  S.pestaña = "discos"; render();
 }
+window.prepare = prepare; // para la demostración (tools/web_demo.js)
 async function burn(n) {
-  const drive = $("drive").value;
-  if (!drive) return tell("Falta la grabadora", "Conecta la grabadora de CD y vuelve a abrir ListaCD.");
-  setStatus("Comprobando el disco…");
+  const drive = unidad();
+  if (!drive) return tell("Falta la grabadora", "Conecta la grabadora de CD y pulsa «Buscar de nuevo».");
   const chk = await S.api.check_disc(n, drive);
-  const d = S.discs.find((x) => x.number === n);
+  const d = S.discos.find((x) => x.number === n);
   let erase = false;
   if (!chk.ok && chk.erasable) {
-    erase = await ask("Borrar el CD-RW", `${chk.message} Se borrará lo que tiene y se grabarán ${d.items.length} canciones (${minutes(d.seconds)}). No se puede deshacer.`,
+    erase = await ask("Borrar el CD-RW", `${chk.message} Se borrará lo que tiene y se grabarán ${canc(d.items.length)} (${minutos(d.seconds)} min). No se puede deshacer.`,
       "Borrar y grabar");
-    if (!erase) return setStatus("");
-  } else if (!chk.ok) { setStatus(chk.message, "bad"); return tell("Todavía no se puede grabar", chk.message); }
-  if (!erase) {
-    const go = await ask(`Grabar disco ${n}`,
-      `${chk.message} Se grabarán ${d.items.length} canciones (${minutes(d.seconds)}). Tarda unos minutos; no cierres ListaCD mientras tanto.`,
-      `Grabar disco ${n}`);
-    if (!go) return setStatus("");
-  }
-  if (await S.api.burn(n, drive, erase)) {
-    S.busy = S.burning = true; S.selectedDisc = n; S.burnFrac = 0;
-    setStatus("Grabando…"); render();
+    if (!erase) return;
+  } else if (!chk.ok) return tell("Todavía no se puede grabar", chk.message);
+  if (!erase && !(await ask(`Grabar el CD ${n}`,
+    `${chk.message} Se grabarán ${canc(d.items.length)} (${minutos(d.seconds)} min). Tarda unos minutos; no cierres ListaCD mientras tanto.`,
+    `Grabar el CD ${n}`))) return;
+  if (await S.api.burn(n, drive, erase, $("expulsar").checked)) {
+    S.busy = S.burning = true; S.burnDisc = n; S.burnFrac = 0; S.burnText = "Preparando la grabación…";
+    render();
   }
 }
 
 // -------------------------------------------------------------------- eventos
 function onEvent(e) {
   switch (e.type) {
-    case "loaded":
-      S.col = e.collection; S.status = {}; S.errors = {}; S.prepared = false; S.burned.clear();
-      // Las pistas de un CD sin identificar no se pueden volver a grabar
-      S.excluded = new Set(S.col.tracks.map((t, k) => (t.unknown ? k + 1 : 0)).filter(Boolean));
-      if (loadingBtn === "add") $("url").value = "";
-      resetLoadButtons();
-      $("list-name").textContent = S.col.name;
-      $("list-name").contentEditable = "plaintext-only";  // se bloquea mientras se trabaja (render)
-      $("list-name").title = "Pulsa para cambiar el nombre (es el que se escribe en el disco)";
-      $("list-meta").textContent = [S.col.kind === "disc" ? "CD leído" : S.col.owner,
-        `${S.col.tracks.length} canciones, ${longDur(S.col.tracks.reduce((a, t) => a + t.seconds, 0))}`].filter(Boolean).join(", ");
-      $("list-note").hidden = !S.col.note; $("list-note").textContent = S.col.note || "";
-      $("list-warn").hidden = !S.col.warning; $("list-warn").textContent = S.col.warning || "";
-      $("cover").hidden = !S.col.cover; if (S.col.cover) $("cover").src = S.col.cover;
-      setStatus(""); replan(); break;
-    case "load_progress":
-      $(loadingBtn).textContent = `Leyendo ${e.done} de ${e.total}…`; break;
-    case "load_error":
-      resetLoadButtons(); tell(loadingBtn === "read-disc" ? "No se pudo leer el CD" : "No se pudo cargar", e.message); break;
-    case "track":
-      S.status[e.index] = e.status; if (e.text) S.errors[e.index] = e.text; updateRow(e.index); break;
-    case "progress": {
-      S.done = e.done; S.total = e.total;
-      const left = S.done ? (Date.now() - S.t0) / S.done * (S.total - S.done) / 1000 : 0;
-      setStatus(`${S.done} de ${S.total} canciones preparadas.` + (S.done && left > 30 ? ` Quedan unos ${Math.ceil(left / 60)} min.` : ""));
-      renderDisc(); break;
+    case "loaded": {
+      const nuevaLista = S.cargando !== "add";
+      S.col = e.collection; S.cargando = null; S.status = {}; S.errors = {}; S.failed = [];
+      S.prepared = false; S.burned.clear();
+      if (nuevaLista) { S.desmarcadas.clear(); S.decision.clear(); S.dudaAbierta = null; }
+      else $("url").value = "";
+      // Al añadir, las decisiones de dudas que ya no existen se olvidan
+      const ids = new Set(dudas().map((d) => d.id));
+      for (const k of [...S.decision.keys()]) if (!ids.has(k)) S.decision.delete(k);
+      S.quitadas = new Map(((S.col.duplicados || {}).quitadas || []).map((q) => [q.index, q]));
+      $("l-error").hidden = true; $("url").removeAttribute("aria-invalid");
+      S.pestaña = "lista";
+      replan(); break;
     }
+    case "load_progress":
+      $("l-cargando-t").textContent = `Leyendo ${e.done} de ${e.total}…`;
+      $("l-cargando-b").style.width = `${Math.round((e.done / Math.max(1, e.total)) * 100)}%`;
+      if (S.col) $(S.cargando === "add" ? "add" : "load").textContent = `Leyendo ${e.done} de ${e.total}…`;
+      break;
+    case "load_error":
+      if (S.cargando === "read") { S.cargando = null; render(); tell("No se pudo leer el CD", e.message); }
+      else errorCarga(e.message);
+      break;
+    case "track":
+      S.status[e.index] = e.status; if (e.text) S.errors[e.index] = e.text;
+      if (estadoDiscos() === "preparando") renderPreparando(); break;
+    case "progress":
+      S.done = e.done; S.total = e.total;
+      if (estadoDiscos() === "preparando") renderPreparando(); break;
     case "job_done":
       S.busy = false;
-      if (e.cancelled) { setStatus("Preparación cancelada."); render(); break; }
-      S.discs = e.discs; S.prepared = true; S.selectedDisc = 1;
+      if (e.cancelled) { render(); break; }
+      S.discos = e.discs; S.prepared = true;
       S.failed = e.failed.map((f) => f.index);
       for (const f of e.failed) S.errors[f.index] = f.reason;
-      setStatus(!e.failed.length ? "Discos listos para grabar."
-        : e.failed.length === 1 ? "Discos listos, pero falta una canción." : `Discos listos, pero faltan ${e.failed.length} canciones.`,
-        e.failed.length ? "" : "good");
       render(); loadDrives(); break;
     case "job_error":
-      S.busy = false; setStatus(e.message, "bad"); render(); break;
+      S.busy = false; render(); tell("No se pudo preparar", e.message); break;
     case "burn_progress":
-      S.burnFrac = e.frac; setStatus(e.text); renderDisc(); break;
+      S.burnFrac = e.frac; S.burnText = e.text; renderGrabar(); break;
     case "burn_done":
-      S.busy = S.burning = false; S.burned.add(e.disc); setStatus(`Disco ${e.disc} grabado.`, "good"); render();
-      tell(`Disco ${e.disc} grabado`, e.more ? `Saca el disco, mete otro CD-R virgen y pulsa «Grabar disco ${e.disc + 1}».` : "Ya puedes llevártelo al coche.");
+      S.busy = S.burning = false; S.burned.add(e.disc); render();
+      tell(`CD ${e.disc} grabado`, e.more ? `Saca el disco, mete otro CD-R virgen y pulsa «Grabar CD ${e.disc + 1}».` : "Ya puedes llevártelo al coche.");
       break;
     case "burn_error":
-      S.busy = S.burning = false; setStatus("No se pudo grabar.", "bad"); render();
-      tell(`No se pudo grabar el disco ${e.disc}`, e.message); break;
+      S.busy = S.burning = false; render();
+      tell(`No se pudo grabar el CD ${e.disc}`, e.message); break;
   }
 }
 async function pump() {
@@ -339,35 +564,26 @@ async function start() {
   $("link-form").addEventListener("submit", load);
   $("add").addEventListener("click", () => load(null, true));
   $("read-disc").addEventListener("click", readDisc);
-  if (S.canBurn) loadDrives();
   $("paste").addEventListener("click", async () => {
     let t = await S.api.paste();
     if (!t && navigator.clipboard) { try { t = await navigator.clipboard.readText(); } catch (_) {} }
-    if (t) { $("url").value = t.trim(); load(); } else $("url").focus();
+    if (!t) return $("url").focus();
+    $("url").value = t.trim();
+    if (!S.col) load(); else $("url").focus();
   });
-  document.querySelectorAll(".segmented button").forEach((b) => b.addEventListener("click", async () => {
-    if (S.busy || b.dataset.mode === S.mode) return;
-    S.mode = b.dataset.mode; S.prepared = false; S.burned.clear();
-    await S.api.set_options(S.mode, S.normalize); replan();
-  }));
-  $("normalize").addEventListener("change", async () => { S.normalize = $("normalize").checked; S.prepared = false; await S.api.set_options(S.mode, S.normalize); render(); });
-  $("prepare").addEventListener("click", prepare);
-  const nameEl = $("list-name");
-  nameEl.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); nameEl.blur(); } });
-  nameEl.addEventListener("blur", async () => {
-    if (!S.col) return;
-    const r = await S.api.rename(nameEl.textContent);
-    nameEl.textContent = r.name || S.col.name;
-    if (r.changed) { S.col.name = r.name; S.prepared = false; S.burned.clear(); render(); }
+  $("tab-lista").addEventListener("click", () => irA("lista"));
+  $("tab-discos").addEventListener("click", () => irA("discos"));
+  document.querySelector(".barra").addEventListener("keydown", (ev) => {
+    if (!ev.target.matches(".tab") || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+    irA(S.pestaña === "lista" ? "discos" : "lista");
   });
-  $("change").addEventListener("click", () => { if (S.busy) return; S.prepared = false; S.burned.clear(); setStatus(""); render(); });
-  $("cancel").addEventListener("click", () => { S.api.cancel(); setStatus("Cancelando: se terminan las canciones en curso…"); });
-  $("open-folder").addEventListener("click", () => S.api.open_folder());
+  enlazarLista(); enlazarDiscos();
   $("open-settings").addEventListener("click", openSettings);
   $("s-pick").addEventListener("click", async () => { const p = await S.api.choose_folder(); if (p) $("s-out").value = p; });
   $("s-dash").addEventListener("click", () => S.api.open_url("https://developer.spotify.com/dashboard"));
   $("s-clear").addEventListener("click", async () => { const r = await S.api.clear_cache(); if (r.ok) showCache(r.bytes); });
   render(); pump();
+  if (S.canBurn) loadDrives();
   if (window.LISTACD_DEMO) window.LISTACD_DEMO(onEvent, S, render);
 }
 if (window.pywebview && window.pywebview.api) start(); else window.addEventListener("pywebviewready", start);

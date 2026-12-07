@@ -7,119 +7,208 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <svg class="brand-disc" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15"/><circle cx="16" cy="16" r="4.5" class="hole"/></svg>
-    <span>ListaCD</span>
+<header class="barra">
+  <div class="marca"><i aria-hidden="true"></i>ListaCD</div>
+  <div role="tablist" aria-label="Pasos" style="display:contents">
+    <button class="tab" role="tab" id="tab-lista" aria-selected="true" aria-controls="v-lista">1. Lista</button>
+    <button class="tab" role="tab" id="tab-discos" aria-selected="false" aria-controls="v-discos" disabled>2. Discos</button>
   </div>
-  <form class="link" id="link-form">
-    <label class="sr" for="url">Enlace de la lista de Spotify</label>
-    <input id="url" type="text" autocomplete="off" spellcheck="false"
-           placeholder="Pega el enlace de tu lista de Spotify o sus canciones copiadas">
-    <button type="button" class="btn quiet" id="paste">Pegar</button>
-    <button type="submit" class="btn primary" id="load">Cargar lista</button>
-    <button type="button" class="btn quiet" id="add" hidden title="Suma las canciones de este enlace a la lista actual">Añadir</button>
-  </form>
-  <div class="top-actions">
-    <button class="btn quiet" id="read-disc" hidden>Leer un CD</button>
-    <button class="btn quiet" id="open-settings">Ajustes</button>
-  </div>
+  <span class="sep"></span>
+  <button class="btn-q" id="read-disc" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="1.6"/></svg>Leer un CD</button>
+  <button class="btn-q" id="open-settings"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6" fill="#fff"/><circle cx="10.5" cy="11.5" r="1.6" fill="#fff"/></svg>Ajustes</button>
 </header>
 
-<main>
-  <section class="deck" aria-label="Discos">
-    <div class="disc-stage">
-      <div class="disc" id="disc" style="--burn:0">
-        <div class="disc-burn"></div>
-        <div class="disc-hub"></div>
-        <p class="disc-title" id="disc-title">Tu lista aquí</p>
-      </div>
+<!-- ======================================================= 1. LISTA -->
+<div id="v-lista" class="vista" role="tabpanel" aria-labelledby="tab-lista" data-estado="vacia">
+  <form class="enlace" id="link-form">
+    <label for="url">Enlace de la lista de Spotify</label>
+    <input id="url" class="campo" type="text" autocomplete="off" spellcheck="false"
+           placeholder="Pega el enlace de tu lista o sus canciones copiadas">
+    <button type="button" class="btn" id="paste">Pegar</button>
+    <button type="submit" class="btn primario-sm" id="load">Cargar lista</button>
+    <button type="button" class="btn" id="add" hidden title="Suma las canciones de este enlace a la lista actual">Añadir otra lista</button>
+  </form>
+
+  <div class="estado" id="l-estado">
+    <div class="error" id="l-error" role="alert" hidden><span><b>No se pudo cargar la lista</b><span id="l-error-t"></span></span></div>
+    <div class="tarjeta" id="l-vacia">
+      <h1>Pega el enlace de tu lista de Spotify</h1>
+      <p class="ayuda">Las canciones repetidas se quitan solas. Si hay dudas, te preguntamos.</p>
+      <ol>
+        <li>En Spotify, abre tu lista y pulsa <b>⋯</b>.</li>
+        <li>Elige <b>Compartir</b> y después <b>Copiar enlace</b>.</li>
+        <li>Vuelve aquí y pulsa <b>Pegar</b>.</li>
+      </ol>
+      <p class="ayuda"><b>¿Más de 100 canciones?</b> En Spotify para ordenador, abre la lista, pulsa en una canción y después
+        <kbd>Ctrl</kbd>+<kbd>A</kbd> y <kbd>Ctrl</kbd>+<kbd>C</kbd>. Vuelve aquí y pulsa <b>Pegar</b>: se leerán todas, una a una.</p>
+      <p class="ayuda" id="l-leer" hidden><b>¿Qué tiene un CD?</b> Mételo en la grabadora y pulsa <b>Leer un CD</b>.
+        Después puedes añadirle canciones con <b>Añadir otra lista</b>.</p>
     </div>
-    <div class="chips" id="chips" aria-label="Discos necesarios"></div>
-    <p class="plan" id="plan">Pega un enlace para ver cuántos CD necesitas.</p>
-
-    <div class="controls">
-      <p class="summary" id="summary" hidden><span id="summary-text"></span>
-        <button class="btn link" id="change">Cambiar</button></p>
-      <div class="options" id="options">
-      <div class="segmented" role="radiogroup" aria-label="Tipo de CD">
-        <button role="radio" data-mode="audio" aria-checked="true">CD de audio</button>
-        <button role="radio" data-mode="mp3" aria-checked="false">CD MP3</button>
-      </div>
-      <p class="hint" id="mode-hint"></p>
-      <label class="switch">
-        <input type="checkbox" id="normalize" checked>
-        <span class="track" aria-hidden="true"></span>
-        <span>Igualar el volumen entre canciones</span>
-      </label>
-      </div>
-
-      <button class="btn primary big" id="prepare" disabled>Preparar los discos</button>
-      <div class="status" id="status" aria-live="polite"></div>
-      <button class="btn link" id="cancel" hidden>Cancelar</button>
-
-      <div class="burn" id="burn" hidden>
-        <label class="field">
-          <span>Grabadora</span>
-          <select id="drive"></select>
-        </label>
-        <div class="burn-list" id="burn-list"></div>
-        <button class="btn quiet" id="open-folder">Abrir la carpeta de los discos</button>
-      </div>
+    <div class="tarjeta cargando" id="l-cargando" role="status">
+      <div class="barra-c" aria-hidden="true"><i id="l-cargando-b"></i></div>
+      <p id="l-cargando-t">Leyendo la lista…</p>
     </div>
-  </section>
+  </div>
 
-  <section class="insert" aria-label="Lista de canciones">
-    <div class="paper">
-      <header class="insert-head" id="insert-head">
-        <img id="cover" alt="" hidden>
+  <main class="cuerpo">
+    <section class="lista" aria-labelledby="titulo">
+      <div class="cab">
         <div>
-          <h1 id="list-name">Tu lista de canciones</h1>
-          <p id="list-meta">Aparecerá aquí, repartida en discos, en cuanto cargues un enlace.</p>
-          <p class="note" id="list-note" hidden></p>
-          <p class="warn" id="list-warn" hidden></p>
+          <h1 id="titulo" title="Pulsa para cambiar el nombre (es el que se escribe en el disco)"></h1>
+          <p class="resumen num" id="resumen"></p>
+          <p class="sin-rep" id="nota" hidden></p>
         </div>
-      </header>
-      <div class="tracks" id="tracks"></div>
+      </div>
+      <div class="cds" id="cds" aria-label="Discos"></div>
+      <div class="tabla-caja">
+        <table>
+          <thead><tr><th class="c-chk"><span class="sr">Grabar</span></th><th class="c-n">N.º</th><th class="c-tit">Canción</th><th>Artista</th><th class="c-dur">Duración</th></tr></thead>
+          <tbody id="filas"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="aviso" role="status" id="aviso-caja" hidden><p id="aviso"></p><button type="button" class="btn sm" id="ver-cuales">Ver cuáles</button></div>
+
+      <section class="sec" aria-labelledby="h-dudas" id="sec-dudas" hidden>
+        <h2 id="h-dudas">¿Son la misma canción? <span class="insignia" id="n-dudas"></span></h2>
+        <p class="ayuda">Mismo título y distinto artista: puede ser otra versión. Elige qué quieres grabar.</p>
+        <div class="duda-caja" id="duda"></div>
+        <div id="decididas"></div>
+      </section>
+
+      <section class="sec">
+        <details id="rep">
+          <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg><span id="rep-t"></span></summary>
+          <ul class="quitadas" id="quitadas"></ul>
+        </details>
+        <p class="sin-rep" id="sin-rep" hidden>No hay canciones repetidas.</p>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="pie">
+    <p id="pie-l"></p>
+    <button type="button" class="primario" id="siguiente">Siguiente: preparar los CD</button>
+  </footer>
+</div>
+
+<!-- ======================================================= 2. DISCOS -->
+<div id="v-discos" class="vista" role="tabpanel" aria-labelledby="tab-discos" data-estado="elegir" hidden>
+  <nav class="pasos" aria-label="Pasos para hacer los CD"><ol id="pasos"></ol></nav>
+
+  <main class="cuerpo">
+    <div class="principal">
+      <section data-paso="elegir" aria-labelledby="h-elegir">
+        <h1 id="h-elegir">¿Qué tipo de CD quieres?</h1>
+        <p class="sub" id="lista1"></p>
+        <div class="tipos" role="radiogroup" aria-label="Tipo de CD" id="tipos"></div>
+        <h2>Volumen</h2>
+        <label class="caja vol">
+          <span class="t"><b>Igualar el volumen entre canciones</b><span id="vol-a">Solo ajusta el volumen de cada canción; no cambia el sonido.</span></span>
+          <input type="checkbox" class="interr" role="switch" id="normalize" checked aria-describedby="vol-a">
+          <span class="estado-int" aria-hidden="true" id="vol-e">Sí</span>
+        </label>
+        <div class="reparto" aria-labelledby="h-rep">
+          <h2 id="h-rep">Así quedarán tus CD</h2>
+          <div class="cds num" id="d-cds"></div>
+          <p class="total num" id="total"></p>
+        </div>
+      </section>
+
+      <section data-paso="preparando" aria-labelledby="h-prep">
+        <div class="prog-cab num" role="status"><h1 id="h-prep"></h1><span class="q" id="prog-q"></span></div>
+        <div class="barra-p" role="progressbar" aria-label="Canciones preparadas" aria-valuemin="0" id="prog-b"><b></b></div>
+        <p class="prep-sub">Puedes dejarlo trabajando. Arriba, lo que falla y lo que se está haciendo ahora.</p>
+        <div class="caja">
+          <ul class="canc num" id="canc" aria-label="Canciones pendientes"></ul>
+          <details class="listas" id="listas"></details>
+        </div>
+      </section>
+
+      <section data-paso="grabar" aria-labelledby="h-grab">
+        <h1 id="h-grab">Graba los CD uno a uno</h1>
+        <p class="sub" id="grab-sub">Mete un CD-R virgen, grábalo, sácalo y mete el siguiente.</p>
+        <ol class="caja discos num" id="discos" aria-label="Discos"></ol>
+        <div class="aviso" role="status" id="faltan-caja" hidden><p id="faltan"></p><button type="button" class="btn" id="reintentar">Reintentar</button></div>
+      </section>
     </div>
-  </section>
-</main>
+
+    <aside class="panel" aria-label="Opciones de los discos">
+      <p class="bloqueo" id="bloqueo" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></svg><span id="bloqueo-t"></span></p>
+      <section class="sec" data-paso="preparando grabar" aria-labelledby="h-tipo-l">
+        <h2 id="h-tipo-l">Tipo de CD</h2>
+        <div class="fijo"><span class="ok" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg></span><span><b id="tipo-fijo"></b><span id="tipo-fijo-a"></span></span></div>
+      </section>
+      <section class="sec" data-paso="preparando grabar" aria-labelledby="h-vol-l">
+        <h2 id="h-vol-l">Volumen</h2>
+        <div class="fijo"><span class="ok" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg></span><span><b id="vol-fijo"></b><span id="vol-fijo-a"></span></span></div>
+        <button type="button" class="b l" id="cambiar" hidden>Cambiar el tipo o el volumen</button>
+      </section>
+      <section class="sec" id="sec-nec" data-paso="elegir" aria-labelledby="h-nec">
+        <h2 id="h-nec">Qué necesitas</h2>
+        <p class="necesitas num" id="necesitas"></p>
+      </section>
+      <section class="sec" aria-labelledby="h-grab-l" id="sec-grab">
+        <h2 id="h-grab-l">Grabadora</h2>
+        <div class="grabadora num"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.5" y="5" width="15" height="8" rx="1.5"/><path d="M4 9.5h6"/><circle cx="13.5" cy="9.5" r=".8"/></svg><b id="grabadora"></b>
+          <select id="drive" aria-label="Grabadora" hidden></select></div>
+        <button type="button" class="b l" id="buscar" hidden>Buscar de nuevo</button>
+        <label class="casilla" id="expulsar-l"><input class="chk" type="checkbox" id="expulsar" checked>Expulsar el disco al terminar</label>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="pie" data-paso="elegir">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-elegir"></span></p>
+    <button type="button" class="primario" id="prepare"></button>
+  </footer>
+  <footer class="pie" data-paso="preparando">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-prep"></span></p>
+    <button type="button" class="btn" id="cancel">Cancelar</button>
+  </footer>
+  <footer class="pie" data-paso="grabar">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-grab"></span></p>
+    <button type="button" class="btn" id="open-folder">Abrir la carpeta de los discos</button>
+  </footer>
+</div>
 
 <dialog id="dlg-settings">
   <form method="dialog" class="dlg">
     <h2>Ajustes</h2>
-    <label class="field"><span>Carpeta donde se guardan los discos</span>
-      <span class="row"><input id="s-out" type="text"><button type="button" class="btn quiet" id="s-pick">Elegir</button></span>
+    <label class="f">Carpeta donde se guardan los discos
+      <span class="fila"><input id="s-out" type="text"><button type="button" class="b" id="s-pick">Elegir</button></span>
     </label>
     <h3>Claves de Spotify (opcional)</h3>
-    <p class="hint">No hacen falta: para listas largas basta con copiar sus canciones en Spotify
+    <p class="ayuda">No hacen falta: para listas largas basta con copiar sus canciones en Spotify
       (Ctrl+A y Ctrl+C) y pulsar Pegar. Con claves, además, se leen el álbum y el año de cada canción
       para las etiquetas. Se consiguen gratis creando una app con «Web API» en el panel de desarrolladores.</p>
-    <button type="button" class="btn link" id="s-dash">Abrir el panel de desarrolladores de Spotify</button>
-    <label class="field"><span>Client ID</span><input id="s-id" type="text" autocomplete="off"></label>
-    <label class="field"><span>Client secret</span><input id="s-secret" type="password" autocomplete="off" placeholder="Sin cambios"></label>
+    <p><button type="button" class="b l" id="s-dash">Abrir el panel de desarrolladores de Spotify</button></p>
+    <label class="f">Client ID<input id="s-id" type="text" autocomplete="off"></label>
+    <label class="f">Client secret<input id="s-secret" type="password" autocomplete="off" placeholder="Sin cambios"></label>
     <h3>Si YouTube pide verificación</h3>
-    <label class="field"><span>Usar la sesión de este navegador</span>
+    <label class="f">Usar la sesión de este navegador
       <select id="s-cookies"><option value="">Ninguno</option><option>firefox</option><option>chrome</option><option>edge</option><option>brave</option><option>opera</option></select>
     </label>
-    <label class="field"><span>Canciones a la vez</span>
+    <label class="f">Canciones a la vez
       <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
     </label>
-    <p class="hint row"><span id="s-cache"></span><button type="button" class="btn link" id="s-clear">Vaciar</button></p>
-    <div class="dlg-actions">
-      <button value="cancel" class="btn quiet">Cancelar</button>
-      <button value="save" class="btn primary" id="s-save">Guardar</button>
+    <p class="ayuda fila"><span id="s-cache"></span><button type="button" class="b l" id="s-clear">Vaciar</button></p>
+    <div class="acciones">
+      <button value="cancel" class="b">Cancelar</button>
+      <button value="save" class="b p" id="s-save">Guardar</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="dlg-msg">
-  <form method="dialog" class="dlg small">
+  <form method="dialog" class="dlg peq">
     <h2 id="m-title"></h2>
     <p id="m-text"></p>
-    <div class="dlg-actions">
-      <button value="cancel" class="btn quiet" id="m-cancel">Cancelar</button>
-      <button value="ok" class="btn primary" id="m-ok">Aceptar</button>
+    <div class="acciones">
+      <button value="cancel" class="b" id="m-cancel">Cancelar</button>
+      <button value="ok" class="b p" id="m-ok">Aceptar</button>
     </div>
   </form>
 </dialog>

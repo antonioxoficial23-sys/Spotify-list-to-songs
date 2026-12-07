@@ -1,0 +1,59 @@
+/* Reglas propias de la app (no salen de los bocetos): estructura general, estados y diálogos. */
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 var(--f);color:var(--texto);background:var(--fondo);display:grid;grid-template-rows:auto minmax(0,1fr);
+  min-width:960px;min-height:600px;overflow:hidden;-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.vista{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.tab:disabled{color:#8A939D;cursor:default}
+.tab:disabled:hover{background:none}
+
+/* Lista: estados vacía, cargando y error */
+#v-lista .estado{grid-row:2;overflow:auto;padding:28px 20px}
+#v-lista .tarjeta{max-width:720px;background:var(--superficie);border:1px solid var(--linea);border-radius:var(--r-l);padding:24px 28px}
+#v-lista .tarjeta h1{font-size:22px;margin:0 0 6px}
+#v-lista .tarjeta ol{margin:14px 0;padding-left:22px;line-height:2;font-size:15px}
+#v-lista .tarjeta .ayuda{color:var(--texto-2);margin:10px 0 0}
+#v-lista .cargando{text-align:center;padding:48px 28px}
+#v-lista .barra-c{height:6px;max-width:360px;margin:0 auto 18px;background:var(--pista-vacia);border-radius:3px;overflow:hidden}
+#v-lista .barra-c i{display:block;height:100%;width:30%;background:var(--acento);transition:width .3s}
+#v-lista .error{display:flex;gap:10px;align-items:flex-start;max-width:720px;margin-bottom:14px;padding:12px 14px;border-radius:var(--r-m);
+  background:#FDE7E9;color:#A4262C;border:1px solid #F1BBBF}
+#v-lista .error b{display:block}
+#v-lista .campo[aria-invalid=true]{border-color:#A4262C}
+#v-lista[data-estado=vacia] .cuerpo,#v-lista[data-estado=cargando] .cuerpo,#v-lista[data-estado=error] .cuerpo{display:none}
+#v-lista .sin-rep{margin:4px 0 0;color:var(--texto-2)}
+#v-lista tr.resaltada td{background:#FFF1C9!important;transition:background .4s}
+#v-lista tr.sugerida td{background:#EAF4F5}
+#v-lista .c-tit .unk{color:var(--texto-3);font-size:12px;margin-left:6px}
+
+/* Diálogos (Ajustes y mensajes) */
+dialog{border:1px solid var(--linea);border-radius:var(--r-l);padding:0;background:var(--superficie);color:var(--texto);
+  box-shadow:0 18px 48px -12px rgba(27,34,42,.35);font:14px/1.45 var(--f)}
+dialog::backdrop{background:rgba(27,34,42,.35)}
+.dlg{display:flex;flex-direction:column;gap:12px;padding:22px 24px;width:min(540px,92vw)}
+.dlg.peq{width:min(420px,92vw)}
+.dlg h2{margin:0 0 2px;font-size:18px;font-weight:600}
+.dlg h3{margin:8px 0 0;font-size:14px;font-weight:600}
+.dlg p{margin:0}
+.dlg .ayuda{color:var(--texto-2);font-size:13px}
+.dlg label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
+.dlg input,.dlg select{height:34px;padding:0 10px;border:1px solid var(--borde);border-radius:var(--r-m);background:#fff;font:inherit;font-weight:400;color:var(--texto)}
+.dlg .fila{display:flex;gap:8px;align-items:center}
+.dlg .fila input{flex:1}
+.dlg .acciones{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.b{height:34px;padding:0 14px;border-radius:var(--r-m);border:1px solid var(--borde);background:var(--superficie);cursor:pointer;font:inherit;font-weight:500;color:var(--texto)}
+.b:hover{background:var(--hundido)}
+.b.p{background:var(--acento);border-color:var(--acento);color:#fff;font-weight:600}
+.b.p:hover{background:var(--acento-hover)}
+.b.l{border:0;background:none;padding:0;height:auto;min-height:24px;color:var(--acento);text-decoration:underline;text-underline-offset:3px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#v-lista .enlace .primario-sm{background:var(--acento);border-color:var(--acento);color:#fff;font-weight:600}
+#v-lista .enlace .primario-sm:hover{background:var(--acento-hover)}
+#v-lista .enlace .campo{background:var(--superficie);color:var(--texto)}
+kbd{font:12px var(--f);padding:1px 5px;border:1px solid var(--borde);border-bottom-width:2px;border-radius:4px;background:var(--superficie)}
+#v-discos .grabadora select{height:30px;border:1px solid var(--borde);border-radius:var(--r-m);font:inherit;padding:0 6px;max-width:100%}
+#v-discos .disco .primario{height:36px;padding:0 16px}
+#v-lista:not([data-estado=lista]) .pie{display:none}
+#v-lista #sec-dudas[hidden] + .sec{border-top:0;margin-top:0;padding-top:0}

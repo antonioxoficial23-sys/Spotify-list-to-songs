@@ -625,3 +625,44 @@ def test_bridge_append_and_burn_history(fake_env, monkeypatch, config_tmp):
     entry = history.load()[-1]
     assert entry["name"] == col.name and [t["title"] for t in entry["tracks"]] == ["Canción Uno", "Canción Dos"]
     assert history.match_audio([x + 2 for x in entry["seconds"][:-1]] + entry["seconds"][-1:]) == entry
+
+
+def _esperar(api, tipo, veces=100):
+    import time
+    for _ in range(veces):
+        for e in api.poll():
+            if e["type"] == tipo:
+                return e
+        time.sleep(0.02)
+    raise AssertionError(f"no llegó el evento {tipo}")
+
+
+def test_loaded_event_includes_duplicates(fake_env, monkeypatch):
+    from listacd import webapp
+    col, s, _ = fake_env
+    monkeypatch.setattr(webapp.Settings, "load", classmethod(lambda cls: s))
+    lista = spotify.Collection(name="Con repetidas", kind="playlist", tracks=[
+        Track(title="Despechá", artists=["ROSALÍA"], duration_ms=157000),
+        Track(title="Despechá - Remastered", artists=["ROSALÍA"], duration_ms=159000),
+        Track(title="Cuando zarpa el amor", artists=["Camela"], duration_ms=232000),
+        Track(title="Cuando zarpa el amor", artists=["Camela", "Rubén Martín"], duration_ms=238000)])
+    monkeypatch.setattr(webapp.spotify, "fetch", lambda *a, **k: lista)
+    api = webapp.Api()
+    assert api.load("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")["ok"]
+    dup = _esperar(api, "loaded")["collection"]["duplicados"]
+    assert dup["quitadas"][0]["index"] == 2 and dup["dudas"][0]["versiones"] == [3, 4]
+
+
+def test_append_recomputes_duplicates(fake_env, monkeypatch):
+    from listacd import webapp
+    col, s, _ = fake_env
+    monkeypatch.setattr(webapp.Settings, "load", classmethod(lambda cls: s))
+    api = webapp.Api()
+    api._col = spotify.Collection(name="Base", kind="playlist",
+                                  tracks=[Track(title="Hallelujah", artists=["Jeff Buckley"], duration_ms=413000, spotify_id="h1")])
+    extra = spotify.Collection(name="Otra", kind="playlist",
+                               tracks=[Track(title="Hallelujah", artists=["Leonard Cohen"], duration_ms=279000, spotify_id="h2")])
+    monkeypatch.setattr(webapp.spotify, "fetch", lambda *a, **k: extra)
+    assert api.load("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", append=True)["ok"]
+    dup = _esperar(api, "loaded")["collection"]["duplicados"]
+    assert dup["dudas"][0]["versiones"] == [1, 2]

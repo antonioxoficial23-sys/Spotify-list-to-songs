@@ -12,7 +12,7 @@ import webbrowser
 from collections import deque
 from pathlib import Path
 
-from . import __version__, burner, cd, disc_reader, history, spotify
+from . import __version__, burner, cd, disc_reader, duplicados, history, spotify
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
 from .core import JobResult, run_job
 
@@ -124,7 +124,7 @@ class Api:
     def _send_collection(self, col: spotify.Collection, warning: str = "", note: str = ""):
         self._emit("loaded", collection={
             "name": col.name, "owner": col.owner, "kind": col.kind, "cover": col.cover_url,
-            "warning": warning, "note": note,
+            "warning": warning, "note": note, "duplicados": duplicados.analizar(col.tracks),
             "tracks": [{"title": t.title, "artist": t.artist, "seconds": round(t.duration_s),
                         "unknown": t.unknown} for t in col.tracks]})
 

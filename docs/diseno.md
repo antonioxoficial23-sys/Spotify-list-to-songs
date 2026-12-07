@@ -97,3 +97,20 @@ torneo (skill `torneo-diseno`) que ganó la versión «carácter sobrio», fusio
     etiqueta «Duda» además del color.
 - **Ventana mínima 960×600**: el panel lateral se desplaza solo, empieza por el aviso compacto y la duda,
   y las tres opciones se ven sin desplazar.
+
+## Pestaña «2. Discos» (torneo de diseño, pendiente de aprobar)
+Boceto: `docs/bocetos/discos/` (abre `index.html?estado=elegir|preparando|grabar`).
+Torneo: «Asistente» 25, «Panel» 23, «Semilla» 23, trampa 6 (detectada). La primera fusión perdió
+3–4 contra «Asistente»; la segunda (base «Asistente» + coherencia y vistas de la primera) ganó 5–1.
+- **Estructura**: la misma que «1. Lista» (zona blanca a lo ancho, panel lateral gris, pie fijo) más
+  una línea fina de pasos «Elegir → Preparar → Grabar» que se resumen al completarse
+  («Elegir: CD de audio, volumen igualado»).
+- **Pie**: siempre dice el siguiente paso («Después:» / «Siguiente:») con la acción a la derecha.
+- **Elegir**: dos tarjetas de tipo de CD («Recomendado» en audio), volumen, y «Así quedarán tus CD»
+  con las barras de cada CD; el panel dice lo que hace falta (N CD-R vírgenes) y la grabadora.
+- **Preparando**: progreso grande «Preparando las canciones: 9 de 15. Quedan unos 2 min.»; arriba lo que
+  falla (con motivo) y lo que está en curso, luego en espera, y «8 canciones ya preparadas» plegado.
+  Tipo de CD y volumen bloqueados con candado (con poco ancho, el panel se oculta).
+- **Grabar**: tres filas (grabado / grabando con % y «No cierres ListaCD mientras graba.» dentro /
+  pendiente con su motivo); botones desactivados con el motivo al lado; aviso de la canción que falta con
+  «Reintentar»; casilla «Expulsar el disco al terminar».

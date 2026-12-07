@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ListaCD</title>
+<style>
+:root{
+  --fondo:#EEF1F4; --superficie:#FFFFFF; --hundido:#F6F8FA; --lateral:#F3F5F7;
+  --linea:#DCE1E6; --linea-fuerte:#C5CCD3; --borde:#78828D;
+  --texto:#1B222A; --texto-2:#4D5763; --texto-3:#5E6874;
+  --acento:#0E6470; --acento-hover:#0B525C; --acento-pulsado:#08414A;
+  --acento-suave:#E2EFF0; --acento-linea:#9CC4C9;
+  --pista-a:#0E6470; --pista-b:#3D8C96; --pista-vacia:#E1E6EB;
+  --aviso:#7A5200; --aviso-fondo:#FBF4E4; --aviso-linea:#E6D2A6;
+  --foco:#0E6470;
+  --f:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --r-s:4px; --r-m:6px; --r-l:8px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 var(--f);color:var(--texto);background:var(--fondo);
+  display:grid;grid-template-rows:auto auto 1fr auto;min-width:960px;min-height:600px;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--foco);outline-offset:2px;border-radius:var(--r-s)}
+.num{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Barra superior (igual que «1. Lista») */
+.barra{display:flex;align-items:stretch;gap:4px;padding:0 20px;height:46px;background:var(--superficie);border-bottom:1px solid var(--linea)}
+.marca{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;letter-spacing:-.01em;margin-right:20px}
+.marca i{display:block;width:14px;height:14px;border-radius:50%;border:4px solid var(--acento)}
+.tab{position:relative;display:flex;align-items:center;padding:0 14px;border:0;background:none;cursor:pointer;color:var(--texto-2);font-weight:500}
+.tab:hover{color:var(--texto);background:var(--hundido)}
+.tab[aria-selected=true]{color:var(--texto);font-weight:600}
+.tab[aria-selected=true]::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--acento)}
+.barra .sep{flex:1}
+.btn-q{align-self:center;height:32px;padding:0 12px;border:0;border-radius:var(--r-m);background:none;color:var(--texto-2);cursor:pointer;display:flex;align-items:center;gap:6px}
+.btn-q:hover{background:var(--hundido);color:var(--texto)}
+.btn-q svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6}
+
+/* Pasos: línea fina bajo la barra, alineada a la izquierda */
+.pasos{height:40px;padding:0 20px;background:var(--superficie);border-bottom:1px solid var(--linea);display:flex;align-items:center}
+.pasos ol{display:flex;align-items:center;margin:0;padding:0;list-style:none;width:100%;max-width:780px}
+.paso{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--texto-2);font-size:13.5px}
+.paso .c{flex:none;display:grid;place-content:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--borde);background:var(--superficie);font-size:12.5px;font-weight:600;color:var(--texto-2)}
+.paso .c svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:2.4}
+.paso .d{color:var(--texto-2);font-size:13px}
+.paso.hecho{color:var(--texto)}
+.paso.hecho .c{background:var(--acento);border-color:var(--acento)}
+.paso.actual{color:var(--texto);font-weight:600}
+.paso.actual .c{border:2px solid var(--acento);color:var(--acento);background:var(--acento-suave)}
+.raya{flex:1;height:2px;margin:0 12px;background:var(--linea-fuerte);min-width:20px}
+.raya.hecha{background:var(--acento)}
+
+/* Cuerpo: zona blanca a lo ancho + lateral gris */
+.cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+.principal{min-height:0;overflow:auto;background:var(--superficie);padding:20px 20px 18px}
+h1{margin:0;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.015em}
+.sub{margin:4px 0 18px;color:var(--texto-2);font-size:14px}
+h2{margin:0 0 8px;font-size:15px;font-weight:600;line-height:1.3;display:flex;align-items:center;gap:6px}
+.caja{background:var(--superficie);border:1px solid var(--linea-fuerte);border-radius:var(--r-l)}
+
+/* Botones */
+.btn{height:34px;padding:0 14px;border-radius:var(--r-m);border:1px solid var(--borde);background:var(--superficie);cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{background:var(--hundido);border-color:var(--texto-2)}
+.btn:active{background:var(--linea)}
+.btn:disabled{background:transparent;border-color:var(--linea);color:var(--texto-2);cursor:not-allowed}
+.primario{height:38px;padding:0 20px;border:0;border-radius:var(--r-m);background:var(--acento);color:#fff;font-weight:600;cursor:pointer;white-space:nowrap}
+.primario:hover{background:var(--acento-hover)}
+.primario:active{background:var(--acento-pulsado)}
+.primario:focus-visible{outline-offset:3px}
+
+/* ELEGIR */
+.tipos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.tipo{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--borde);border-radius:var(--r-l);background:var(--superficie);cursor:pointer}
+.tipo:hover{border-color:var(--acento);background:var(--acento-suave)}
+.tipo:has(input:checked){border-color:var(--acento);box-shadow:inset 0 0 0 1px var(--acento);background:var(--acento-suave)}
+.tipo input{appearance:none;margin:2px 0 0;flex:none;width:18px;height:18px;border:1.5px solid var(--borde);border-radius:50%;background:#fff;display:grid;place-content:center;cursor:pointer}
+.tipo input:checked{border-color:var(--acento)}
+.tipo input:checked::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--acento)}
+.tipo b{display:block;font-weight:600;font-size:15px;margin-bottom:2px}
+.tipo span{color:var(--texto-2);font-size:13.5px}
+.rec{display:inline-block;margin-left:6px;padding:0 7px;line-height:20px;border-radius:10px;font-size:12px;font-weight:600;color:var(--acento);background:var(--superficie);border:1px solid var(--acento-linea);vertical-align:1px}
+.vol{display:flex;align-items:center;gap:14px;padding:13px 16px;cursor:pointer;margin-bottom:22px}
+.vol .t{flex:1}
+.vol b{display:block;font-weight:600}
+.vol span{color:var(--texto-2);font-size:13.5px}
+.interr{appearance:none;flex:none;margin:0;width:42px;height:24px;border-radius:12px;background:var(--borde);position:relative;cursor:pointer;transition:background .15s}
+.interr::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.interr:checked{background:var(--acento)}
+.interr:checked::after{left:21px}
+.interr:focus-visible{outline:2px solid var(--foco);outline-offset:3px;border-radius:12px}
+.estado-int{width:22px;font-size:14px;font-weight:600;color:var(--texto)}
+.reparto{padding-top:18px;border-top:1px solid var(--linea)}
+.cds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:14px}
+.cd-cab{font-size:13.5px;margin-bottom:6px;white-space:nowrap}
+.cd-cab strong{font-weight:600}
+.pistas{display:flex;gap:2px;height:10px;border-radius:3px;overflow:hidden;background:var(--pista-vacia)}
+.pistas i{display:block;height:100%;background:var(--pista-a)}
+.pistas i:nth-child(even){background:var(--pista-b)}
+.cd-pie{margin-top:4px;font-size:13px;color:var(--texto-2)}
+.total{margin:0;font-size:15px;font-weight:600}
+
+/* PREPARANDO */
+.prog-cab{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:10px}
+.prog-cab h1{font-size:22px}
+.prog-cab .q{font-size:16px;font-weight:600;color:var(--texto);white-space:nowrap}
+.barra-p{height:12px;border-radius:6px;background:var(--pista-vacia);overflow:hidden}
+.barra-p b{display:block;height:100%;background:var(--acento);border-radius:6px}
+.prep-sub{margin:8px 0 14px;color:var(--texto-2);font-size:13.5px}
+.canc{list-style:none;margin:0;padding:0}
+.canc li{display:grid;grid-template-columns:30px minmax(0,1fr) 140px;align-items:center;gap:10px;min-height:38px;padding:4px 14px;border-bottom:1px solid var(--linea);font-size:14px}
+.canc .n{color:var(--texto-2);text-align:right;font-size:13.5px}
+.canc .t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.canc .t em{font-style:normal;color:var(--texto-2)}
+.canc .motivo{display:block;white-space:normal;color:var(--aviso);font-size:13px;line-height:1.35}
+.canc li.fallo{background:#FDF9F0;box-shadow:inset 3px 0 0 #B88A2E;padding-top:7px;padding-bottom:7px}
+.canc li.ahora{background:var(--acento-suave)}
+.canc li.ahora .t{font-weight:600}
+.canc li.ahora .t em{font-weight:400}
+.est{justify-self:start;display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--texto-2)}
+.est i{width:9px;height:9px;border-radius:50%;flex:none;border:1.5px solid var(--borde)}
+.est.activa{color:var(--acento);font-weight:600}
+.est.activa i{border:2px solid var(--acento);border-right-color:transparent;animation:gira 1s linear infinite;width:12px;height:12px}
+.est.fallo{color:var(--aviso);font-weight:600}
+.est.fallo i{background:var(--aviso);border-color:var(--aviso);border-radius:2px}
+@keyframes gira{to{transform:rotate(360deg)}}
+.listas summary{display:grid;grid-template-columns:30px minmax(0,1fr) 140px;align-items:center;gap:10px;min-height:40px;padding:4px 14px;cursor:pointer;list-style:none;font-size:14px;border-radius:0 0 var(--r-l) var(--r-l)}
+.listas summary::-webkit-details-marker{display:none}
+.listas summary:hover{background:var(--hundido)}
+.listas summary .flecha{justify-self:end;width:16px;height:16px;stroke:var(--texto-2);fill:none;stroke-width:1.8;transition:transform .15s}
+.listas[open] summary .flecha{transform:rotate(180deg)}
+.listas summary .ok{display:grid;place-content:center;justify-self:end;width:18px;height:18px;border-radius:50%;background:var(--acento)}
+.listas summary .ok svg{width:11px;height:11px;stroke:#fff;fill:none;stroke-width:2.4}
+.listas summary .t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--texto-2)}
+.listas summary .t strong{color:var(--texto);font-weight:600}
+.listas summary .ver{justify-self:end;display:flex;align-items:center;gap:6px;color:var(--acento);font-weight:500;font-size:13.5px}
+.listas .canc li{border-bottom:0;border-top:1px solid var(--linea)}
+.listas[open] summary{border-radius:0}
+
+/* GRABAR */
+.discos{list-style:none;margin:0 0 14px;padding:0}
+.disco{display:flex;align-items:center;gap:14px;padding:13px 16px;border-bottom:1px solid var(--linea)}
+.disco:last-child{border-bottom:0}
+.disco .c{flex:none;display:grid;place-content:center;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--borde);font-weight:600;font-size:13.5px;color:var(--texto-2)}
+.disco .c svg{width:14px;height:14px;stroke:#fff;fill:none;stroke-width:2.4}
+.disco .t{flex:1;min-width:0}
+.disco .t b{font-weight:600;font-size:15px}
+.disco .t span{color:var(--texto-2);font-size:13.5px}
+.disco.hecho .c{background:var(--acento);border-color:var(--acento)}
+.disco.hecho .t .ok{color:var(--acento);font-weight:600}
+.disco.vivo{background:var(--acento-suave);box-shadow:inset 3px 0 0 var(--acento);flex-wrap:wrap}
+.disco.vivo .c{border:2px solid var(--acento);color:var(--acento);background:#fff}
+.disco.vivo .t .ahora{color:var(--texto);font-weight:600}
+.disco.vivo .pct{font-size:22px;font-weight:600;color:var(--acento)}
+.disco.vivo .bar{flex-basis:100%;margin-left:42px;display:grid;gap:7px}
+.disco.vivo .nota{display:flex;align-items:center;gap:7px;font-size:13.5px;color:var(--texto)}
+.disco.vivo .nota svg{width:15px;height:15px;stroke:var(--acento);fill:none;stroke-width:1.8;flex:none}
+.aviso{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--r-m);background:var(--aviso-fondo);border:1px solid var(--aviso-linea);color:#4A3500;font-size:14px}
+.aviso p{margin:0;flex:1}
+.aviso .btn{border-color:#9C7A2E;background:#fff}
+
+/* Lateral gris */
+.panel{min-height:0;overflow:auto;background:var(--lateral);border-left:1px solid var(--linea);padding:20px 20px 22px}
+.sec+.sec{margin-top:18px;padding-top:16px;border-top:1px solid var(--linea-fuerte)}
+.panel h2 svg{width:14px;height:14px;stroke:var(--texto-2);fill:none;stroke-width:1.8}
+body[data-estado=elegir] #sec-nec{margin-top:0;padding-top:0;border-top:0}
+.bloqueo{display:flex;gap:8px;align-items:flex-start;margin:0 0 16px;padding:9px 11px;border-radius:var(--r-m);background:var(--superficie);border:1px solid var(--linea-fuerte);font-size:13px;color:var(--texto);line-height:1.4}
+.bloqueo svg{width:15px;height:15px;flex:none;margin-top:2px;stroke:var(--texto-2);fill:none;stroke-width:1.8}
+.fijo{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.fijo .ok{flex:none;display:grid;place-content:center;width:18px;height:18px;margin-top:1px;border-radius:50%;background:var(--acento)}
+.fijo .ok svg{width:11px;height:11px;stroke:#fff;fill:none;stroke-width:2.4}
+.fijo b{display:block;font-weight:600}
+.fijo span{display:block;color:var(--texto-2);font-size:13px;line-height:1.4}
+.necesitas{margin:0;font-size:14px}
+.necesitas span{display:block;color:var(--texto-2);font-size:13px;margin-top:2px}
+.grabadora{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px}
+.grabadora svg{width:18px;height:18px;flex:none;stroke:var(--texto-2);fill:none;stroke-width:1.6}
+.grabadora b{font-weight:600}
+.casilla{display:flex;align-items:center;gap:9px;min-height:28px;font-size:14px;cursor:pointer}
+.chk{appearance:none;margin:0;flex:none;width:18px;height:18px;border:1.5px solid var(--borde);border-radius:4px;background:var(--superficie);cursor:pointer;display:grid;place-content:center}
+.chk:hover{border-color:var(--acento)}
+.chk:checked{background:var(--acento);border-color:var(--acento)}
+.chk:checked::after{content:"";width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+
+/* Pie: siempre dice qué viene */
+.pie{display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:10px 20px;background:var(--superficie);border-top:1px solid var(--linea);min-height:58px}
+.pie p{margin:0;margin-right:auto;color:var(--texto);font-size:14px;display:flex;align-items:center;gap:8px}
+.pie p strong{font-weight:600}
+.pie p svg{width:16px;height:16px;stroke:var(--acento);fill:none;stroke-width:1.8;flex:none}
+.pie .btn{height:38px}
+
+[data-paso]{display:none}
+body[data-estado=elegir] [data-paso~=elegir],
+body[data-estado=preparando] [data-paso~=preparando],
+body[data-estado=grabar] [data-paso~=grabar]{display:block}
+body[data-estado=elegir] .pie[data-paso~=elegir],
+body[data-estado=preparando] .pie[data-paso~=preparando],
+body[data-estado=grabar] .pie[data-paso~=grabar]{display:flex}
+
+@media (max-width:1100px){
+  .cuerpo{grid-template-columns:minmax(0,1fr) 250px}
+  .panel{padding:16px 16px 18px}
+  .paso .d{font-size:12px}
+  /* Con poco ancho, al preparar el panel lateral sobra: lo resumen los pasos */
+  body[data-estado=preparando] .cuerpo{grid-template-columns:minmax(0,1fr)}
+  body[data-estado=preparando] .panel{display:none}
+  .panel{font-size:13px}
+  .tipos{gap:10px}
+  .tipo{padding:12px 14px}
+}
+@media (max-height:660px){
+  .principal{padding:14px 20px 12px}
+  h1{font-size:21px}
+  .prog-cab h1{font-size:20px}
+  .sub{margin-bottom:12px}
+  .prep-sub{margin:6px 0 10px}
+  .canc li{min-height:34px;padding-top:2px;padding-bottom:2px}
+  .canc li.fallo{padding-top:5px;padding-bottom:5px}
+  .listas summary{min-height:36px}
+  .disco{padding:10px 16px}
+  .sec+.sec{margin-top:14px;padding-top:12px}
+  .bloqueo{margin-bottom:12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-estado="elegir">
+<header class="barra" role="tablist" aria-label="Pestañas">
+  <div class="marca"><i aria-hidden="true"></i>ListaCD</div>
+  <button class="tab" role="tab" aria-selected="false">1. Lista</button>
+  <button class="tab" role="tab" aria-selected="true">2. Discos</button>
+  <span class="sep"></span>
+  <button class="btn-q"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="1.6"/></svg>Leer un CD</button>
+  <button class="btn-q"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 11.5h11"/><circle cx="6" cy="4.5" r="1.6" fill="#fff"/><circle cx="10.5" cy="11.5" r="1.6" fill="#fff"/></svg>Ajustes</button>
+</header>
+
+<nav class="pasos" aria-label="Pasos para hacer los CD"><ol id="pasos"></ol></nav>
+
+<main class="cuerpo">
+  <div class="principal">
+
+    <!-- 1. ELEGIR -->
+    <section data-paso="elegir" aria-labelledby="h-elegir">
+      <h1 id="h-elegir">¿Qué tipo de CD quieres?</h1>
+      <p class="sub" id="lista1"></p>
+      <div class="tipos" role="radiogroup" aria-label="Tipo de CD" id="tipos"></div>
+      <h2 id="h-vol">Volumen</h2>
+      <label class="caja vol">
+        <span class="t"><b id="vol-t"></b><span id="vol-a"></span></span>
+        <input type="checkbox" class="interr" role="switch" id="vol" checked aria-describedby="vol-a">
+        <span class="estado-int" aria-hidden="true">Sí</span>
+      </label>
+      <div class="reparto" aria-labelledby="h-rep">
+        <h2 id="h-rep">Así quedarán tus CD</h2>
+        <div class="cds num" id="cds"></div>
+        <p class="total num" id="total"></p>
+      </div>
+    </section>
+
+    <!-- 2. PREPARANDO -->
+    <section data-paso="preparando" aria-labelledby="h-prep">
+      <div class="prog-cab num" role="status"><h1 id="h-prep"></h1><span class="q" id="prog-q"></span></div>
+      <div class="barra-p" role="progressbar" aria-label="Canciones preparadas" aria-valuemin="0" id="prog-b"><b></b></div>
+      <p class="prep-sub">Puedes dejarlo trabajando. Arriba, lo que falla y lo que se está haciendo ahora.</p>
+      <div class="caja">
+        <ul class="canc num" id="canc" aria-label="Canciones pendientes"></ul>
+        <details class="listas" id="listas"></details>
+      </div>
+    </section>
+
+    <!-- 3. GRABAR -->
+    <section data-paso="grabar" aria-labelledby="h-grab">
+      <h1 id="h-grab">Graba los CD uno a uno</h1>
+      <p class="sub">Mete un CD-R virgen, grábalo, sácalo y mete el siguiente.</p>
+      <ol class="caja discos num" id="discos" aria-label="Discos"></ol>
+      <div class="aviso" role="status"><p id="faltan"></p><button class="btn">Reintentar</button></div>
+    </section>
+  </div>
+
+  <aside class="panel" aria-label="Opciones de los discos">
+    <p class="bloqueo" id="bloqueo" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></svg><span id="bloqueo-t"></span></p>
+    <section class="sec" data-paso="preparando grabar" aria-labelledby="h-tipo-l">
+      <h2 id="h-tipo-l">Tipo de CD <svg viewBox="0 0 16 16" aria-label="Bloqueado" role="img"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></svg></h2>
+      <div class="fijo"><span class="ok" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg></span><span><b id="tipo-fijo"></b><span id="tipo-fijo-a"></span></span></div>
+    </section>
+    <section class="sec" data-paso="preparando grabar" aria-labelledby="h-vol-l">
+      <h2 id="h-vol-l">Volumen <svg viewBox="0 0 16 16" aria-label="Bloqueado" role="img"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></svg></h2>
+      <div class="fijo"><span class="ok" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg></span><span><b>Igualado entre canciones</b><span>No cambia el sonido.</span></span></div>
+    </section>
+    <section class="sec" id="sec-nec" data-paso="elegir" aria-labelledby="h-nec">
+      <h2 id="h-nec">Qué necesitas</h2>
+      <p class="necesitas num" id="necesitas"></p>
+    </section>
+    <section class="sec" aria-labelledby="h-grab-l">
+      <h2 id="h-grab-l">Grabadora</h2>
+      <div class="grabadora num"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.5" y="5" width="15" height="8" rx="1.5"/><path d="M4 9.5h6"/><circle cx="13.5" cy="9.5" r=".8"/></svg><b id="grabadora"></b></div>
+      <label class="casilla"><input class="chk" type="checkbox" checked>Expulsar el disco al terminar</label>
+    </section>
+  </aside>
+</main>
+
+<footer class="pie" data-paso="elegir">
+  <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-elegir"></span></p>
+  <button class="primario" id="btn-preparar"></button>
+</footer>
+<footer class="pie" data-paso="preparando">
+  <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-prep"></span></p>
+  <button class="btn">Cancelar</button>
+</footer>
+<footer class="pie" data-paso="grabar">
+  <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span><strong>Siguiente:</strong> cuando acabe, saca el CD 2 y mete un CD-R virgen para el CD 3.</span></p>
+  <button class="btn">Abrir la carpeta de los discos</button>
+</footer>
+
+<script src="../datos2.js"></script>
+<script>
+const D = window.DISCOS, $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const estado = new URLSearchParams(location.search).get('estado') || 'elegir';
+document.body.dataset.estado = ['elegir','preparando','grabar'].includes(estado) ? estado : 'elegir';
+const E = document.body.dataset.estado;
+const tick = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg>';
+const nCd = D.discos.length, elegido = D.tipos.find(t => t.elegido), P = D.progreso;
+const can = n => `${n} ${n === 1 ? 'canción' : 'canciones'}`;
+
+// Pasos (se resumen al completarse)
+const idx = {elegir:0, preparando:1, grabar:2}[E];
+const pasos = [
+  ['Elegir', idx > 0 ? `${elegido.nombre}, volumen igualado` : ''],
+  ['Preparar', idx > 1 ? `${P.total - D.faltan.n} de ${P.total} preparadas` : ''],
+  ['Grabar', '']];
+$('pasos').innerHTML = pasos.map(([t,d],i) => {
+  const cls = i < idx ? 'hecho' : i === idx ? 'actual' : '';
+  const est = i < idx ? 'hecho' : i === idx ? 'paso actual' : 'pendiente';
+  return (i ? `<li class="raya ${i <= idx ? 'hecha' : ''}" aria-hidden="true"></li>` : '') +
+    `<li class="paso ${cls}" ${i === idx ? 'aria-current="step"' : ''}><span class="c">${i < idx ? tick : i+1}</span><span>${t}${d ? ` <span class="d num">· ${esc(d)}</span>` : ''}<span class="sr"> (${est})</span></span></li>`;
+}).join('');
+
+// Lateral
+$('grabadora').textContent = D.grabadora;
+$('tipo-fijo').textContent = elegido.nombre;
+$('tipo-fijo-a').textContent = elegido.ayuda.split('. ')[1] || '';
+if (E !== 'elegir') {
+  $('bloqueo').hidden = false;
+  $('bloqueo-t').textContent = E === 'preparando'
+    ? 'No se puede cambiar mientras prepara. Para cambiarlo, pulsa «Cancelar».'
+    : 'No se puede cambiar mientras graba.';
+}
+$('necesitas').innerHTML = `<b>${nCd} CD-R vírgenes de 80 min</b><span>Uno por disco. Los regrabables (CD-RW) no suenan en muchas radios.</span>`;
+
+// 1. Elegir
+$('lista1').textContent = `${D.lista}. Elige uno; puedes cambiarlo hasta pulsar «Preparar».`;
+$('tipos').innerHTML = D.tipos.map(t => `<label class="tipo"><input type="radio" name="tipo" ${t.elegido ? 'checked' : ''}><span><b>${esc(t.nombre)}${t.id === 'audio' ? '<span class="rec">Recomendado</span>' : ''}</b><span>${esc(t.ayuda)}</span></span></label>`).join('');
+$('vol-t').textContent = D.volumen.texto; $('vol-a').textContent = D.volumen.ayuda;
+$('cds').innerHTML = D.discos.map(d => {
+  const tramos = Array.from({length:d.canciones}, () => `<i style="width:${(d.min/80)*100/d.canciones}%"></i>`).join('');
+  return `<div><div class="cd-cab"><strong>CD ${d.n}: ${d.min} de 80 min</strong></div>
+    <div class="pistas" role="img" aria-label="CD ${d.n}: ${d.min} de 80 min, ${can(d.canciones)}">${tramos}</div>
+    <div class="cd-pie">${can(d.canciones)}</div></div>`;
+}).join('');
+$('total').textContent = D.resumen;
+$('pie-elegir').innerHTML = `<strong>Después:</strong> se buscan y preparan las ${P.total} canciones. Tarda unos minutos.`;
+$('btn-preparar').textContent = `Preparar los ${nCd} CD`;
+
+// 2. Preparando: fallos y en curso arriba, luego en espera; las listas, plegadas
+$('h-prep').textContent = `Preparando las canciones: ${P.hechas} de ${P.total}.`;
+$('prog-q').textContent = P.quedan;
+$('prog-b').setAttribute('aria-valuemax', P.total); $('prog-b').setAttribute('aria-valuenow', P.hechas);
+$('prog-b').firstChild.style.width = (P.hechas / P.total * 100) + '%';
+const orden = {'Falló':0, Convirtiendo:1, Descargando:2, Buscando:3, 'En espera':4};
+const activa = e => ['Convirtiendo','Descargando','Buscando'].includes(e);
+const fila = ([n,t,a,e,m]) => `<li class="${e === 'Falló' ? 'fallo' : activa(e) ? 'ahora' : ''}">
+  <span class="n">${n}</span>
+  <span class="t">${esc(t)} <em>· ${esc(a)}</em>${m ? `<span class="motivo">${esc(m)}</span>` : ''}</span>
+  <span class="est ${e === 'Falló' ? 'fallo' : activa(e) ? 'activa' : ''}"><i aria-hidden="true"></i>${e}${activa(e) ? '…' : ''}</span></li>`;
+const pend = P.canciones.filter(c => c[3] !== 'Lista').sort((x,y) => orden[x[3]] - orden[y[3]]);
+const listas = P.canciones.filter(c => c[3] === 'Lista');
+$('canc').innerHTML = pend.map(fila).join('');
+$('listas').innerHTML = `<summary><span class="ok" aria-hidden="true">${tick}</span>
+  <span class="t"><strong>${listas.length} canciones ya preparadas</strong></span>
+  <span class="ver">Ver las ${listas.length} <svg class="flecha" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span></summary>
+  <ul class="canc num">${listas.map(([n,t,a]) => `<li><span class="n">${n}</span><span class="t">${esc(t)} <em>· ${esc(a)}</em></span><span class="est"><i aria-hidden="true" style="background:var(--acento);border-color:var(--acento)"></i>Lista</span></li>`).join('')}</ul>`;
+$('pie-prep').innerHTML = `<strong>Después:</strong> grabar los CD. Ten a mano ${nCd} CD-R vírgenes.`;
+
+// 3. Grabar
+$('discos').innerHTML = D.discos.map(d => {
+  const cab = `<b>CD ${d.n}</b> <span>· ${can(d.canciones)}, ${d.min} min</span><br>`;
+  if (d.estado === 'grabado') return `<li class="disco hecho"><span class="c">${tick}</span>
+    <span class="t">${cab}<span class="ok">Grabado</span> <span>· Otra copia, cuando acabe el CD 2.</span></span>
+    <button class="btn" disabled title="Espera a que acabe el CD 2">Grabar otra copia</button></li>`;
+  if (d.estado === 'grabando') return `<li class="disco vivo" aria-current="true"><span class="c">${d.n}</span>
+    <span class="t">${cab}<span class="ahora">Grabando la pista ${d.pista} de ${d.pistas}</span></span>
+    <span class="pct">${d.porcentaje} %</span>
+    <span class="bar"><span class="barra-p" role="progressbar" aria-label="Grabando CD ${d.n}" aria-valuenow="${d.porcentaje}" aria-valuemin="0" aria-valuemax="100"><b style="width:${d.porcentaje}%"></b></span>
+    <span class="nota"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.8v3.8M8 10.8v.4"/></svg>No cierres ListaCD mientras graba.</span></span></li>`;
+  return `<li class="disco"><span class="c">${d.n}</span>
+    <span class="t">${cab}<span>Pendiente. Podrás grabarlo cuando acabe el CD 2.</span></span>
+    <button class="btn" disabled>Grabar CD ${d.n}</button></li>`;
+}).join('');
+$('faltan').textContent = D.faltan.texto;
+</script>
+</body>
+</html>

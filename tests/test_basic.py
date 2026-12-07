@@ -582,7 +582,20 @@ def test_merge_tracks_skips_duplicates():
              Track(title="Nueva", artists=["X"], duration_ms=1, spotify_id="n1"),
              Track(title="Nueva", artists=["X"], duration_ms=1, spotify_id="n1")]
     out, added = merge_tracks(base, extra)
-    assert added == 2 and [t.title for t in out[3:]] == ["Pista 3", "Nueva"]
+    # Solo se descarta lo que es la misma pista de Spotify; lo demás lo decide duplicados.analizar
+    assert added == 3 and [t.title for t in out[3:]] == ["DESPECHÁ", "Pista 3", "Nueva"]
+
+
+def test_merge_tracks_leaves_versions_to_the_analysis():
+    from listacd.webapp import merge_tracks
+    from listacd.duplicados import analizar
+    base = [Track(title="Cuando zarpa el amor", artists=["Camela"], duration_ms=232000, spotify_id="c1"),
+            Track(title="Zombie", artists=["The Cranberries"], duration_ms=240000, spotify_id="z1")]
+    extra = [Track(title="Cuando zarpa el amor", artists=["Camela", "Rubén Martín"], duration_ms=238000, spotify_id="c2"),
+             Track(title="Zombie", artists=["The Cranberries"], duration_ms=330000, spotify_id="z2")]
+    out, added = merge_tracks(base, extra)
+    assert added == 2
+    assert [d["versiones"] for d in analizar(out)["dudas"]] == [[1, 3], [2, 4]]
 
 
 def test_unknown_tracks_are_never_searched(fake_env):
@@ -681,3 +694,14 @@ def test_burn_respects_eject_option(fake_env, monkeypatch, config_tmp):
     assert api.burn(1, "id", False, False)
     _esperar(api, "burn_done")
     assert vistos == [False]
+
+
+def test_load_refused_while_busy(fake_env, monkeypatch):
+    from listacd import webapp
+    col, s, _ = fake_env
+    monkeypatch.setattr(webapp.Settings, "load", classmethod(lambda cls: s))
+    api = webapp.Api()
+    api._col = col
+    assert api._claim()
+    r = api.load("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
+    assert r["ok"] is False and "mientras" in r["error"]

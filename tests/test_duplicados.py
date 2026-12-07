@@ -67,3 +67,17 @@ def test_feat_title_with_different_artist_set_is_doubt():
 
 def test_empty_title_ignored():
     assert analizar([T("", ["A"]), T("", ["A"])]) == VACIO
+
+
+def test_live_and_acoustic_versions_are_not_removed():
+    for otra in ["Hey Jude - Live Version", "Hey Jude (Live Version)", "Hey Jude (Versión Acústica)",
+                 "Hey Jude (Spanish Version)", "Hey Jude - Remix Version", "Hey Jude (con la Orquesta)"]:
+        r = analizar([T("Hey Jude", ["The Beatles"], 420), T(otra, ["The Beatles"], 430)])
+        assert r["quitadas"] == [], otra
+
+
+def test_radio_edit_and_remaster_still_removed():
+    for igual in ["Hey Jude - Remastered 2015", "Hey Jude (Remastered Version)", "Hey Jude (Mono Version)",
+                  "Hey Jude - Radio Edit"]:
+        r = analizar([T("Hey Jude", ["The Beatles"], 420), T(igual, ["The Beatles"], 410)])
+        assert [q["index"] for q in r["quitadas"]] == [2], igual

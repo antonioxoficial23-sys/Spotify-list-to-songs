@@ -65,7 +65,9 @@
       emit({ type: "loaded", collection: col() });
       await sleep(1800);
       document.querySelector('#duda input[value="7"]').click();
-      await sleep(1200);
+      await sleep(1000);
+      document.querySelector('#duda [data-listo]').click();
+      await sleep(800);
       document.querySelector('#duda input[value="todas"]').click();
       await sleep(1200);
       pulsar("#siguiente"); await sleep(1500);

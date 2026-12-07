@@ -22,6 +22,7 @@ Interfaz y mensajes al usuario en español.
 - Pruebas: `python -m pytest -q` (necesita ffmpeg en el PATH).
 - Comprobación interna: `python -m listacd --selftest salida.txt`.
 - Captura de la interfaz: `node tools/captura_web.js lista /tmp/x.png` (ver skill `probar-listacd`).
+- Pruebas de la interfaz web: `node tools/probar_ui.js` (Playwright con el puente simulado).
 
 ## Skills útiles
 - `bug-prospector` (auditoría con 7 lentes, informes en `.agents/research/`) y, tras cada arreglo, `bug-echo`.

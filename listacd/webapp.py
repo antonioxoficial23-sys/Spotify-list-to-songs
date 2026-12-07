@@ -20,26 +20,19 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 def merge_tracks(base: list[spotify.Track], extra: list[spotify.Track]) -> tuple[list[spotify.Track], int]:
-    """Añade a `base` las canciones de `extra` que no estén ya. Devuelve (lista, añadidas).
+    """Añade a `base` las canciones de `extra`. Devuelve (lista, añadidas).
 
-    Una canción cuenta como repetida si tiene el mismo identificador de Spotify o el mismo título
-    y artista. Las leídas de un CD pueden no tener artista: entonces basta con el título.
+    Solo se descarta la misma pista de Spotify (mismo identificador). Versiones, repetidas con otro
+    identificador y canciones de un CD leído las decide después duplicados.analizar, que las quita
+    (recuperables) o pregunta.
     """
-    from .matcher import normalize
-
-    def artist(t: spotify.Track) -> str:
-        return normalize(t.artists[0]) if t.artists else ""
-
     ids = {t.spotify_id for t in base if t.spotify_id}
-    pairs = {(normalize(t.title), artist(t)) for t in base if not t.unknown}
-    titles_without_artist = {normalize(t.title) for t in base if not t.unknown and not t.artists}
     out, added = list(base), 0
     for t in extra:
-        title = normalize(t.title)
-        if (t.spotify_id and t.spotify_id in ids) or (title, artist(t)) in pairs or title in titles_without_artist:
+        if t.spotify_id and t.spotify_id in ids:
             continue
-        ids.add(t.spotify_id) if t.spotify_id else None
-        pairs.add((title, artist(t)))
+        if t.spotify_id:
+            ids.add(t.spotify_id)
         out.append(t)
         added += 1
     return out, added
@@ -130,7 +123,9 @@ class Api:
 
     def load(self, url: str, append: bool = False):
         url = (url or "").strip()
-        if append and (not self._col or self._busy):
+        if self._busy:
+            return {"ok": False, "error": "Espera: no se puede cargar otra lista mientras se preparan o graban los discos."}
+        if append and not self._col:
             return {"ok": False, "error": "Primero carga una lista o lee un CD."}
         try:
             spotify.parse_input(url)

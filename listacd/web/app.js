@@ -8,6 +8,7 @@ const S = {
   col: null, pestaña: "lista", cargando: null, // null | "load" | "add" | "read"
   desmarcadas: new Set(), // canciones que el usuario ha desmarcado
   quitadas: new Map(),    // repetidas quitadas solas: índice → {igual_a, motivo}
+  recuperadas: new Set(), // repetidas que el usuario ha vuelto a poner (se respetan al añadir otra lista)
   decision: new Map(),    // id de duda → "todas" | índice de la versión elegida
   dudaAbierta: null,      // id de la duda decidida que se está cambiando
   discos: [], prepared: false, busy: false, burning: false, burned: new Set(),
@@ -49,14 +50,19 @@ const tell = (title, text) => ask(title, text, "Entendido", null);
 
 // ------------------------------------------------------- qué se va a grabar
 function dudas() { return (S.col && S.col.duplicados && S.col.duplicados.dudas) || []; }
+// «la de Camela»; si dos versiones son del mismo artista, se distinguen por número y duración
+function nombreVersion(d, i) {
+  const a = pista(i).artist, repetido = d.versiones.filter((j) => pista(j).artist === a).length > 1;
+  return repetido || !a ? `la n.º ${i} (${fmt(pista(i).seconds)})` : `la de ${a}`;
+}
 function opcionesDuda(d) {
   const ops = [["todas", d.versiones.length === 2 ? "Grabar las dos" : "Grabar todas"]];
-  for (const i of d.versiones) ops.push([i, `Solo la de ${pista(i).artist || "artista desconocido"}`]);
+  for (const i of d.versiones) ops.push([i, `Solo ${nombreVersion(d, i)}`]);
   return ops;
 }
 function textoDecision(d) {
   const v = S.decision.get(d.id);
-  return v === "todas" ? (d.versiones.length === 2 ? "las dos versiones" : "todas las versiones") : `solo la de ${pista(v).artist}`;
+  return v === "todas" ? (d.versiones.length === 2 ? "las dos versiones" : "todas las versiones") : `solo ${nombreVersion(d, v)}`;
 }
 // Posiciones (1..N) que no se graban: desmarcadas, repetidas, sin identificar y versiones descartadas
 function excluidas() {
@@ -80,7 +86,7 @@ async function replan() {
 function cambiaLista() { S.prepared = false; S.burned.clear(); S.failed = []; return replan(); }
 
 // --------------------------------------------------------------- pestañas
-const puedeDiscos = () => !!S.col && (S.discos.length > 0 || S.prepared || S.busy);
+const puedeDiscos = () => !!S.col && !S.cargando && (S.discos.length > 0 || S.prepared || S.busy);
 function irA(p) {
   if (p === "discos" && !puedeDiscos()) return;
   S.pestaña = p; render();
@@ -150,8 +156,11 @@ function renderLista() {
   renderQuitadas();
 
   const pend = pendientes().length;
-  $("pie-l").innerHTML = pend ? `<i aria-hidden="true"></i>${pend === 1 ? "Queda 1 duda. Si sigues, se grabarán las dos versiones."
-    : `Quedan ${pend} dudas. Si sigues, se grabarán todas las versiones.`}`
+  const todasVan = pendientes().every((d) => d.versiones.every((i) => !fuera.has(i)));
+  const queda = pend === 1 ? "Queda 1 duda." : `Quedan ${pend} dudas.`;
+  const siSigues = !todasVan ? "Si sigues, se grabarán las versiones marcadas."
+    : pend === 1 && pendientes()[0].versiones.length === 2 ? "Si sigues, se grabarán las dos versiones." : "Si sigues, se grabarán todas las versiones.";
+  $("pie-l").innerHTML = pend ? `<i aria-hidden="true"></i>${queda} ${siSigues}`
     : !marcadas.length ? "No hay ninguna canción marcada." : esc(`${canc(marcadas.length)} en ${n} ${tipo}.`);
   $("siguiente").disabled = !marcadas.length && !S.prepared;
 }
@@ -183,7 +192,8 @@ function htmlDuda(d) {
     <ul class="versiones num">${d.versiones.map((i) => `<li><span class="a">${esc(pista(i).artist)}</span><span class="d">n.º ${i}, ${fmt(pista(i).seconds)}</span></li>`).join("")}</ul>
     <div class="opciones" role="radiogroup" aria-label="${esc(d.titulo)}">${opcionesDuda(d).map(([val, txt]) =>
       `<label class="op"><input type="radio" name="${d.id}" value="${val}" data-duda="${d.id}" ${v === val ? "checked" : ""} ${S.busy ? "disabled" : ""}>${esc(txt)}</label>`).join("")}</div>
-    <div class="duda-pie"><button type="button" class="enl" data-ver="${d.id}">${d.versiones.length === 2 ? "Ver las dos en la lista" : "Verlas en la lista"}</button></div>`;
+    <div class="duda-pie"><button type="button" class="enl" data-ver="${d.id}">${d.versiones.length === 2 ? "Ver las dos en la lista" : "Verlas en la lista"}</button>
+      ${v != null ? '<button type="button" class="btn sm" data-listo="1">Listo</button>' : ""}</div>`;
 }
 function renderDudas() {
   const ds = dudas(), pend = pendientes();
@@ -225,18 +235,19 @@ function enlazarLista() {
     S.decision.set(id, ev.target.value === "todas" ? "todas" : +ev.target.value);
     const d = dudas().find((x) => x.id === id);
     for (const i of d.versiones) S.desmarcadas.delete(i); // la decisión manda sobre las casillas
-    S.dudaAbierta = null;
+    S.dudaAbierta = id; // sigue abierta (las flechas cambian la opción) hasta pulsar «Listo»
     cambiaLista();
   });
   $("sec-dudas").addEventListener("click", (ev) => {
     const b = ev.target.closest("button"); if (!b) return;
     if (b.dataset.ver) resaltar(dudas().find((d) => d.id === b.dataset.ver).versiones);
     if (b.dataset.cambiar) { S.dudaAbierta = b.dataset.cambiar; renderLista(); }
+    if (b.dataset.listo) { S.dudaAbierta = null; renderLista(); const r = document.querySelector("#duda input, #decididas button"); if (r) r.focus(); }
   });
   $("quitadas").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-recuperar]"); if (!b || S.busy) return;
     const i = +b.dataset.recuperar;
-    S.quitadas.delete(i); cambiaLista().then(() => resaltar([i]));
+    S.quitadas.delete(i); S.recuperadas.add(i); cambiaLista().then(() => resaltar([i]));
   });
   $("resumen").addEventListener("click", (ev) => {
     if (ev.target.id !== "ir-rep") return;
@@ -296,7 +307,7 @@ function renderDiscos() {
   $("total").textContent = `${canc(nCanc)}, ${largo(seg)}, en ${n} ${S.mode === "mp3" ? "CD MP3" : "CD de audio"}.`;
   $("pie-elegir").innerHTML = `<strong>Después:</strong> se buscan y preparan las ${nCanc} canciones. Tarda unos minutos.`;
   $("prepare").textContent = n === 1 ? "Preparar el CD" : `Preparar los ${n} CD`;
-  $("prepare").disabled = S.busy || !n;
+  $("prepare").disabled = S.busy || !!S.cargando || !n;
 
   if (est === "preparando") renderPreparando();
   if (est === "grabar") renderGrabar();
@@ -406,7 +417,20 @@ function enlazarDiscos() {
 }
 
 // ============================================================== general
+// Al repintar con innerHTML se pierde el foco: se guarda qué control lo tenía y se devuelve
+function claveFoco() {
+  const a = document.activeElement;
+  if (!a || !a.dataset) return null;
+  if (a.dataset.i) return `#filas input[data-i="${a.dataset.i}"]`;
+  if (a.dataset.duda) return `#duda input[data-duda="${a.dataset.duda}"][value="${a.value}"]`;
+  return null;
+}
 function render() {
+  const foco = claveFoco();
+  pintar();
+  if (foco) { const e = document.querySelector(foco); if (e && e !== document.activeElement) e.focus(); }
+}
+function pintar() {
   if (S.pestaña === "discos" && !puedeDiscos()) S.pestaña = "lista";
   const enLista = S.pestaña === "lista";
   $("v-lista").hidden = !enLista; $("v-discos").hidden = enLista;
@@ -490,12 +514,12 @@ function onEvent(e) {
       const nuevaLista = S.cargando !== "add";
       S.col = e.collection; S.cargando = null; S.status = {}; S.errors = {}; S.failed = [];
       S.prepared = false; S.burned.clear();
-      if (nuevaLista) { S.desmarcadas.clear(); S.decision.clear(); S.dudaAbierta = null; }
+      if (nuevaLista) { S.desmarcadas.clear(); S.decision.clear(); S.recuperadas.clear(); S.dudaAbierta = null; }
       else $("url").value = "";
       // Al añadir, las decisiones de dudas que ya no existen se olvidan
       const ids = new Set(dudas().map((d) => d.id));
       for (const k of [...S.decision.keys()]) if (!ids.has(k)) S.decision.delete(k);
-      S.quitadas = new Map(((S.col.duplicados || {}).quitadas || []).map((q) => [q.index, q]));
+      S.quitadas = new Map(((S.col.duplicados || {}).quitadas || []).filter((q) => !S.recuperadas.has(q.index)).map((q) => [q.index, q]));
       $("l-error").hidden = true; $("url").removeAttribute("aria-invalid");
       S.pestaña = "lista";
       replan(); break;

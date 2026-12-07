@@ -67,3 +67,33 @@ Correcto `#2F7A4A`, error `#B83A2E`, aviso `#9A6A00`, siempre acompañados de te
    «Mete un CD-R virgen». Los errores dicen qué hacer.
 4. Mínimos de calidad: foco visible con teclado, `prefers-reduced-motion`, contraste AA
    y la ventana usable desde 1024×700.
+
+---
+
+# Rediseño de diciembre de 2026 (aprobado por el usuario)
+
+El usuario pidió **colores normales, nada de formas raras** (fuera la letra de rotulador, los textos
+girados y el dibujo del CD) y una pestaña previa donde cargar la lista y **quitar las repetidas**.
+El diseño salió de 4 rondas de crítica (skills `design-critique` e Impeccable: 23 → 29/40) y de un
+torneo (skill `torneo-diseno`) que ganó la versión «carácter sobrio», fusionada con lo mejor de
+«ergonomía». Boceto aprobado: `docs/bocetos/lista/` (abre `index.html`).
+
+## Decisiones que resolvió el torneo
+- **Estilo**: aplicación de escritorio de Windows sobria. Letra Segoe UI. Fondo `#EEF1F4`, superficies
+  blancas, texto `#1B222A`, secundario `#4D5763`, un solo acento **verde petróleo `#0E6470`** y ámbar
+  apagado (`#7A5200` sobre `#FBF4E4`) solo para avisos y dudas. Esquinas de 4–8 px.
+- **Estructura**: pestañas «1. Lista» → «2. Discos»; «Leer un CD» y «Ajustes» a la derecha, con icono.
+  Enlace de Spotify en una banda; debajo, lista a la izquierda y panel lateral a la derecha; pie fijo con
+  el estado y el botón principal.
+- **Identidad**: las barras de cada CD a escala de 80 min, partidas en un tramo por canción; el CD casi
+  vacío en ámbar con el aviso «Desmarcando unos N min… todo cabe en N CD» y «Ver cuáles».
+- **Repetidas**:
+  - mismo título y mismos artistas → se quitan solas (desplegable «N repetidas quitadas automáticamente»,
+    cada una con «Recuperar»; el resumen enlaza ahí);
+  - mismo título y distinto artista (versión, dueto, otro cantante) → **nunca se quitan solas**: tarjeta
+    «¿Son la misma canción?» con borde de acento, las dos versiones (CD, n.º, duración, la diferencia
+    resaltada) y tres opciones grandes: «Grabar las dos», «Solo la de X», «Solo la de X y Y». Ninguna
+    marcada al empezar; si no se decide, se graban las dos (lo dice el pie). La fila de la tabla lleva la
+    etiqueta «Duda» además del color.
+- **Ventana mínima 960×600**: el panel lateral se desplaza solo, empieza por el aviso compacto y la duda,
+  y las tres opciones se ven sin desplazar.

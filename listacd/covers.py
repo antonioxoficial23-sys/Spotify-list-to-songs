@@ -1,0 +1,296 @@
+"""Busca la portada y la contraportada originales de un disco.
+
+Fuentes, por orden:
+1. MusicBrainz + Cover Art Archive (sin clave): por código de barras (UPC) o por artista + título.
+2. Discogs (solo con clave en Ajustes): su imagen principal como portada y las demás como posibles
+   contraportadas (Discogs no dice cuál es la trasera).
+3. La portada de Spotify como último recurso.
+
+Ninguna función lanza excepciones por fallos de red: se convierten en avisos.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+import unicodedata
+from dataclasses import asdict, dataclass, field
+from urllib.parse import quote, urlencode
+
+import requests
+
+from . import __version__
+from .config import cache_dir
+
+MB_INTERVAL = 1.0  # MusicBrainz pide como mucho 1 petición por segundo
+RETRY_WAIT = 2.0   # espera antes de reintentar cuando MusicBrainz responde «ocupado» (503)
+TIMEOUT = 15
+USER_AGENT = f"ListaCD/{__version__} ( https://github.com/antonioxoficial23-sys/spotify-list-to-songs )"
+MB_SEARCH = "https://musicbrainz.org/ws/2/release/"
+CAA = "https://coverartarchive.org/release/"
+DISCOGS = "https://api.discogs.com"
+NO_BACK = "No se encontró contraportada original: se generará una."
+_EDICIONES = re.compile(r"deluxe|edicion especial|special edition|remaster|live|en directo|expanded|anniversary")
+
+_mb_lock = threading.Lock()
+_mb_last = 0.0
+
+
+@dataclass
+class Art:
+    url: str
+    source: str  # "Cover Art Archive" | "Discogs" | "Spotify"
+    width: int = 0
+    height: int = 0
+    note: str = ""
+
+
+@dataclass
+class CoverSearch:
+    fronts: list[Art] = field(default_factory=list)
+    backs: list[Art] = field(default_factory=list)
+    artist: str = ""
+    title: str = ""
+    warnings: list[str] = field(default_factory=list)
+
+
+class _NetError(Exception):
+    pass
+
+
+def normalize(s: str) -> str:
+    """Minúsculas, sin acentos ni signos, con espacios simples."""
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+
+
+def score_release(rel: dict, artist: str, title: str, n_tracks: int = 0) -> float:
+    """Puntúa un lanzamiento de la búsqueda de MusicBrainz frente a lo que se busca."""
+    t, want = normalize(rel.get("title", "")), normalize(title)
+    score = 0.0
+    if t and t == want:
+        score += 50
+    elif t and want and (t in want or want in t):
+        score += 20
+    credits = rel.get("artist-credit") or []
+    if credits and normalize(credits[0].get("name", "")) == normalize(artist):
+        score += 30
+    if _EDICIONES.search(t) and not _EDICIONES.search(want):
+        score -= 25
+    if rel.get("status") == "Official":
+        score += 10
+    if rel.get("country") == "ES":
+        score += 5
+    if n_tracks and rel.get("track-count"):
+        score -= min(20, 2 * abs(int(rel["track-count"]) - n_tracks))
+    return score
+
+
+# ----------------------------------------------------------------------- red
+
+
+def _session(session):
+    return session or requests.Session()
+
+
+def _get_json(session, url: str, *, params=None, headers=None, mb: bool = False):
+    """GET que devuelve el JSON o None si no existe (404). Lanza _NetError si la red falla."""
+    global _mb_last
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})}
+    for intento in range(4):  # la primera vez + hasta 3 reintentos ante 503
+        if mb:
+            with _mb_lock:
+                espera = _mb_last + MB_INTERVAL - time.monotonic()
+                if espera > 0:
+                    time.sleep(espera)
+                _mb_last = time.monotonic()
+        try:
+            r = session.get(url, params=params, headers=hdrs, timeout=TIMEOUT)
+        except requests.RequestException as exc:
+            raise _NetError(str(exc)) from exc
+        if r.status_code == 503 and intento < 3:
+            time.sleep(RETRY_WAIT * (intento + 1))
+            continue
+        if r.status_code == 404:
+            return None
+        if r.status_code != 200:
+            raise _NetError(f"respuesta {r.status_code}")
+        try:
+            return r.json()
+        except ValueError as exc:
+            raise _NetError("respuesta no válida") from exc
+    raise _NetError("el servidor está ocupado")
+
+
+def download(art: Art, session=None) -> bytes | None:
+    """Descarga una imagen. None si falla (nunca lanza)."""
+    try:
+        r = _session(session).get(art.url, headers={"User-Agent": USER_AGENT}, timeout=30)
+        if r.status_code == 200 and r.content:
+            return r.content
+    except Exception:
+        pass
+    return None
+
+
+# -------------------------------------------------------------------- fuentes
+
+
+def _mb_releases(session, artist: str, title: str, upc: str) -> list[dict]:
+    consultas = []
+    if upc:
+        consultas.append(f"barcode:{upc}")
+    if title:
+        consultas.append(f'release:"{title}"' + (f' AND artist:"{artist}"' if artist else ""))
+    for q in consultas:
+        url = MB_SEARCH + "?" + urlencode({"query": q, "fmt": "json", "limit": 10}, quote_via=quote)
+        data = _get_json(session, url, mb=True) or {}
+        rels = data.get("releases") or []
+        if rels:
+            return rels
+    return []
+
+
+def _caa_images(session, rel: dict, artist: str, title: str) -> tuple[list[Art], list[Art]]:
+    data = _get_json(session, CAA + rel["id"]) or {}
+    fronts, backs = [], []
+    nota = ""
+    if normalize(rel.get("title", "")) != normalize(title):
+        nota = f"Es la edición «{rel.get('title', '')}»."
+    elif rel.get("country") or rel.get("date"):
+        nota = "Edición " + ", ".join(x for x in (rel.get("country"), (rel.get("date") or "")[:4]) if x) + "."
+    for img in data.get("images") or []:
+        url = (img.get("thumbnails") or {}).get("1200") or img.get("image")
+        if not url:
+            continue
+        tipos = img.get("types") or []
+        art = Art(url, "Cover Art Archive", note=nota)
+        if img.get("front") or "Front" in tipos:
+            fronts.append(art)
+        elif img.get("back") or "Back" in tipos:
+            backs.append(art)
+    return fronts, backs
+
+
+def _discogs(session, token: str, artist: str, title: str, upc: str) -> tuple[list[Art], list[Art]]:
+    hdrs = {"Authorization": f"Discogs token={token}"}
+    params = {"type": "release", "per_page": 5}
+    params.update({"barcode": upc} if upc else {"artist": artist, "release_title": title})
+    found = (_get_json(session, f"{DISCOGS}/database/search", params=params, headers=hdrs) or {}).get("results") or []
+    if not found and upc:
+        params = {"type": "release", "per_page": 5, "artist": artist, "release_title": title}
+        found = (_get_json(session, f"{DISCOGS}/database/search", params=params, headers=hdrs) or {}).get("results") or []
+    if not found:
+        return [], []
+    rel = _get_json(session, f"{DISCOGS}/releases/{found[0]['id']}", headers=hdrs) or {}
+    fronts, backs = [], []
+    for img in rel.get("images") or []:
+        art = Art(img.get("uri") or "", "Discogs", int(img.get("width") or 0), int(img.get("height") or 0))
+        if not art.url:
+            continue
+        if img.get("type") == "primary":
+            fronts.append(art)
+        else:
+            art.note = "Discogs (posible trasera)"
+            backs.append(art)
+    return fronts, backs
+
+
+# ---------------------------------------------------------------------- caché
+
+
+def _cache_path():
+    return cache_dir() / "caratulas.json"
+
+
+def _cache_key(artist: str, title: str, upc: str) -> str:
+    return upc or f"{normalize(artist)}|{normalize(title)}"
+
+
+def _cache_get(key: str) -> CoverSearch | None:
+    try:
+        d = json.loads(_cache_path().read_text(encoding="utf-8")).get(key)
+    except (OSError, ValueError):
+        return None
+    if not d:
+        return None
+    return CoverSearch(fronts=[Art(**a) for a in d["fronts"]], backs=[Art(**a) for a in d["backs"]],
+                       artist=d.get("artist", ""), title=d.get("title", ""), warnings=list(d.get("warnings", [])))
+
+
+def _cache_put(key: str, res: CoverSearch) -> None:
+    try:
+        p = _cache_path()
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        data[key] = asdict(res)
+        p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- búsqueda
+
+
+def find_covers(artist: str, title: str, *, n_tracks: int = 0, upc: str = "", spotify_cover: str = "",
+                discogs_token: str = "", session=None, use_cache: bool = True) -> CoverSearch:
+    """Busca portadas y contraportadas. Nunca lanza: los problemas van a `warnings`."""
+    artist, title, upc = (artist or "").strip(), (title or "").strip(), (upc or "").strip()
+    key = _cache_key(artist, title, upc)
+    if use_cache and (hit := _cache_get(key)):
+        return _con_spotify(hit, spotify_cover)
+    res = CoverSearch(artist=artist, title=title)
+    s = _session(session)
+    fallo_red = False
+
+    if artist or title or upc:
+        try:
+            rels = _mb_releases(s, artist, title, upc)
+            rels.sort(key=lambda r: score_release(r, artist, title, n_tracks), reverse=True)
+            for rel in rels[:3]:
+                f, b = _caa_images(s, rel, artist, title)
+                res.fronts += f
+                res.backs += b
+        except _NetError:
+            fallo_red = True
+            res.warnings.append("No se pudo consultar MusicBrainz (sin conexión o no responde).")
+        except Exception:  # respuesta con forma inesperada
+            res.warnings.append("MusicBrainz devolvió datos que no se entienden.")
+
+        if discogs_token:
+            try:
+                f, b = _discogs(s, discogs_token, artist, title, upc)
+                res.fronts += f
+                res.backs += b
+            except _NetError:
+                fallo_red = True
+                res.warnings.append("No se pudo consultar Discogs (revisa la clave en Ajustes o la conexión).")
+            except Exception:
+                res.warnings.append("Discogs devolvió datos que no se entienden.")
+
+    res.fronts = _sin_repetir(res.fronts)
+    res.backs = _sin_repetir(res.backs)
+    if not res.backs:
+        res.warnings.append(NO_BACK)
+    if use_cache and not fallo_red and (res.fronts or res.backs):
+        _cache_put(key, res)
+    return _con_spotify(res, spotify_cover)
+
+
+def _sin_repetir(arts: list[Art]) -> list[Art]:
+    vistos, out = set(), []
+    for a in arts:
+        if a.url not in vistos:
+            vistos.add(a.url)
+            out.append(a)
+    return out
+
+
+def _con_spotify(res: CoverSearch, spotify_cover: str) -> CoverSearch:
+    if spotify_cover and all(a.url != spotify_cover for a in res.fronts):
+        res.fronts.append(Art(spotify_cover, "Spotify", 640, 640))
+    return res

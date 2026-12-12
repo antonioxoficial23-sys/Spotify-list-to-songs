@@ -1,0 +1,113 @@
+"""Búsqueda de portada y contraportada (MusicBrainz + Cover Art Archive, Discogs, Spotify), sin red."""
+
+from urllib.parse import unquote
+
+import pytest
+import requests
+
+from listacd import covers
+
+
+class Resp:
+    def __init__(self, status=200, data=None, content=b""):
+        self.status_code, self._data, self.content = status, data, content
+
+    def json(self):
+        if self._data is None:
+            raise ValueError("sin JSON")
+        return self._data
+
+
+class FakeSession:
+    """get(url) devuelve la primera respuesta cuya clave aparece en la URL (decodificada).
+    Si la respuesta es una lista, se van sacando en orden (para simular reintentos)."""
+
+    def __init__(self, routes, error=None):
+        self.routes, self.error, self.urls = routes, error, []
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        full = unquote(url) + (" " + str(params) if params else "")
+        self.urls.append(full)
+        if self.error:
+            raise self.error
+        for key, resp in self.routes.items():
+            if key in full:
+                if isinstance(resp, list):
+                    return resp.pop(0) if len(resp) > 1 else resp[0]
+                return resp
+        return Resp(404, {})
+
+
+@pytest.fixture(autouse=True)
+def sin_espera(monkeypatch):
+    monkeypatch.setattr(covers, "MB_INTERVAL", 0)
+    monkeypatch.setattr(covers, "RETRY_WAIT", 0)
+
+
+REL = {"id": "mbid-1", "title": "El Madrileño", "status": "Official", "country": "ES", "track-count": 14,
+       "artist-credit": [{"name": "C. Tangana"}]}
+CAA_FRONT_BACK = {"images": [
+    {"front": True, "back": False, "types": ["Front"], "image": "http://caa/f.jpg", "thumbnails": {"1200": "http://caa/f-1200.jpg"}},
+    {"front": False, "back": True, "types": ["Back"], "image": "http://caa/b.jpg", "thumbnails": {}}]}
+CAA_FRONT = {"images": [CAA_FRONT_BACK["images"][0]]}
+
+
+def test_normalize():
+    assert covers.normalize("El Madrileño!") == "el madrileno"
+
+
+def test_score_prefers_exact_edition():
+    deluxe = dict(REL, title="El Madrileño (Deluxe)", **{"track-count": 20})
+    assert covers.score_release(REL, "C. Tangana", "El Madrileño", 14) > covers.score_release(deluxe, "C. Tangana", "El Madrileño", 14)
+
+
+def test_find_covers_caa_front_and_back():
+    s = FakeSession({"musicbrainz.org/ws/2/release": Resp(data={"releases": [REL]}),
+                     "coverartarchive.org/release/mbid-1": Resp(data=CAA_FRONT_BACK)})
+    r = covers.find_covers("C. Tangana", "El Madrileño", n_tracks=14, session=s, use_cache=False)
+    assert r.fronts[0].source == "Cover Art Archive" and r.fronts[0].url == "http://caa/f-1200.jpg"
+    assert len(r.backs) == 1 and r.backs[0].url == "http://caa/b.jpg"
+    assert r.warnings == []
+
+
+def test_find_covers_no_back_warns():
+    s = FakeSession({"musicbrainz.org/ws/2/release": Resp(data={"releases": [REL]}),
+                     "coverartarchive.org/release/mbid-1": Resp(data=CAA_FRONT)})
+    r = covers.find_covers("C. Tangana", "El Madrileño", session=s, use_cache=False)
+    assert r.backs == [] and "No se encontró contraportada original: se generará una." in r.warnings
+
+
+def test_find_covers_network_down():
+    s = FakeSession({}, error=requests.ConnectionError("sin red"))
+    r = covers.find_covers("C. Tangana", "El Madrileño", spotify_cover="http://spotify/c.jpg", session=s, use_cache=False)
+    assert r.fronts[-1].source == "Spotify" and r.warnings
+
+
+def test_find_covers_retries_503():
+    s = FakeSession({"musicbrainz.org/ws/2/release": [Resp(503), Resp(data={"releases": [REL]})],
+                     "coverartarchive.org/release/mbid-1": Resp(data=CAA_FRONT)})
+    r = covers.find_covers("C. Tangana", "El Madrileño", session=s, use_cache=False)
+    assert r.fronts and r.fronts[0].source == "Cover Art Archive"
+
+
+def test_find_covers_uses_upc_first():
+    s = FakeSession({"musicbrainz.org/ws/2/release": Resp(data={"releases": [REL]}),
+                     "coverartarchive.org/release/mbid-1": Resp(data=CAA_FRONT)})
+    covers.find_covers("C. Tangana", "El Madrileño", upc="123", session=s, use_cache=False)
+    assert "barcode:123" in s.urls[0]
+
+
+def test_find_covers_discogs_images(monkeypatch):
+    s = FakeSession({"musicbrainz.org/ws/2/release": Resp(data={"releases": []}),
+                     "api.discogs.com/database/search": Resp(data={"results": [{"id": 77}]}),
+                     "api.discogs.com/releases/77": Resp(data={"images": [
+                         {"type": "primary", "uri": "http://d/p.jpg", "width": 600, "height": 600},
+                         {"type": "secondary", "uri": "http://d/s.jpg", "width": 600, "height": 480}]})})
+    r = covers.find_covers("A", "B", discogs_token="tok", session=s, use_cache=False)
+    assert r.fronts[0].source == "Discogs" and r.backs[0].note == "Discogs (posible trasera)"
+
+
+def test_download_bad_status_is_none():
+    s = FakeSession({"http://x": Resp(500)})
+    assert covers.download(covers.Art("http://x/a.jpg", "Spotify"), session=s) is None
+    assert covers.download(covers.Art("http://x/a.jpg", "Spotify"), session=FakeSession({}, error=requests.Timeout())) is None

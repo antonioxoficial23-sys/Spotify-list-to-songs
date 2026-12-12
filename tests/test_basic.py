@@ -797,3 +797,12 @@ def test_burn_audio_follows_imapi_order(monkeypatch, tmp_path):
         wavs.append(p)
     burner.burn_audio(burner.Drive("id", "E:", "x"), wavs, eject=False, speed=1200)
     assert tao.pistas == 2 and tao.velocidad == 1200
+
+
+def test_settings_has_discogs_token():
+    from listacd.config import Settings
+    assert Settings().discogs_token == ""
+
+
+def test_collection_upc_default():
+    assert spotify.Collection(name="x", kind="album").upc == ""

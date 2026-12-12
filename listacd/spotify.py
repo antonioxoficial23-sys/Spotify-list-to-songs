@@ -66,6 +66,7 @@ class Collection:
     tracks: list[Track] = field(default_factory=list)
     truncated: bool = False  # True si se usó el embed y puede faltar algo
     warning: str = ""
+    upc: str = ""  # código de barras del álbum (solo con claves de Spotify); sirve para las carátulas
 
     @property
     def duration_s(self) -> float:
@@ -153,6 +154,7 @@ def _fetch_api(kind: str, sid: str, client_id: str, client_secret: str) -> Colle
             kind=kind,
             owner=", ".join(a["name"] for a in alb["artists"]),
             cover_url=_best_image(alb.get("images")),
+            upc=(alb.get("external_ids") or {}).get("upc", ""),
         )
         page = alb["tracks"]
         while page:

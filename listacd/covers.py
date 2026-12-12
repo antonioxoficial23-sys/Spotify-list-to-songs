@@ -4,7 +4,8 @@ Fuentes, por orden:
 1. MusicBrainz + Cover Art Archive (sin clave): por código de barras (UPC) o por artista + título.
 2. Discogs (solo con clave en Ajustes): su imagen principal como portada y las demás como posibles
    contraportadas (Discogs no dice cuál es la trasera).
-3. La portada de Spotify como último recurso.
+3. Apple Music (iTunes) y Deezer, sin clave: solo portadas, a 1200 y 1000 px.
+4. La portada de Spotify como último recurso.
 
 Ninguna función lanza excepciones por fallos de red: se convierten en avisos.
 """
@@ -31,6 +32,8 @@ USER_AGENT = f"ListaCD/{__version__} ( https://github.com/antonioxoficial23-sys/
 MB_SEARCH = "https://musicbrainz.org/ws/2/release/"
 CAA = "https://coverartarchive.org/release/"
 DISCOGS = "https://api.discogs.com"
+ITUNES = "https://itunes.apple.com/search"
+DEEZER = "https://api.deezer.com/search/album"
 NO_BACK = "No se encontró contraportada original: se generará una."
 _EDICIONES = re.compile(r"deluxe|edicion especial|special edition|remaster|live|en directo|expanded|anniversary")
 
@@ -64,6 +67,29 @@ def normalize(s: str) -> str:
     """Minúsculas, sin acentos ni signos, con espacios simples."""
     s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
     return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+
+
+_COLA_EDICION = re.compile(
+    r"\s*(?:[(\[][^()\[\]]*[)\]]|-\s+[^-]*?(?:edition|edicion|deluxe|remaster\w*|version|anniversary|live|en directo)[^-]*)\s*$",
+    re.I)
+
+
+def titulo_base(title: str) -> str:
+    """El título sin lo que indica la edición: «Uno (Edición especial)» → «Uno»."""
+    t = (title or "").strip()
+    while True:
+        m = _COLA_EDICION.search(t)
+        if not m or m.start() == 0:
+            return t
+        t = t[:m.start()].strip()
+
+
+def _mismo_disco(artist_q: str, title_q: str, artist: str, title: str) -> bool:
+    """¿El resultado de una tienda es este disco? Mismo artista y mismo título base."""
+    a, aq = normalize(artist), normalize(artist_q)
+    if aq and not (a == aq or aq in a or a in aq):
+        return False
+    return normalize(titulo_base(title)) == normalize(titulo_base(title_q))
 
 
 def score_release(rel: dict, artist: str, title: str, n_tracks: int = 0) -> float:
@@ -142,8 +168,8 @@ def _mb_releases(session, artist: str, title: str, upc: str) -> list[dict]:
     consultas = []
     if upc:
         consultas.append(f"barcode:{upc}")
-    if title:
-        consultas.append(f'release:"{title}"' + (f' AND artist:"{artist}"' if artist else ""))
+    for t in dict.fromkeys(x for x in (title, titulo_base(title)) if x):  # si no, sin «(Edición especial)»
+        consultas.append(f'release:"{t}"' + (f' AND artist:"{artist}"' if artist else ""))
     for q in consultas:
         url = MB_SEARCH + "?" + urlencode({"query": q, "fmt": "json", "limit": 10}, quote_via=quote)
         data = _get_json(session, url, mb=True) or {}
@@ -196,6 +222,36 @@ def _discogs(session, token: str, artist: str, title: str, upc: str) -> tuple[li
             art.note = "Discogs (posible trasera)"
             backs.append(art)
     return fronts, backs
+
+
+def _itunes(session, artist: str, title: str) -> list[Art]:
+    data = _get_json(session, ITUNES, params={"term": f"{artist} {titulo_base(title)}".strip(), "entity": "album",
+                                              "limit": 10, "country": "ES"}) or {}
+    out = []
+    for r in data.get("results") or []:
+        url = r.get("artworkUrl100") or ""
+        if url and _mismo_disco(artist, title, r.get("artistName", ""), r.get("collectionName", "")):
+            out.append(Art(url.replace("100x100bb", "1200x1200bb"), "Apple Music", 1200, 1200,
+                           note=f"«{r.get('collectionName', '')}» en Apple Music."))
+    return _exacta_primero(out, title)[:2]
+
+
+def _exacta_primero(arts: list[Art], title: str) -> list[Art]:
+    """La misma edición que se busca, antes que las otras («Uno (Edición especial)» antes que «Uno»)."""
+    quiero = normalize(title)
+    return sorted(arts, key=lambda a: normalize(a.note.split("»")[0].lstrip("«")) != quiero)
+
+
+def _deezer(session, artist: str, title: str) -> list[Art]:
+    # búsqueda normal: la avanzada (artist:"…" album:"…") no encuentra muchos discos
+    q = f"{artist} {titulo_base(title)}".strip()
+    data = _get_json(session, DEEZER, params={"q": q, "limit": 10}) or {}
+    out = []
+    for r in data.get("data") or []:
+        url = r.get("cover_xl") or r.get("cover_big") or ""
+        if url and _mismo_disco(artist, title, (r.get("artist") or {}).get("name", ""), r.get("title", "")):
+            out.append(Art(url, "Deezer", 1000, 1000, note=f"«{r.get('title', '')}» en Deezer."))
+    return _exacta_primero(out, title)[:2]
 
 
 # ---------------------------------------------------------------------- caché
@@ -278,6 +334,19 @@ def find_covers(artist: str, title: str, *, n_tracks: int = 0, upc: str = "", sp
                 res.warnings.append("No se pudo consultar Discogs (revisa la clave en Ajustes o la conexión).")
             except Exception:
                 res.warnings.append("Discogs devolvió datos que no se entienden.")
+
+        # Tiendas: casi siempre tienen la portada (en grande), aunque nunca la trasera
+        for nombre, fuente in (("Apple Music", _itunes), ("Deezer", _deezer)):
+            if not (artist or title):
+                break
+            try:
+                res.fronts += fuente(s, artist, title)
+            except _NetError:
+                fallo_red = True
+            except Exception:
+                pass
+        if not res.fronts and fallo_red and not res.warnings:
+            res.warnings.append("No se pudo buscar la portada en internet (sin conexión o no responde).")
 
     res.fronts = _sin_repetir(res.fronts)
     res.backs = _sin_repetir(res.backs)

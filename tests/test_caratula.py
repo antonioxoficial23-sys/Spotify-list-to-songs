@@ -222,3 +222,12 @@ def test_mp3_disc_reads_album_tags(tmp_path):
     tags.save(p)
     t = disc_reader._track_from_file(p)
     assert (t.album, t.album_artist) == ("A Night at the Opera", "Queen")
+
+
+def test_album_without_collection_cover_uses_track_cover_as_last_resort(monkeypatch):
+    """Álbum cargado pegando sus canciones: la portada de Spotify viene en cada canción."""
+    visto = {}
+    monkeypatch.setattr(covers, "find_covers", lambda *a, **k: visto.update(k) or covers.CoverSearch())
+    falsas_descargas(monkeypatch, {})
+    caratula.buscar("A", "Disco", TRACKS, kind="album")
+    assert visto["spotify_cover"] == "http://t/1.jpg"

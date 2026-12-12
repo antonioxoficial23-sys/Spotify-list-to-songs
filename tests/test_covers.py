@@ -128,3 +128,50 @@ def test_caa_failure_in_one_edition_keeps_the_others():
     r = covers.find_covers("C. Tangana", "El Madrileño", n_tracks=14, session=s, use_cache=False)
     assert [a.url for a in r.fronts] == ["http://caa/f-1200.jpg"] and len(r.backs) == 1
     assert any("Cover Art Archive" in w for w in r.warnings)
+
+
+def test_titulo_base_quita_la_edicion():
+    assert covers.titulo_base("Uno (Edición especial)") == "Uno"
+    assert covers.titulo_base("El Madrileño (Deluxe) [Remastered 2021]") == "El Madrileño"
+    assert covers.titulo_base("Hybrid Theory - 20th Anniversary Edition") == "Hybrid Theory"
+    assert covers.titulo_base("(What's the Story) Morning Glory?") == "(What's the Story) Morning Glory?"
+
+
+def test_mb_retries_without_edition_in_title():
+    s = FakeSession({'release:"Uno" AND': Resp(data={"releases": [dict(REL, id="mbid-1", title="Uno")]}),
+                     "musicbrainz.org/ws/2/release": Resp(data={"releases": []}),
+                     "coverartarchive.org/release/mbid-1": Resp(data=CAA_FRONT)})
+    r = covers.find_covers("Demarco Flamenco", "Uno (Edición especial)", session=s, use_cache=False)
+    assert r.fronts and r.fronts[0].source == "Cover Art Archive"
+
+
+ITUNES = {"results": [
+    {"artistName": "Otro", "collectionName": "Uno", "artworkUrl100": "https://is1.mzstatic.com/x/100x100bb.jpg"},
+    {"artistName": "Demarco Flamenco", "collectionName": "Uno (Edición Especial)",
+     "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/a/100x100bb.jpg"}]}
+DEEZER = {"data": [{"title": "Uno", "artist": {"name": "Demarco Flamenco"}, "cover_xl": "https://dz/uno.jpg"},
+                   {"title": "Uno (Edición especial)", "artist": {"name": "Demarco Flamenco"},
+                    "cover_xl": "https://e-cdns-images.dzcdn.net/images/cover/abc/1000x1000-000000-80-0-0.jpg"}]}
+
+
+def test_itunes_and_deezer_give_big_fronts_when_musicbrainz_has_nothing():
+    s = FakeSession({"musicbrainz.org": Resp(data={"releases": []}),
+                     "itunes.apple.com/search": Resp(data=ITUNES), "api.deezer.com/search/album": Resp(data=DEEZER)})
+    r = covers.find_covers("Demarco Flamenco", "Uno (Edición especial)", spotify_cover="https://i.scdn.co/c",
+                           session=s, use_cache=False)
+    assert [a.source for a in r.fronts] == ["Apple Music", "Deezer", "Deezer", "Spotify"]  # la de otro artista no
+    assert r.fronts[0].url == "https://is1-ssl.mzstatic.com/image/thumb/a/1200x1200bb.jpg"
+    assert r.fronts[1].url.endswith("1000x1000-000000-80-0-0.jpg")  # la edición exacta antes que «Uno»
+
+
+def test_itunes_down_is_only_a_warning():
+    import requests
+
+    class Caida(FakeSession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            if "itunes" in url:
+                raise requests.ConnectionError("x")
+            return super().get(url, params, headers, timeout)
+    s = Caida({"musicbrainz.org": Resp(data={"releases": []}), "api.deezer.com/search/album": Resp(data=DEEZER)})
+    r = covers.find_covers("Demarco Flamenco", "Uno (Edición especial)", session=s, use_cache=False)
+    assert [a.source for a in r.fronts] == ["Deezer", "Deezer"]

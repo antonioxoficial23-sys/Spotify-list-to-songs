@@ -57,6 +57,8 @@ def buscar(artist: str, title: str, tracks: list[Track], *, kind: str = "album",
     o = Opciones(artist=artist, title=title, subtitulo=subtitulo,
                  tracks=[(t.title, t.duration_s) for t in tracks])
     if kind == "album" or not tracks:
+        # sin portada de la colección (canciones pegadas, CD leído): la que trae cada canción
+        spotify_cover = spotify_cover or next((t.cover_url for t in tracks if t.cover_url), "")
         res = covers.find_covers(artist, title, n_tracks=len(tracks), upc=upc, spotify_cover=spotify_cover,
                                  discogs_token=discogs_token, session=session)
         o.warnings += res.warnings

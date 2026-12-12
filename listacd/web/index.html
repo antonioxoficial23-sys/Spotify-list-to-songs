@@ -226,6 +226,12 @@
           <button type="button" class="btn flecha" id="cov-front-next" aria-label="Delantera siguiente">▶</button>
         </div>
         <p class="fuente" id="cov-front-src"></p>
+        <div class="propia" role="group" aria-label="Usar otra imagen para la portada">
+          <button type="button" class="btn" data-pegar="front">Pegar imagen</button>
+          <button type="button" class="btn" data-elegir="front">Elegir archivo</button>
+          <button type="button" class="btn" data-google="front">Buscar en Google</button>
+          <input type="file" accept="image/*" id="cov-front-file" hidden>
+        </div>
       </figure>
       <figure class="pieza" id="cov-back">
         <figcaption><b>Trasera con lomos</b> <span class="num">15 × 11,8 cm</span></figcaption>
@@ -236,8 +242,15 @@
           <button type="button" class="btn flecha" id="cov-back-next" aria-label="Trasera siguiente">▶</button>
         </div>
         <p class="fuente" id="cov-back-src"></p>
+        <div class="propia" role="group" aria-label="Usar otra imagen para la contraportada">
+          <button type="button" class="btn" data-pegar="back">Pegar imagen</button>
+          <button type="button" class="btn" data-elegir="back">Elegir archivo</button>
+          <button type="button" class="btn" data-google="back">Buscar en Google</button>
+          <input type="file" accept="image/*" id="cov-back-file" hidden>
+        </div>
       </figure>
       <ul class="cov-avisos" id="cov-avisos" aria-label="Avisos"></ul>
+      <p class="cov-ayuda-propia">¿La has encontrado tú en internet? En el navegador, botón derecho sobre la imagen, «Copiar imagen», y aquí «Pegar imagen» (o Ctrl+V, o arrástrala encima).</p>
     </div>
   </main>
 

@@ -635,7 +635,51 @@ async function guardarCaratula() {
   b.textContent = "Imprimir / Guardar PDF"; render();
   if (r.ok) tell("Carátula guardada", r.message); else tell("No se pudo guardar", r.message);
 }
+// Imagen propia (pegada, arrastrada o elegida): pasa a ser la opción 1 de esa pieza
+async function imagenPropia(lado, datos) {
+  if (S.cov.estado !== "lista") return tell("Primero busca la carátula", "Pulsa «Buscar» y después añade tu imagen.");
+  const r = datos ? await S.api.cover_add_image(lado, datos) : await S.api.cover_paste(lado);
+  if (!r.ok) return tell("No se pudo usar la imagen", r.message);
+  Object.assign(S.cov, { fronts: r.fronts, backs: r.backs });
+  S.cov[lado === "back" ? "bi" : "fi"] = 0;  // la otra pieza no cambia de número de opciones
+  render();
+}
+const leerArchivo = (f) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(f); });
 function enlazarCaratula() {
+  for (const lado of ["front", "back"]) {
+    document.querySelector(`[data-pegar="${lado}"]`).addEventListener("click", () => imagenPropia(lado));
+    document.querySelector(`[data-elegir="${lado}"]`).addEventListener("click", () => $(`cov-${lado}-file`).click());
+    document.querySelector(`[data-google="${lado}"]`).addEventListener("click", () =>
+      S.api.cover_google(lado, $("cov-artist").value.trim(), $("cov-title").value.trim()));
+    $(`cov-${lado}-file`).addEventListener("change", async (ev) => {
+      const f = ev.target.files[0]; ev.target.value = "";
+      if (f) imagenPropia(lado, await leerArchivo(f));
+    });
+    const marco = $(`cov-${lado}-img`).parentElement;
+    marco.addEventListener("dragover", (ev) => { ev.preventDefault(); marco.classList.add("soltar"); });
+    marco.addEventListener("dragleave", () => marco.classList.remove("soltar"));
+    marco.addEventListener("drop", async (ev) => {
+      ev.preventDefault(); marco.classList.remove("soltar");
+      const f = [...ev.dataTransfer.files].find((x) => x.type.startsWith("image/"));
+      if (f) imagenPropia(lado, await leerArchivo(f));
+      else tell("No se pudo usar la imagen", "Arrastra un archivo de imagen, o cópiala en el navegador y pulsa «Pegar imagen».");
+    });
+  }
+  // Ctrl+V en la pestaña: si no se sabe a qué pieza va, se pregunta
+  document.addEventListener("paste", async (ev) => {
+    if (S.pestaña !== "caratula" || ev.target.matches("input")) return;
+    const f = [...(ev.clipboardData ? ev.clipboardData.files : [])].find((x) => x.type.startsWith("image/"));
+    ev.preventDefault();
+    let lado = document.activeElement.closest && document.activeElement.closest("#cov-back") ? "back"
+      : document.activeElement.closest && document.activeElement.closest("#cov-front") ? "front" : null;
+    if (!lado) {
+      const delantera = await ask("Imagen pegada", "¿Dónde la pones?", "En la delantera", "En la trasera");
+      if (!delantera && $("dlg-msg").returnValue !== "cancel") return;  // Esc: nada
+      lado = delantera ? "front" : "back";
+    }
+    imagenPropia(lado, f ? await leerArchivo(f) : null);
+  });
+
   $("cov-form").addEventListener("submit", buscarCaratula);
   $("cov-retry").addEventListener("click", () => buscarCaratula());
   $("cov-disc").addEventListener("change", () => buscarCaratula());

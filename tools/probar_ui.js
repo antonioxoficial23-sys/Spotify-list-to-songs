@@ -74,6 +74,19 @@ caso("Carátula: «Leer un CD» se queda en la pestaña y busca la carátula del
   return leyendo && (await p.evaluate(() => S.pestaña === "caratula" && S.cov.estado === "lista"
     && document.getElementById("cov-title").value === "A Night at the Opera" && document.getElementById("cov-artist").value === "Queen"));
 });
+caso("Carátula: elegir un archivo lo pone como primera trasera", "caratula", async (p) => {
+  await sleep(500);
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await p.setInputFiles("#cov-back-file", { name: "trasera.png", mimeType: "image/png", buffer: png });
+  await sleep(300);
+  return p.evaluate(() => S.cov.bi === 0 && S.cov.backs[0].label === "Tu imagen"
+    && document.getElementById("cov-back-n").textContent.startsWith("1 de 2: Tu imagen") && S.cov.fi === 0);
+});
+caso("Carátula: «Pegar imagen» sin nada copiado explica qué hacer", "caratula", async (p) => {
+  await sleep(500);
+  await p.click('[data-pegar="back"]'); await sleep(200);
+  return p.evaluate(() => document.getElementById("dlg-msg").open && /copiada/.test(document.getElementById("m-text").textContent));
+});
 caso("Las flechas del teclado recorren las tres pestañas", "lista", async (p) => {
   await p.focus("#tab-lista"); await p.keyboard.press("ArrowLeft"); await sleep(150);
   const a = await p.evaluate(() => S.pestaña);

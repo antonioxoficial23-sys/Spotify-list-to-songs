@@ -85,13 +85,17 @@ la delantera (12 × 12 cm) y la trasera (15 × 11,8 cm) con sus dos lomos.
 
 - Con un **álbum** cargado, busca sola la portada y la contraportada originales: primero en
   MusicBrainz y Cover Art Archive (sin clave, por el código de barras del álbum si se conoce o por
-  artista y título), luego en Discogs si pones su clave en Ajustes, y como último recurso la portada
-  de Spotify. Sin nada cargado, escribe el artista y el disco y pulsa «Buscar».
+  artista y título, y si no aparece, sin «(Edición especial)», «(Deluxe)»…), luego en Discogs si pones su
+  clave en Ajustes, después en Apple Music y Deezer (portadas grandes, sin clave) y como último recurso la
+  portada de Spotify. Sin nada cargado, escribe el artista y el disco y pulsa «Buscar».
 - Si no hay contraportada original, se genera una con la portada difuminada, la lista de canciones
   con sus duraciones y «ARTISTA · DISCO» en los lomos.
 - ¿Ya tienes el CD grabado? Mételo en la grabadora y pulsa **Leer un CD** en esa misma pestaña: se
   reconocen sus canciones (por el historial de ListaCD, MusicBrainz o las etiquetas de los MP3) y se busca
   su carátula. Si es de un solo álbum, la del álbum; si es una lista mezclada, el mosaico.
+- ¿La contraportada no sale pero tú la encuentras en internet? Pulsa **Buscar en Google** bajo la pieza; en
+  el navegador, botón derecho sobre la imagen y «Copiar imagen»; vuelve y pulsa **Pegar imagen** (o Ctrl+V,
+  o arrástrala, o **Elegir archivo**). Queda como «Tu imagen» y se imprime a su tamaño.
 - Con las flechas ◀ ▶ eliges entre las versiones encontradas; avisa si una imagen es pequeña.
 - Para **listas mezcladas**, la delantera es un mosaico con las portadas de las canciones. Si la lista
   ocupa varios CD, eliges el CD y cada uno lleva sus canciones.

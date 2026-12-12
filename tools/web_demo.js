@@ -73,6 +73,13 @@
       setTimeout(() => emitir(state === "caratula-error" ? { type: "cover_error", message: "No hay conexión a internet. Comprueba la conexión y vuelve a probar." } : coverReady()), 250);
       return { ok: true };
     },
+    cover_add_image: async (lado, datos) => {
+      const r = coverReady(), tuya = { img: datos, label: "Tu imagen", nota: "La has añadido tú.", aviso: "" };
+      (lado === "back" ? r.backs : r.fronts).unshift(tuya);
+      return { ok: true, fronts: r.fronts, backs: r.backs };
+    },
+    cover_paste: async () => ({ ok: false, message: "No hay ninguna imagen copiada." }),
+    cover_google: async () => {},
     cover_pdf: async () => ({ ok: true, path: "C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátula.pdf",
       message: "Guardado en C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátula.pdf. Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»)." }),
     paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,

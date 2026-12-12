@@ -431,12 +431,8 @@ class Api:
                     o = caratula.buscar(artist, title, [], kind="album", discogs_token=s.discogs_token)
                 self._cover, self._cover_disc = o, int(disc_n or 0) if usar_lista else 0
 
-                def lista(ops, pieza):
-                    return [{"label": op.label, "nota": op.nota, "aviso": op.aviso,
-                             "img": caratula.vista(pieza(o, i))} for i, op in enumerate(ops)]
                 self._emit("cover_ready", artist=o.artist, title=o.title, subtitulo=o.subtitulo,
-                           warnings=o.warnings, fronts=lista(o.fronts, caratula.delantera),
-                           backs=lista(o.backs, caratula.trasera))
+                           warnings=o.warnings, **self._cover_vistas(o))
             except Exception as exc:
                 self._emit("cover_error", message=f"Algo falló al preparar las imágenes ({exc}). Vuelve a probar.")
             finally:
@@ -444,6 +440,63 @@ class Api:
 
         self._thread(job)
         return {"ok": True}
+
+    @staticmethod
+    def _cover_vistas(o) -> dict:
+        def lista(ops, pieza):
+            return [{"label": op.label, "nota": op.nota, "aviso": op.aviso,
+                     "img": caratula.vista(pieza(o, i))} for i, op in enumerate(ops)]
+        return {"fronts": lista(o.fronts, caratula.delantera), "backs": lista(o.backs, caratula.trasera)}
+
+    def cover_add_image(self, lado: str, data_url: str):
+        """Una imagen del usuario (pegada, arrastrada o elegida) como primera opción de esa pieza."""
+        import base64
+
+        o = self._cover
+        if not o:
+            return {"ok": False, "message": "Primero busca la carátula."}
+        try:
+            datos = base64.b64decode((data_url or "").split(",", 1)[-1], validate=False)
+        except ValueError:
+            datos = b""
+        img = caratula.inlay.open_image(datos)
+        if img is None:
+            return {"ok": False, "message": "Eso no parece una imagen. En el navegador, pulsa con el botón derecho "
+                                            "sobre la imagen, «Copiar imagen», y pégala aquí con Ctrl+V."}
+        trasera = lado == "back"
+        aviso = caratula.inlay.low_res_warning(img, caratula.inlay.BACK_PX if trasera else caratula.inlay.FRONT_PX) or ""
+        op = caratula.Opcion("Tu imagen", img, "La has añadido tú.", aviso)
+        (o.backs if trasera else o.fronts).insert(0, op)
+        if not trasera:
+            o.portada = img  # también para el fondo de la trasera generada
+        return {"ok": True, **self._cover_vistas(o)}  # todo de nuevo: la trasera generada usa la portada
+
+    def cover_paste(self, lado: str):
+        """«Pegar imagen»: la imagen copiada en el navegador («Copiar imagen»), leída del portapapeles."""
+        import base64
+        import io
+
+        try:
+            from PIL import ImageGrab
+
+            img = ImageGrab.grabclipboard()
+            if isinstance(img, list) and img:  # archivos copiados en el Explorador
+                img = caratula.inlay.Image.open(img[0])
+        except Exception:
+            img = None
+        if img is None or not hasattr(img, "save"):
+            return {"ok": False, "message": "No hay ninguna imagen copiada. En el navegador, pulsa con el botón "
+                                            "derecho sobre la imagen y elige «Copiar imagen»; después vuelve a pulsar «Pegar imagen»."}
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, "PNG")
+        return self.cover_add_image(lado, "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode())
+
+    def cover_google(self, lado: str, artist: str = "", title: str = ""):
+        """Abre Google Imágenes para buscar a mano la portada o la contraportada."""
+        from urllib.parse import quote_plus
+
+        que = "contraportada" if lado == "back" else "portada"
+        self.open_url("https://www.google.com/search?tbm=isch&q=" + quote_plus(f"{artist} {title} {que} CD".strip()))
 
     def cover_pdf(self, front_i: int = 0, back_i: int = 0):
         o = self._cover

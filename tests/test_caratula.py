@@ -231,3 +231,30 @@ def test_album_without_collection_cover_uses_track_cover_as_last_resort(monkeypa
     falsas_descargas(monkeypatch, {})
     caratula.buscar("A", "Disco", TRACKS, kind="album")
     assert visto["spotify_cover"] == "http://t/1.jpg"
+
+
+def test_api_user_image_for_the_back(monkeypatch, tmp_path):
+    """La contraportada encontrada a mano en internet: se pega y se usa como una opción más."""
+    import base64
+    monkeypatch.setattr(covers, "find_covers", lambda *a, **k: covers.CoverSearch())
+    falsas_descargas(monkeypatch, {})
+    api = _api(monkeypatch, tmp_path)
+    assert api.cover_add_image("back", "data:image/jpeg;base64,xx")["ok"] is False  # nada buscado aún
+    api.cover_search("Demarco Flamenco", "Uno", 0)
+    _esperar(api)
+    url = "data:image/jpeg;base64," + base64.b64encode(jpeg(1500, 1180)).decode()
+    r = api.cover_add_image("back", url)
+    assert r["ok"] and r["backs"][0]["label"] == "Tu imagen" and r["backs"][0]["img"].startswith("data:image/jpeg")
+    assert [f["label"] for f in r["fronts"]] == ["Generada"]
+    assert [b.label for b in api._cover.backs] == ["Tu imagen", "Generada"]
+    assert caratula.trasera(api._cover, 0).size == inlay.BACK_PX
+    roto = api.cover_add_image("front", "data:image/png;base64," + base64.b64encode(b"basura").decode())
+    assert roto["ok"] is False and "imagen" in roto["message"]
+
+
+def test_api_google_search_opens_images(monkeypatch, tmp_path):
+    api = _api(monkeypatch, tmp_path)
+    abiertas = []
+    monkeypatch.setattr(api, "open_url", abiertas.append)
+    api.cover_google("back", "Demarco Flamenco", "Uno (Edición especial)")
+    assert "google." in abiertas[0] and "contraportada" in abiertas[0] and "Demarco" in abiertas[0]

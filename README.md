@@ -78,6 +78,23 @@ Si además pones tus claves de Spotify en **Ajustes** (gratis, en
 <https://developer.spotify.com/dashboard> → *Create app* → marca *Web API*), los enlaces de lista
 se leen enteros y las canciones llevan también álbum y año en sus etiquetas.
 
+### Carátulas para la caja
+
+En la pestaña **3. Carátula** se prepara el exterior de una caja de CD normal para imprimir:
+la delantera (12 × 12 cm) y la trasera (15 × 11,8 cm) con sus dos lomos.
+
+- Con un **álbum** cargado, busca sola la portada y la contraportada originales: primero en
+  MusicBrainz y Cover Art Archive (sin clave, por el código de barras del álbum si se conoce o por
+  artista y título), luego en Discogs si pones su clave en Ajustes, y como último recurso la portada
+  de Spotify. Sin nada cargado, escribe el artista y el disco y pulsa «Buscar».
+- Si no hay contraportada original, se genera una con la portada difuminada, la lista de canciones
+  con sus duraciones y «ARTISTA · DISCO» en los lomos.
+- Con las flechas ◀ ▶ eliges entre las versiones encontradas; avisa si una imagen es pequeña.
+- Para **listas mezcladas**, la delantera es un mosaico con las portadas de las canciones. Si la lista
+  ocupa varios CD, eliges el CD y cada uno lleva sus canciones.
+- **Imprimir / Guardar PDF** crea un A4 a 300 ppp con marcas de corte, lo guarda como `Carátula.pdf`
+  en la carpeta del disco y lo abre. Al imprimir, elige **«Tamaño real» o «100 %»** (no «Ajustar a la página»).
+
 ## Calidad: qué hace exactamente
 
 Spotify cifra su audio, así que no se puede copiar directamente. ListaCD busca cada canción en

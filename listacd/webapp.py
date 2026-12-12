@@ -433,7 +433,7 @@ class Api:
                            warnings=o.warnings, fronts=lista(o.fronts, caratula.delantera),
                            backs=lista(o.backs, caratula.trasera))
             except Exception as exc:
-                self._emit("cover_error", message=f"No se pudo preparar la carátula: {exc}")
+                self._emit("cover_error", message=f"Algo falló al preparar las imágenes ({exc}). Vuelve a probar.")
             finally:
                 self._cover_busy = False
 

@@ -1,6 +1,7 @@
 "use strict";
 // Interfaz de ListaCD. Habla con Python a través de window.pywebview.api.
-// Dos pestañas: «1. Lista» (cargar, quitar repetidas, decidir dudas) y «2. Discos» (tipo, preparar, grabar).
+// Tres pestañas: «1. Lista» (cargar, quitar repetidas, decidir dudas), «2. Discos» (tipo, preparar, grabar)
+// y «3. Carátula» (portada y contraportada para imprimir).
 
 const $ = (id) => document.getElementById(id);
 const S = {
@@ -13,6 +14,8 @@ const S = {
   dudaAbierta: null,      // id de la duda decidida que se está cambiando
   discos: [], prepared: false, busy: false, burning: false, burned: new Set(),
   burnSpeed: 0, velocidades: [], discoEstado: null, comprobando: false,
+  // carátula: estado vacia | buscando | error | lista; auto = lista y disco ya buscados solos
+  cov: { estado: "vacia", fronts: [], backs: [], fi: 0, bi: 0, warnings: [], auto: null, rellenada: null, error: "" },
   status: {}, errors: {}, failed: [], burnDisc: 0, burnFrac: 0, burnText: "", t0: 0, done: 0, total: 0,
 };
 const TIPOS = {
@@ -88,10 +91,13 @@ function cambiaLista() { S.prepared = false; S.burned.clear(); S.failed = []; re
 
 // --------------------------------------------------------------- pestañas
 const puedeDiscos = () => !!S.col && !S.cargando && (S.discos.length > 0 || S.prepared || S.busy);
+const PESTAÑAS = ["lista", "discos", "caratula"];
 function irA(p) {
   if (p === "discos" && !puedeDiscos()) return;
-  S.pestaña = p; render();
-  $(p === "lista" ? "tab-lista" : "tab-discos").focus();
+  S.pestaña = p;
+  if (p === "caratula") entrarCaratula();
+  render();
+  $(`tab-${p}`).focus();
 }
 
 // ============================================================== 1. LISTA
@@ -484,12 +490,12 @@ function render() {
 }
 function pintar() {
   if (S.pestaña === "discos" && !puedeDiscos()) S.pestaña = "lista";
-  const enLista = S.pestaña === "lista";
-  $("v-lista").hidden = !enLista; $("v-discos").hidden = enLista;
-  $("tab-lista").setAttribute("aria-selected", String(enLista));
-  $("tab-discos").setAttribute("aria-selected", String(!enLista));
+  for (const p of PESTAÑAS) {
+    $(`v-${p}`).hidden = S.pestaña !== p;
+    $(`tab-${p}`).setAttribute("aria-selected", String(S.pestaña === p));
+  }
   $("tab-discos").disabled = !puedeDiscos();
-  renderLista(); renderDiscos();
+  renderLista(); renderDiscos(); renderCaratula();
 }
 
 async function loadDrives() {
@@ -571,6 +577,77 @@ async function burn(n) {
   }
 }
 
+// ============================================================ 3. CARÁTULA
+const claveCov = () => (S.col ? `${S.col.name}|${S.prepared ? $("cov-disc").value : ""}` : null);
+async function entrarCaratula() {
+  const info = await S.api.cover_info();
+  const sel = $("cov-disc"), prev = sel.value, varios = info.discs > 1;
+  sel.replaceChildren();
+  if (varios) for (let n = 1; n <= info.discs; n++) {
+    const o = document.createElement("option"); o.value = String(n); o.textContent = `CD ${n} de ${info.discs}`; sel.append(o);
+  }
+  if (varios && prev && +prev <= info.discs) sel.value = prev;
+  sel.hidden = $("cov-disc-l").hidden = !varios;
+  // Con una lista cargada, se rellena y se busca sola (una vez por lista y disco)
+  if (info.loaded && S.cov.rellenada !== S.col.name) {
+    $("cov-artist").value = info.artist; $("cov-title").value = info.title; S.cov.rellenada = S.col.name;
+  }
+  if (info.loaded && S.cov.auto !== claveCov() && S.cov.estado !== "buscando") { S.cov.auto = claveCov(); buscarCaratula(); }
+  else render();
+}
+async function buscarCaratula(ev) {
+  ev && ev.preventDefault();
+  if (S.cov.estado === "buscando") return;
+  const artist = $("cov-artist").value.trim(), title = $("cov-title").value.trim();
+  if (!S.col && !artist && !title) return $("cov-artist").focus();
+  const r = await S.api.cover_search(artist, title, +($("cov-disc").hidden ? 0 : $("cov-disc").value));
+  if (!r.ok) return tell("No se puede buscar", r.message);
+  S.cov.estado = "buscando";
+  $("cov-buscando-t").textContent = title ? `Buscando la carátula de «${title}»…` : "Buscando la carátula…";
+  render();
+}
+function renderPieza(lado, ops, i) {
+  const op = ops[i];
+  $(`cov-${lado}-img`).src = op ? op.img : "";
+  $(`cov-${lado}-img`).alt = op ? `${lado === "front" ? "Delantera" : "Trasera"}: ${op.label}` : "";
+  $(`cov-${lado}-n`).textContent = op ? `${i + 1} de ${ops.length}: ${op.label}` : "";
+  $(`cov-${lado}-prev`).disabled = i <= 0; $(`cov-${lado}-next`).disabled = i >= ops.length - 1;
+  $(`cov-${lado}-src`).innerHTML = op ? esc(op.nota) + (op.aviso ? `<span class="aviso-img">${esc(op.aviso)}</span>` : "") : "";
+}
+function renderCaratula() {
+  const c = S.cov, v = $("v-caratula");
+  v.dataset.estado = c.estado;
+  $("cov-search").disabled = c.estado === "buscando";
+  $("cov-search").textContent = c.estado === "buscando" ? "Buscando…" : "Buscar";
+  $("cov-error-t").textContent = c.error;
+  $("cov-pdf").disabled = c.estado !== "lista";
+  if (c.estado !== "lista") return;
+  renderPieza("front", c.fronts, c.fi); renderPieza("back", c.backs, c.bi);
+  $("cov-avisos").innerHTML = c.warnings.map((w) => `<li>${esc(w)}</li>`).join("");
+}
+async function guardarCaratula() {
+  const b = $("cov-pdf"); b.disabled = true; b.textContent = "Guardando…";
+  const r = await S.api.cover_pdf(S.cov.fi, S.cov.bi);
+  b.textContent = "Imprimir / Guardar PDF"; render();
+  if (r.ok) tell("Carátula guardada", r.message); else tell("No se pudo guardar", r.message);
+}
+function enlazarCaratula() {
+  $("cov-form").addEventListener("submit", buscarCaratula);
+  $("cov-retry").addEventListener("click", () => buscarCaratula());
+  $("cov-disc").addEventListener("change", () => buscarCaratula());
+  $("cov-pdf").addEventListener("click", guardarCaratula);
+  for (const [lado, k] of [["front", "fi"], ["back", "bi"]]) {
+    const total = () => (lado === "front" ? S.cov.fronts : S.cov.backs).length;
+    // Al llegar a un extremo la flecha se desactiva: el foco pasa a la otra para no perderse
+    const mover = (d, otra) => {
+      S.cov[k] = Math.min(total() - 1, Math.max(0, S.cov[k] + d)); render();
+      if (document.activeElement.disabled || document.activeElement === document.body) $(`cov-${lado}-${otra}`).focus();
+    };
+    $(`cov-${lado}-prev`).addEventListener("click", () => mover(-1, "next"));
+    $(`cov-${lado}-next`).addEventListener("click", () => mover(1, "prev"));
+  }
+}
+
 // -------------------------------------------------------------------- eventos
 function onEvent(e) {
   switch (e.type) {
@@ -618,6 +695,11 @@ function onEvent(e) {
       S.busy = S.burning = false; S.burned.add(e.disc); S.discoEstado = null; render();
       tell(`CD ${e.disc} grabado`, e.more ? `Saca el disco, mete otro CD-R virgen y pulsa «Grabar CD ${e.disc + 1}».` : "Ya puedes llevártelo al coche.");
       break;
+    case "cover_ready":
+      Object.assign(S.cov, { estado: "lista", fronts: e.fronts, backs: e.backs, warnings: e.warnings, fi: 0, bi: 0 });
+      render(); break;
+    case "cover_error":
+      Object.assign(S.cov, { estado: "error", error: e.message, auto: null }); render(); break;
     case "burn_error":
       S.busy = S.burning = false; render();
       tell(`No se pudo grabar el CD ${e.disc}`, e.message); break;
@@ -633,13 +715,17 @@ async function openSettings() {
   const info = await S.api.init(); const s = info.settings;
   $("s-out").value = s.outputDir; $("s-id").value = s.clientId; $("s-secret").value = "";
   $("s-secret").placeholder = s.hasSecret ? "Guardado (déjalo vacío para no cambiarlo)" : "";
+  $("s-discogs").value = ""; $("s-discogs-quitar").checked = false;
+  $("s-discogs").placeholder = s.hasDiscogs ? "Guardada (déjala vacía para no cambiarla)" : "";
+  $("s-discogs-quitar-l").hidden = !s.hasDiscogs;
   $("s-cookies").value = s.cookies; $("s-workers").value = String(s.workers);
   showCache((await S.api.cache_info()).bytes);
   const d = $("dlg-settings"); d.returnValue = ""; d.showModal();
   d.addEventListener("close", async () => {
     if (d.returnValue !== "save") return;
     await S.api.save_settings({ outputDir: $("s-out").value, clientId: $("s-id").value, clientSecret: $("s-secret").value,
-      cookies: $("s-cookies").value, workers: $("s-workers").value });
+      cookies: $("s-cookies").value, workers: $("s-workers").value,
+      discogsToken: $("s-discogs").value, discogsClear: $("s-discogs-quitar").checked });
   }, { once: true });
 }
 function showCache(bytes) { $("s-cache").textContent = `Audios guardados para no volver a descargarlos: ${Math.round(bytes / 1e6)} MB`; }
@@ -667,14 +753,18 @@ async function start() {
   });
   $("tab-lista").addEventListener("click", () => irA("lista"));
   $("tab-discos").addEventListener("click", () => irA("discos"));
+  $("tab-caratula").addEventListener("click", () => irA("caratula"));
   document.querySelector(".barra").addEventListener("keydown", (ev) => {
     if (!ev.target.matches(".tab") || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
-    irA(S.pestaña === "lista" ? "discos" : "lista");
+    const libres = PESTAÑAS.filter((p) => p !== "discos" || puedeDiscos());
+    const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
+    irA(libres[(k + paso + libres.length) % libres.length]);
   });
-  enlazarLista(); enlazarDiscos();
+  enlazarLista(); enlazarDiscos(); enlazarCaratula();
   $("open-settings").addEventListener("click", openSettings);
   $("s-pick").addEventListener("click", async () => { const p = await S.api.choose_folder(); if (p) $("s-out").value = p; });
   $("s-dash").addEventListener("click", () => S.api.open_url("https://developer.spotify.com/dashboard"));
+  $("s-discogs-web").addEventListener("click", () => S.api.open_url("https://www.discogs.com/settings/developers"));
   $("s-clear").addEventListener("click", async () => { const r = await S.api.clear_cache(); if (r.ok) showCache(r.bytes); });
   render(); pump();
   if (S.canBurn) loadDrives();

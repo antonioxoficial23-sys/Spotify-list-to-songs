@@ -80,6 +80,19 @@ def selftest(out: str) -> int:
             return f"{disc.kind}, {len(disc.tracks)} pista"
 
     check("lector de CD", disc_reader_test)
+
+    def caratula_test():  # compone y guarda un PDF sin red (fuentes y PDF de Pillow dentro del .exe)
+        import tempfile
+
+        from . import caratula, inlay
+        o = caratula.Opciones("Artista", "Disco", [(f"Canción {n}", 200.0) for n in range(1, 13)])
+        o.fronts.append(caratula.Opcion("Generada")); o.backs.append(caratula.Opcion("Generada"))
+        with tempfile.TemporaryDirectory() as d:
+            pdf = caratula.guardar_pdf(o, 0, 0, Path(d) / "Carátula.pdf")
+            assert pdf.read_bytes()[:4] == b"%PDF"
+        return f"PDF A4 a {inlay.DPI} ppp, fuente {inlay.load_font(20).getname()[0]}"
+
+    check("carátulas", caratula_test)
     if sys.platform == "win32":
         check("IMAPI2", burner.self_test)
     Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")

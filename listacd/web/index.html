@@ -12,6 +12,7 @@
   <div role="tablist" aria-label="Pasos" style="display:contents">
     <button class="tab" role="tab" id="tab-lista" aria-selected="true" aria-controls="v-lista">1. Lista</button>
     <button class="tab" role="tab" id="tab-discos" aria-selected="false" aria-controls="v-discos" disabled>2. Discos</button>
+    <button class="tab" role="tab" id="tab-caratula" aria-selected="false" aria-controls="v-caratula">3. Carátula</button>
   </div>
   <span class="sep"></span>
   <button class="btn-q" id="read-disc" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="1.6"/></svg>Leer un CD</button>
@@ -187,6 +188,63 @@
   </footer>
 </div>
 
+<!-- ======================================================= 3. CARÁTULA -->
+<div id="v-caratula" class="vista" role="tabpanel" aria-labelledby="tab-caratula" data-estado="vacia" hidden>
+  <form class="busca" id="cov-form">
+    <label for="cov-artist">Artista</label>
+    <input id="cov-artist" class="campo" type="text" autocomplete="off" spellcheck="false" placeholder="Por ejemplo: C. Tangana">
+    <label for="cov-title">Disco</label>
+    <input id="cov-title" class="campo" type="text" autocomplete="off" spellcheck="false" placeholder="Por ejemplo: El Madrileño">
+    <label for="cov-disc" id="cov-disc-l" hidden>CD</label>
+    <select id="cov-disc" hidden></select>
+    <button type="submit" class="btn primario-sm" id="cov-search">Buscar</button>
+  </form>
+
+  <main class="cov-cuerpo">
+    <div class="estado cov-vacia tarjeta" data-cov="vacia">
+      <h1>Carátula para la caja del CD</h1>
+      <p>Con un álbum cargado se busca sola la portada y la contraportada originales. Si no, escribe el artista y el disco y pulsa «Buscar».</p>
+      <p class="ayuda">Se imprime en un A4 con marcas de corte: la delantera (12 × 12 cm) y la trasera con sus lomos (15 × 11,8 cm).</p>
+    </div>
+    <div class="estado cov-buscando" data-cov="buscando" role="status">
+      <div class="barra-c"><i></i></div>
+      <p id="cov-buscando-t">Buscando la carátula original…</p>
+    </div>
+    <div class="estado cov-error" data-cov="error" role="alert">
+      <p><b>No se pudo preparar la carátula.</b> <span id="cov-error-t"></span></p>
+      <button type="button" class="btn" id="cov-retry">Volver a buscar</button>
+    </div>
+    <div class="cov-piezas" data-cov="lista">
+      <figure class="pieza" id="cov-front">
+        <figcaption><b>Delantera</b> <span class="num">12 × 12 cm</span></figcaption>
+        <div class="marco cuadrada"><img id="cov-front-img" alt=""></div>
+        <div class="flechas">
+          <button type="button" class="btn flecha" id="cov-front-prev" aria-label="Delantera anterior">◀</button>
+          <span class="cual num" id="cov-front-n" aria-live="polite"></span>
+          <button type="button" class="btn flecha" id="cov-front-next" aria-label="Delantera siguiente">▶</button>
+        </div>
+        <p class="fuente" id="cov-front-src"></p>
+      </figure>
+      <figure class="pieza" id="cov-back">
+        <figcaption><b>Trasera con lomos</b> <span class="num">15 × 11,8 cm</span></figcaption>
+        <div class="marco trasera"><img id="cov-back-img" alt=""></div>
+        <div class="flechas">
+          <button type="button" class="btn flecha" id="cov-back-prev" aria-label="Trasera anterior">◀</button>
+          <span class="cual num" id="cov-back-n" aria-live="polite"></span>
+          <button type="button" class="btn flecha" id="cov-back-next" aria-label="Trasera siguiente">▶</button>
+        </div>
+        <p class="fuente" id="cov-back-src"></p>
+      </figure>
+      <ul class="cov-avisos" id="cov-avisos" aria-label="Avisos"></ul>
+    </div>
+  </main>
+
+  <footer class="pie">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span>Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»).</span></p>
+    <button type="button" class="primario" id="cov-pdf" disabled>Imprimir / Guardar PDF</button>
+  </footer>
+</div>
+
 <dialog id="dlg-settings">
   <form method="dialog" class="dlg">
     <h2>Ajustes</h2>
@@ -200,6 +258,12 @@
     <p><button type="button" class="b l" id="s-dash">Abrir el panel de desarrolladores de Spotify</button></p>
     <label class="f">Client ID<input id="s-id" type="text" autocomplete="off"></label>
     <label class="f">Client secret<input id="s-secret" type="password" autocomplete="off" placeholder="Sin cambios"></label>
+    <h3>Carátulas: clave de Discogs (opcional)</h3>
+    <p class="ayuda">No hace falta. Con ella, si MusicBrainz no tiene la contraportada, se busca también en Discogs.
+      Se consigue gratis en Discogs: Ajustes, Desarrolladores, «Generar token».</p>
+    <p><button type="button" class="b l" id="s-discogs-web">Abrir la página de Discogs</button></p>
+    <label class="f">Clave de Discogs<input id="s-discogs" type="password" autocomplete="off"></label>
+    <label class="quitar" id="s-discogs-quitar-l" hidden><input type="checkbox" id="s-discogs-quitar">Quitar la clave guardada</label>
     <h3>Si YouTube pide verificación</h3>
     <label class="f">Usar la sesión de este navegador
       <select id="s-cookies"><option value="">Ninguno</option><option>firefox</option><option>chrome</option><option>edge</option><option>brave</option><option>opera</option></select>

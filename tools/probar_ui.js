@@ -37,6 +37,38 @@ caso("Mientras carga otra lista no se puede ir a Discos ni preparar", "lista", a
   return p.evaluate(() => document.getElementById("tab-discos").disabled && document.getElementById("prepare").disabled);
 });
 
+caso("Carátula: con un álbum cargado se rellena y busca sola", "caratula", async (p) => {
+  await sleep(500);
+  return p.evaluate(() => document.getElementById("cov-artist").value === "Queen" && S.cov.estado === "lista"
+    && !document.getElementById("cov-pdf").disabled && document.getElementById("cov-avisos").children.length === 1);
+});
+caso("Carátula: las flechas cambian de versión sin perder el foco", "caratula", async (p) => {
+  await sleep(500);
+  await p.focus("#cov-front-next"); await p.keyboard.press("Enter"); await sleep(100);
+  return p.evaluate(() => S.cov.fi === 1 && document.getElementById("cov-front-n").textContent.startsWith("2 de 2")
+    && document.activeElement.id === "cov-front-prev" && /borrosa/.test(document.getElementById("cov-front-src").textContent));
+});
+caso("Carátula: sin lista no busca vacío y deja buscar a mano", "caratula-vacia", async (p) => {
+  await sleep(200);
+  const vacia = await p.evaluate(() => document.getElementById("v-caratula").dataset.estado === "vacia" && document.getElementById("cov-pdf").disabled);
+  await p.click("#cov-search"); await sleep(100);
+  const sigue = await p.evaluate(() => S.cov.estado === "vacia" && document.activeElement.id === "cov-artist");
+  await p.fill("#cov-artist", "C. Tangana"); await p.fill("#cov-title", "El Madrileño"); await p.click("#cov-search");
+  await sleep(500);
+  return vacia && sigue && (await p.evaluate(() => S.cov.estado === "lista"));
+});
+caso("Carátula: un fallo de red se ve y se puede reintentar", "caratula-error", async (p) => {
+  await sleep(500);
+  return p.evaluate(() => document.getElementById("v-caratula").dataset.estado === "error"
+    && !document.getElementById("cov-retry").hidden && document.getElementById("cov-pdf").disabled);
+});
+caso("Las flechas del teclado recorren las tres pestañas", "lista", async (p) => {
+  await p.focus("#tab-lista"); await p.keyboard.press("ArrowLeft"); await sleep(150);
+  const a = await p.evaluate(() => S.pestaña);
+  await p.keyboard.press("ArrowRight"); await sleep(150);
+  return a === "caratula" && (await p.evaluate(() => S.pestaña)) === "lista";
+});
+
 const COPIADAS = "https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv?si=a\nhttps://open.spotify.com/track/7tFiyTwD0nx5a1eklYtX2J?si=b\n";
 const espiarCarga = (p) => p.evaluate((txt) => {
   window.__cargas = [];

@@ -1,6 +1,8 @@
 // Simula el puente de Python para ver la interfaz en un navegador (tools/captura_web.js, tools/grabar_demo.js).
 // Estados: vacia, cargando, error, lista, sin-repetidas, cd-leido, ajustes,
-//          elegir, preparando, grabar, grabando, sin-grabadora, pelicula
+//          elegir, preparando, grabar, grabando, sin-grabadora, pelicula,
+//          caratula (álbum cargado), caratula-vacia (búsqueda a mano), caratula-error
+// Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
 (() => {
   const state = new URLSearchParams(location.search).get("estado") || "vacia";
   const SONGS = [["Bohemian Rhapsody","Queen",354],["Hotel California","Eagles",391],["Sweet Child O' Mine","Guns N' Roses",356],
@@ -30,6 +32,23 @@
     return discs;
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let emitir = () => {}, demoCol = null;
+  const muestra = (w, h, color, texto) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"); g.fillStyle = color; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#fff"; g.font = "bold 28px sans-serif"; g.textAlign = "center"; g.fillText(texto, w / 2, h / 2);
+    return c.toDataURL("image/jpeg");
+  };
+  const coverReady = () => {
+    const real = window.COV_IMGS || {};
+    const f = real.fronts || [muestra(400, 400, "#0E6470", "Portada"), muestra(400, 400, "#7A5200", "Otra edición")];
+    const b = real.backs || [muestra(500, 393, "#3D4A57", "Trasera generada")];
+    const labF = real.labelsF || ["Cover Art Archive", "Spotify"], labB = real.labelsB || ["Generada"];
+    return { type: "cover_ready", artist: "Queen", title: "A Night at the Opera", subtitulo: "",
+      warnings: real.warnings || ["No se encontró contraportada original: se generará una."],
+      fronts: f.map((img, i) => ({ img, label: labF[i] || "Imagen", nota: (real.notasF || [])[i] || "", aviso: i === 1 ? "La imagen es pequeña (640×640 px) y puede salir algo borrosa." : "" })),
+      backs: b.map((img, i) => ({ img, label: labB[i] || "Generada", nota: (real.notasB || [])[i] || "Portada difuminada, lista de canciones y lomos.", aviso: "" })) };
+  };
   const col = (extra = {}) => ({ name: "Viaje a la playa 2026", owner: "Antonio", kind: "playlist", cover: "", warning: "", note: "", tracks, duplicados: DUP, ...extra });
   window.pywebview = { api: {
     init: async () => ({ version: "demo", canBurn: true, settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0 } }),
@@ -43,12 +62,32 @@
     set_burn_speed: async (v) => v,
     cache_info: async () => ({ bytes: 812e6 }), clear_cache: async () => ({ ok: true, bytes: 0 }),
     save_settings: async () => ({}), read_disc: async () => ({ ok: true }), rename: async (n) => ({ name: n.trim(), changed: true }),
+    cover_info: async () => (demoCol ? { loaded: true, artist: demoCol.kind === "album" ? demoCol.owner : "", title: demoCol.name, kind: demoCol.kind, discs: 0 }
+      : { loaded: false, artist: "", title: "", kind: "", discs: 0 }),
+    cover_search: async (a, t) => {
+      if (!demoCol && !a && !t) return { ok: false, message: "Escribe el artista y el disco que quieres buscar." };
+      setTimeout(() => emitir(state === "caratula-error" ? { type: "cover_error", message: "No hay conexión a internet. Comprueba la conexión y vuelve a probar." } : coverReady()), 250);
+      return { ok: true };
+    },
+    cover_pdf: async () => ({ ok: true, path: "C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátula.pdf",
+      message: "Guardado en C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátula.pdf. Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»)." }),
     paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,
   } };
   const pulsar = (sel) => document.querySelector(sel).click();
   window.LISTACD_DEMO = async (emit, S, render) => {
+    emitir = emit;
     const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
     if (state === "vacia") return;
+    if (state.startsWith("caratula")) {
+      if (state !== "caratula-vacia") {
+        tracks = tracks.slice(0, 12);
+        demoCol = col({ name: "A Night at the Opera", owner: "Queen", kind: "album", duplicados: SIN_DUP });
+        emit({ type: "loaded", collection: demoCol });
+        await sleep(80);
+      }
+      pulsar("#tab-caratula");
+      return;
+    }
     if (state === "ajustes") { setTimeout(() => pulsar("#open-settings"), 100); return; }
     if (state === "cargando" || state === "error") {
       document.getElementById("url").value = url; pulsar("#load");

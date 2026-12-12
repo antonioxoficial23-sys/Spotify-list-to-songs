@@ -44,7 +44,7 @@
     const f = real.fronts || [muestra(400, 400, "#0E6470", "Portada"), muestra(400, 400, "#7A5200", "Otra edición")];
     const b = real.backs || [muestra(500, 393, "#3D4A57", "Trasera generada")];
     const labF = real.labelsF || ["Cover Art Archive", "Spotify"], labB = real.labelsB || ["Generada"];
-    return { type: "cover_ready", artist: "Queen", title: "A Night at the Opera", subtitulo: "",
+    return { type: "cover_ready", artist: demoCol ? demoCol.owner : "", title: demoCol ? demoCol.name : "", subtitulo: "",
       warnings: real.warnings || ["No se encontró contraportada original: se generará una."],
       fronts: f.map((img, i) => ({ img, label: labF[i] || "Imagen", nota: (real.notasF || [])[i] || "", aviso: i === 1 ? "La imagen es pequeña (640×640 px) y puede salir algo borrosa." : "" })),
       backs: b.map((img, i) => ({ img, label: labB[i] || "Generada", nota: (real.notasB || [])[i] || "Portada difuminada, lista de canciones y lomos.", aviso: "" })) };
@@ -85,7 +85,7 @@
     if (state.startsWith("caratula")) {
       if (state !== "caratula-vacia") {
         tracks = tracks.slice(0, 12);
-        demoCol = col({ name: "A Night at the Opera", owner: "Queen", kind: "album", duplicados: SIN_DUP });
+        demoCol = col({ name: window.COV_IMGS ? "El Madrileño" : "A Night at the Opera", owner: window.COV_IMGS ? "C. Tangana" : "Queen", kind: "album", duplicados: SIN_DUP });
         emit({ type: "loaded", collection: demoCol });
         await sleep(80);
       }

@@ -12,9 +12,10 @@ import webbrowser
 from collections import deque
 from pathlib import Path
 
-from . import __version__, burner, cd, disc_reader, duplicados, history, spotify
+from . import __version__, burner, caratula, cd, disc_reader, duplicados, history, spotify
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
 from .core import JobResult, run_job
+from .downloader import safe_name
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -57,6 +58,9 @@ class Api:
         self._burned: set[int] = set()
         self._drives: list[burner.Drive] = []
         self._window = None
+        self._cover: caratula.Opciones | None = None
+        self._cover_disc = 0
+        self._cover_busy = False
 
     # ---------------------------------------------------------------- utilidades
     def _emit(self, kind: str, **data):
@@ -80,7 +84,7 @@ class Api:
             "settings": {"mode": s.mode, "normalize": s.normalize, "outputDir": s.output_dir,
                          "clientId": s.client_id, "hasSecret": bool(s.client_secret),
                          "cookies": s.cookies_browser, "workers": s.workers,
-                         "burnSpeed": s.burn_speed},
+                         "burnSpeed": s.burn_speed, "hasDiscogs": bool(s.discogs_token)},
         }
 
     def set_options(self, mode: str, normalize: bool):
@@ -100,7 +104,11 @@ class Api:
             s.client_secret = data["clientSecret"].strip()
         elif not s.client_id:
             s.client_secret = ""
-        s.cookies_browser = data.get("cookies") or ""
+        if data.get("discogsClear"):
+            s.discogs_token = ""
+        elif (data.get("discogsToken") or "").strip():
+            s.discogs_token = data["discogsToken"].strip()
+        s.cookies_browser = data.get("cookies") or s.cookies_browser
         s.workers = int(data.get("workers") or s.workers)
         s.save()
         return self.init()
@@ -372,6 +380,92 @@ class Api:
 
         self._thread(job)
         return True
+
+    # ---------------------------------------------------------------- carátula
+    def cover_info(self):
+        """Lo que la pestaña «3. Carátula» rellena sola con la lista cargada."""
+        col = self._col
+        discs = len(self._result.discs) if self._result else 0
+        if not col:
+            return {"loaded": False, "artist": "", "title": "", "kind": "", "discs": 0}
+        artist = col.owner if col.kind == "album" else ""
+        if col.kind == "disc" and col.tracks:  # CD leído: si todo es del mismo artista, es un álbum
+            artists = {t.album_artist or t.artist for t in col.tracks}
+            artist = artists.pop() if len(artists) == 1 else ""
+        return {"loaded": True, "artist": artist, "title": col.name, "kind": col.kind, "discs": discs}
+
+    def _cover_tracks(self, disc_n: int):
+        col = self._col
+        if self._result and 0 < disc_n <= len(self._result.discs):
+            disc = self._result.discs[disc_n - 1]
+            return [col.tracks[it.index - 1] for it in disc.items], f"Disco {disc_n} de {len(self._result.discs)}"
+        return list(col.tracks), ""
+
+    def cover_search(self, artist: str = "", title: str = "", disc_n: int = 0):
+        """Busca las carátulas en segundo plano. Responde con el evento cover_ready o cover_error."""
+        artist, title = (artist or "").strip(), (title or "").strip()
+        col, info = self._col, self.cover_info()
+        usar_lista = bool(col) and (not title or title == col.name)  # mismo disco: con sus canciones
+        artist = artist or info["artist"]
+        if not usar_lista and not (artist or title):
+            return {"ok": False, "message": "Escribe el artista y el disco que quieres buscar."}
+        if self._cover_busy:
+            return {"ok": False, "message": "Ya se está buscando."}
+        self._cover_busy = True
+        s = self._settings
+
+        def job():
+            try:
+                if usar_lista:
+                    tracks, sub = self._cover_tracks(int(disc_n or 0))
+                    kind = "album" if col.kind in ("album", "disc") and artist else "playlist"
+                    o = caratula.buscar(artist or col.owner, col.name, tracks, kind=kind,
+                                        upc=col.upc, spotify_cover=col.cover_url,
+                                        discogs_token=s.discogs_token, subtitulo=sub)
+                else:
+                    o = caratula.buscar(artist, title, [], kind="album", discogs_token=s.discogs_token)
+                self._cover, self._cover_disc = o, int(disc_n or 0) if usar_lista else 0
+
+                def lista(ops, pieza):
+                    return [{"label": op.label, "nota": op.nota, "aviso": op.aviso,
+                             "img": caratula.vista(pieza(o, i))} for i, op in enumerate(ops)]
+                self._emit("cover_ready", artist=o.artist, title=o.title, subtitulo=o.subtitulo,
+                           warnings=o.warnings, fronts=lista(o.fronts, caratula.delantera),
+                           backs=lista(o.backs, caratula.trasera))
+            except Exception as exc:
+                self._emit("cover_error", message=f"No se pudo preparar la carátula: {exc}")
+            finally:
+                self._cover_busy = False
+
+        self._thread(job)
+        return {"ok": True}
+
+    def cover_pdf(self, front_i: int = 0, back_i: int = 0):
+        o = self._cover
+        if not o:
+            return {"ok": False, "message": "Primero busca la carátula."}
+        n = self._cover_disc
+        if n and self._result and self._result.discs[n - 1].folder:
+            path = self._result.discs[n - 1].folder / f"Carátula - Disco {n}.pdf"
+        elif self._col and o.title == self._col.name:  # la carpeta del disco, aunque aún no esté preparado
+            folder = self._result.folder if self._result else \
+                Path(self._settings.output_dir).expanduser() / safe_name(self._col.name, 80)
+            path = folder / "Carátula.pdf"
+        else:
+            nombre = " - ".join(x for x in (o.artist, o.title) if x)
+            path = Path(self._settings.output_dir).expanduser() / f"Carátula - {safe_name(nombre, 80)}.pdf"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            caratula.guardar_pdf(o, int(front_i), int(back_i), path)
+        except PermissionError:
+            return {"ok": False, "message": f"No se pudo guardar {path.name}: ¿está abierto en otro programa? "
+                                            "Ciérralo y vuelve a probar."}
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo guardar el PDF: {exc}"}
+        open_path(path)
+        return {"ok": True, "path": str(path),
+                "message": f"Guardado en {path}. Al imprimir, elige «Tamaño real» o «100 %» "
+                           "(no «Ajustar a la página»)."}
 
     # ------------------------------------------------------------ escritorio
     def open_folder(self):

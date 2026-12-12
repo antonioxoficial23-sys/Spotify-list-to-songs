@@ -74,3 +74,104 @@ def test_preview_is_data_url(monkeypatch):
     falsas_descargas(monkeypatch, {})
     o = caratula.buscar("A", "Disco", TRACKS, kind="album")
     assert caratula.vista(caratula.delantera(o, 0)).startswith("data:image/jpeg;base64,")
+
+
+# ------------------------------------------------------------ puente de la interfaz web
+def _api(monkeypatch, tmp_path):
+    from listacd import webapp
+    from listacd.config import Settings
+    s = Settings(output_dir=str(tmp_path))
+    monkeypatch.setattr(webapp.Settings, "load", classmethod(lambda cls: s))
+    monkeypatch.setattr(Settings, "save", lambda self: None)
+    monkeypatch.setattr(webapp, "open_path", lambda p: None)
+    return webapp.Api()
+
+
+def _esperar(api, tipos=("cover_ready", "cover_error")):
+    import time
+    for _ in range(200):
+        for e in api.poll():
+            if e["type"] in tipos:
+                return e
+        time.sleep(0.02)
+    raise AssertionError("sin evento")
+
+
+def test_api_cover_search_uses_loaded_album_and_saves_pdf(monkeypatch, tmp_path):
+    from listacd.spotify import Collection
+    visto = {}
+
+    def find(artist, title, **k):
+        visto.update(artist=artist, title=title, **k)
+        return covers.CoverSearch(fronts=[covers.Art("http://caa/f.jpg", "Cover Art Archive")])
+    monkeypatch.setattr(covers, "find_covers", find)
+    falsas_descargas(monkeypatch, {"http://caa/f.jpg": jpeg(1400, 1400)})
+    api = _api(monkeypatch, tmp_path)
+    api._settings.discogs_token = "tok"
+    api._col = Collection(name="Disco", kind="album", owner="A", tracks=TRACKS, upc="123", cover_url="http://s/c")
+    assert api.cover_info()["artist"] == "A" and api.cover_info()["title"] == "Disco"
+    assert api.cover_search("", "", 0)["ok"]
+    e = _esperar(api)
+    assert e["type"] == "cover_ready"
+    assert visto["upc"] == "123" and visto["discogs_token"] == "tok" and visto["n_tracks"] == 2
+    assert e["fronts"][0]["label"] == "Cover Art Archive" and e["fronts"][0]["img"].startswith("data:image/jpeg")
+    assert e["backs"][-1]["label"] == "Generada"
+    r = api.cover_pdf(0, 0)
+    assert r["ok"] and r["path"].endswith("Carátula.pdf") and "100 %" in r["message"]
+    from pathlib import Path
+    assert Path(r["path"]).read_bytes()[:4] == b"%PDF"
+
+
+def test_api_cover_manual_search_without_list(monkeypatch, tmp_path):
+    visto = {}
+    monkeypatch.setattr(covers, "find_covers", lambda a, t, **k: visto.update(a=a, t=t) or covers.CoverSearch())
+    falsas_descargas(monkeypatch, {})
+    api = _api(monkeypatch, tmp_path)
+    assert api.cover_search("", "", 0)["ok"] is False  # sin lista y sin texto
+    assert api.cover_search("C. Tangana", "El Madrileño", 0)["ok"]
+    e = _esperar(api)
+    assert visto == {"a": "C. Tangana", "t": "El Madrileño"}
+    assert [f["label"] for f in e["fronts"]] == ["Generada"]
+    assert "Carátula" in api.cover_pdf(0, 0)["path"]
+
+
+def test_api_cover_error_never_raises(monkeypatch, tmp_path):
+    def boom(*a, **k):
+        raise RuntimeError("sin red")
+    monkeypatch.setattr(caratula, "buscar", boom)
+    api = _api(monkeypatch, tmp_path)
+    assert api.cover_pdf(0, 0)["ok"] is False  # nada buscado aún
+    api.cover_search("A", "B", 0)
+    assert _esperar(api)["type"] == "cover_error"
+
+
+def test_api_cover_playlist_per_disc(monkeypatch, tmp_path):
+    from listacd import cd
+    from listacd.core import JobResult
+    from listacd.spotify import Collection
+    monkeypatch.setattr(covers, "find_covers", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    falsas_descargas(monkeypatch, {"http://t/2.jpg": jpeg(300, 300)})
+    api = _api(monkeypatch, tmp_path)
+    api._col = Collection(name="Mezcla", kind="playlist", owner="yo", tracks=TRACKS)
+    d1, d2 = tmp_path / "Disco 1", tmp_path / "Disco 2"
+    api._result = JobResult(folder=tmp_path, mode="mp3", discs=[
+        cd.Disc(1, [cd.Item(1, 200, path=d1 / "a.mp3")], folder=d1),
+        cd.Disc(2, [cd.Item(2, 180, path=d2 / "b.mp3")], folder=d2)])
+    assert api.cover_info()["discs"] == 2
+    api.cover_search("", "", 2)
+    e = _esperar(api)
+    assert e["type"] == "cover_ready" and e["subtitulo"] == "Disco 2 de 2"
+    assert e["fronts"][0]["label"] == "Mosaico de la lista"
+    r = api.cover_pdf(0, 0)
+    assert r["path"].endswith("Carátula - Disco 2.pdf") and r["path"].startswith(str(d2))
+
+
+def test_save_settings_keeps_discogs_token_secret(monkeypatch, tmp_path):
+    api = _api(monkeypatch, tmp_path)
+    out = api.save_settings({"discogsToken": " abc "})
+    assert api._settings.discogs_token == "abc" and out["settings"]["hasDiscogs"] is True
+    assert "abc" not in str(out)
+    api.save_settings({})
+    assert api._settings.discogs_token == "abc"  # vacío = no cambiar
+    api.save_settings({"discogsClear": True})
+    assert api._settings.discogs_token == ""

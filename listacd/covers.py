@@ -251,10 +251,17 @@ def find_covers(artist: str, title: str, *, n_tracks: int = 0, upc: str = "", sp
         try:
             rels = _mb_releases(s, artist, title, upc)
             rels.sort(key=lambda r: score_release(r, artist, title, n_tracks), reverse=True)
+            caa_falla = False
             for rel in rels[:3]:
-                f, b = _caa_images(s, rel, artist, title)
+                try:  # un fallo con una edición no tira las imágenes de las otras
+                    f, b = _caa_images(s, rel, artist, title)
+                except _NetError:
+                    caa_falla = fallo_red = True
+                    continue
                 res.fronts += f
                 res.backs += b
+            if caa_falla:
+                res.warnings.append("Cover Art Archive no respondió con alguna edición: puede que falten imágenes.")
         except _NetError:
             fallo_red = True
             res.warnings.append("No se pudo consultar MusicBrainz (sin conexión o no responde).")

@@ -111,3 +111,20 @@ def test_download_bad_status_is_none():
     s = FakeSession({"http://x": Resp(500)})
     assert covers.download(covers.Art("http://x/a.jpg", "Spotify"), session=s) is None
     assert covers.download(covers.Art("http://x/a.jpg", "Spotify"), session=FakeSession({}, error=requests.Timeout())) is None
+
+
+def test_caa_failure_in_one_edition_keeps_the_others():
+    """Si Cover Art Archive falla con una edición, las imágenes de las demás no se pierden."""
+    import requests
+    otra = dict(REL, id="mbid-2", country="MX")
+
+    class Mixta(FakeSession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            if "coverartarchive.org/release/mbid-2" in unquote(url):
+                raise requests.ConnectionError("archive.org no responde")
+            return super().get(url, params, headers, timeout)
+    s = Mixta({"musicbrainz.org/ws/2/release": Resp(data={"releases": [otra, REL]}),
+               "coverartarchive.org/release/mbid-1": Resp(data=CAA_FRONT_BACK)})
+    r = covers.find_covers("C. Tangana", "El Madrileño", n_tracks=14, session=s, use_cache=False)
+    assert [a.url for a in r.fronts] == ["http://caa/f-1200.jpg"] and len(r.backs) == 1
+    assert any("Cover Art Archive" in w for w in r.warnings)

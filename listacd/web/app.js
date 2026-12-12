@@ -278,7 +278,7 @@ function renderDiscos() {
   const pasos = [["Elegir", idx > 0 ? `${tipo.nombre}${S.normalize ? ", volumen igualado" : ""}` : ""],
     ["Preparar", idx > 1 ? `${nCanc - S.failed.length} de ${nCanc} preparadas` : ""], ["Grabar", ""]];
   $("pasos").innerHTML = pasos.map(([t, d], i) => {
-    const cls = i < idx ? "hecho" : i === idx ? "actual" : "";
+    const cls = (i < idx ? "hecho" : i === idx ? "actual" : "") + (i === 0 && idx === 2 && !S.busy ? " volver" : "");
     const e = i < idx ? "hecho" : i === idx ? "paso actual" : "pendiente";
     return (i ? `<li class="raya ${i <= idx ? "hecha" : ""}" aria-hidden="true"></li>` : "")
       + `<li class="paso ${cls}" ${i === idx ? 'aria-current="step"' : ""}><span class="c">${i < idx ? TICK : i + 1}</span><span>${t}${d ? ` <span class="d num">· ${esc(d)}</span>` : ""}<span class="sr"> (${e})</span></span></li>`;
@@ -415,6 +415,11 @@ function renderGrabar() {
       <span class="t">${cab}<span>${S.burning ? `Pendiente. Podrás grabarlo cuando acabe el CD ${S.burnDisc}.` : "Listo para grabar."}</span></span>
       <button type="button" class="${sig === d.number && !S.busy && !sinGrab ? "primario" : "btn"}" data-grabar="${d.number}"${off}${espera}>Grabar CD ${d.number}</button></li>`;
   }).join("");
+  const otro = S.mode === "audio" ? "mp3" : "audio";
+  $("tipo-grab-t").innerHTML = `Se graba como <b>${TIPOS[S.mode].nombre}</b>: ${S.mode === "audio"
+    ? "calidad CD, como los CD de tienda (pistas .cda)." : "MP3 a 320 kbps, caben muchas más canciones."}`;
+  $("otro-tipo").textContent = `Cambiar a ${TIPOS[otro].nombre}`;
+  $("otro-tipo").disabled = S.busy;
   const nf = S.failed.length;
   $("faltan-caja").hidden = !nf;
   if (nf) {
@@ -444,6 +449,16 @@ function enlazarDiscos() {
   $("cancel").addEventListener("click", () => {
     S.api.cancel(); $("pie-prep").dataset.cancelando = "1";
     $("pie-prep").textContent = "Cancelando: se terminan las canciones en curso…";
+  });
+  $("otro-tipo").addEventListener("click", async () => {
+    if (S.busy) return;
+    S.mode = S.mode === "audio" ? "mp3" : "audio"; S.prepared = false; S.burned.clear();
+    await S.api.set_options(S.mode, S.normalize); replan();
+  });
+  // El paso «Elegir» ya hecho se puede pulsar para volver a elegir el tipo
+  $("pasos").addEventListener("click", (ev) => {
+    if (!ev.target.closest(".paso.volver") || S.busy) return;
+    S.prepared = false; S.burned.clear(); render();
   });
   $("cambiar").addEventListener("click", () => { if (S.busy) return; S.prepared = false; S.burned.clear(); render(); });
   $("open-folder").addEventListener("click", () => S.api.open_folder());

@@ -412,4 +412,9 @@ kbd{font:12px var(--f);padding:1px 5px;border:1px solid var(--borde);border-bott
 #v-discos .ayuda-grab{margin:0;font-size:12.5px;color:var(--texto-2)}
 #v-discos .como summary{cursor:pointer;color:var(--acento);font-size:13px;font-weight:600}
 #v-discos .como ol{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--texto-2);line-height:1.5}
+#v-discos .tipo-grab{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 14px;
+  background:var(--superficie);border:1px solid var(--linea);border-radius:var(--r-l);font-size:14px}
+#v-discos .tipo-grab b{font-weight:600}
+#v-discos .paso.hecho.volver{cursor:pointer}
+#v-discos .paso.hecho.volver:hover span{text-decoration:underline}
 #v-lista .duda-pie{display:flex;justify-content:space-between;align-items:center;gap:12px}

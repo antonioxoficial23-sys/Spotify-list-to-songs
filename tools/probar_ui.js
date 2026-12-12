@@ -77,6 +77,12 @@ caso("La velocidad elegida se usa al grabar y el CD se comprueba solo", "grabar"
   const vel = await p.evaluate(() => window.__vel[0]);
   return /Se puede grabar/.test(estado) && /16x/.test(txt) && vel === 1200;
 });
+caso("En «Grabar» se puede cambiar a CD de audio", "grabar", async (p) => {
+  await p.evaluate(async () => { S.mode = "mp3"; render(); });
+  const vis = await p.isVisible("#otro-tipo");
+  await p.click("#otro-tipo"); await sleep(200);
+  return vis && await p.evaluate(() => S.mode === "audio" && document.getElementById("v-discos").dataset.estado === "elegir");
+});
 
 (async () => {
   const browser = await chromium.launch();

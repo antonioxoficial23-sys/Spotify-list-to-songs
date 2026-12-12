@@ -1,0 +1,126 @@
+// Simula el puente de Python para ver la interfaz en un navegador (tools/captura_web.js, tools/grabar_demo.js).
+// Estados: vacia, cargando, error, lista, sin-repetidas, cd-leido, ajustes,
+//          elegir, preparando, grabar, grabando, sin-grabadora, pelicula
+(() => {
+  const state = new URLSearchParams(location.search).get("estado") || "vacia";
+  const SONGS = [["Bohemian Rhapsody","Queen",354],["Hotel California","Eagles",391],["Sweet Child O' Mine","Guns N' Roses",356],
+    ["Billie Jean","Michael Jackson",294],["Despechá","ROSALÍA",157],["Tití Me Preguntó","Bad Bunny",243],
+    ["Cuando zarpa el amor","Camela",232],["Wonderwall","Oasis",258],["Despechá (Remastered)","ROSALÍA",158],
+    ["Mediterráneo","Joan Manuel Serrat",203],["Zombie","The Cranberries",306],["La Flaca","Jarabe de Palo",240],
+    ["Cuando zarpa el amor","Camela, Rubén Martín",238],["Hallelujah","Jeff Buckley",413],["Hallelujah","Leonard Cohen",279],
+    ["Bohemian Rhapsody","Queen",354],["Rosas","La Oreja de Van Gogh",232],["Smells Like Teen Spirit","Nirvana",301],
+    ["Mr. Brightside","The Killers",222],["Africa","TOTO",295],["Take On Me","a-ha",225],["Livin' On A Prayer","Bon Jovi",249],
+    ["Back In Black","AC/DC",255],["La Bachata","Manuel Turizo",162],["Corazón espinado","Santana, Maná",275]];
+  const DUP = {
+    quitadas: [{ index: 9, igual_a: 5, motivo: "Ya está en la lista (n.º 5)." }, { index: 16, igual_a: 1, motivo: "Ya está en la lista (n.º 1)." }],
+    dudas: [{ id: "d7", titulo: "Cuando zarpa el amor", versiones: [7, 13] }, { id: "d14", titulo: "Hallelujah", versiones: [14, 15] }],
+  };
+  const SIN_DUP = { quitadas: [], dudas: [] };
+  let tracks = SONGS.map(([title, artist, seconds]) => ({ title, artist, seconds, unknown: false }));
+  let mode = "audio";
+  const plan = (ex) => {
+    const discs = []; let cur = null, used = 0;
+    tracks.forEach((t, k) => {
+      const i = k + 1; if (ex.includes(i)) return;
+      const cost = t.seconds + (cur && cur.items.length ? 2 : 0);
+      const capOk = mode === "audio" ? used + cost <= 4770 : used + t.seconds * 40000 <= 716800000;
+      if (!cur || !capOk) { cur = { number: discs.length + 1, items: [], seconds: 0, size: 0 }; discs.push(cur); used = 0; }
+      cur.items.push(i); cur.seconds += t.seconds; cur.size += t.seconds * 40000; used += mode === "audio" ? t.seconds + 2 : t.seconds * 40000;
+    });
+    return discs;
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const col = (extra = {}) => ({ name: "Viaje a la playa 2026", owner: "Antonio", kind: "playlist", cover: "", warning: "", note: "", tracks, duplicados: DUP, ...extra });
+  window.pywebview = { api: {
+    init: async () => ({ version: "demo", canBurn: true, settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0 } }),
+    poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
+    load: async () => (state === "error" ? { ok: false, error: "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, después Compartir y Copiar enlace." } : { ok: true }),
+    start: async () => true, cancel: async () => {},
+    drives: async () => (state === "sin-grabadora" ? [] : [{ id: "1", name: "E: ASUS SDRW-08U9M-U" }]),
+    check_disc: async () => ({ ok: true, message: "CD-R virgen en E:." }), burn: async () => true,
+    drive_status: async () => ({ ok: true, message: "CD-R virgen de 80 min (703 MB). Se puede grabar.",
+      speeds: [4, 8, 16, 24, 32, 48].map((x) => ({ value: x * 75, label: `${x}x` })) }),
+    set_burn_speed: async (v) => v,
+    cache_info: async () => ({ bytes: 812e6 }), clear_cache: async () => ({ ok: true, bytes: 0 }),
+    save_settings: async () => ({}), read_disc: async () => ({ ok: true }), rename: async (n) => ({ name: n.trim(), changed: true }),
+    paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,
+  } };
+  const pulsar = (sel) => document.querySelector(sel).click();
+  window.LISTACD_DEMO = async (emit, S, render) => {
+    const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
+    if (state === "vacia") return;
+    if (state === "ajustes") { setTimeout(() => pulsar("#open-settings"), 100); return; }
+    if (state === "cargando" || state === "error") {
+      document.getElementById("url").value = url; pulsar("#load");
+      if (state === "cargando") { await sleep(50); emit({ type: "load_progress", done: 37, total: 112 }); }
+      return;
+    }
+    if (state === "cd-leido") {
+      tracks = [...tracks.slice(0, 8), ...[10, 11, 12].map((n) => ({ title: `Pista ${n}`, artist: "", seconds: 214 + n, unknown: true }))];
+      emit({ type: "loaded", collection: { ...col(), name: "Verano 2024", owner: "", kind: "disc", duplicados: SIN_DUP,
+        note: "CD de audio con 11 pistas. Lo grabó ListaCD: las canciones salen de su historial. 3 pistas no se pudieron identificar: no se pueden volver a grabar, pero sí puedes añadir canciones nuevas." } });
+      return;
+    }
+    if (state === "pelicula") {  // secuencia para el GIF de demostración (tools/grabar_demo.js)
+      await sleep(700);
+      for (let k = 0; k <= url.length; k += 3) { document.getElementById("url").value = url.slice(0, k); await sleep(25); }
+      await sleep(400);
+      emit({ type: "loaded", collection: col() });
+      await sleep(1800);
+      document.querySelector('#duda input[value="7"]').click();
+      await sleep(1000);
+      document.querySelector('#duda [data-listo]').click();
+      await sleep(800);
+      document.querySelector('#duda input[value="todas"]').click();
+      await sleep(1200);
+      pulsar("#siguiente"); await sleep(1500);
+      await window.prepare();
+      const order = plan(Array.from(new Set([9, 16, 13]))).flatMap((d) => d.items);
+      for (let k = 0; k < order.length; k++) {
+        emit({ type: "track", index: order[k], status: "Descargando" });
+        if (k > 0) emit({ type: "track", index: order[k - 1], status: "Lista" });
+        emit({ type: "progress", done: k, total: order.length });
+        await sleep(110);
+      }
+      emit({ type: "track", index: order[order.length - 1], status: "Lista" });
+      emit({ type: "job_done", cancelled: false, folder: "", discs: plan(Array.from(new Set([9, 16, 13]))), failed: [] });
+      await sleep(1800);
+      S.busy = S.burning = true; S.burnDisc = 1; render();
+      for (let f = 0; f <= 20; f++) {
+        emit({ type: "burn_progress", disc: 1, text: `Grabando la pista ${Math.min(17, 1 + Math.floor(f * 17 / 20))} de 17…`, frac: f / 20 });
+        await sleep(140);
+      }
+      emit({ type: "burn_done", disc: 1, more: true });
+      return;
+    }
+    if (state === "sin-repetidas") {
+      tracks = tracks.filter((_, k) => ![8, 12, 14, 15].includes(k));
+      emit({ type: "loaded", collection: col({ duplicados: SIN_DUP }) });
+      return;
+    }
+    document.getElementById("url").value = url;
+    emit({ type: "loaded", collection: col() });
+    await sleep(80);
+    S.decision.set("d14", "todas"); S.desmarcadas.add(17); S.discos = plan([9, 16, 17]); render();
+    if (state === "lista") return;
+    S.pestaña = "discos"; render();
+    if (state === "elegir") return;
+    const ex = [9, 16, 17];
+    if (state === "preparando") {
+      await window.prepare(); S.t0 = Date.now() - 70000;
+      const items = plan(ex).flatMap((d) => d.items);
+      items.slice(0, 12).forEach((i) => emit({ type: "track", index: i, status: "Lista" }));
+      emit({ type: "track", index: 4, status: "Error", text: "YouTube bloqueó la descarga (error 403). Se volverá a intentar al final." });
+      emit({ type: "track", index: items[12], status: "Convirtiendo" }); emit({ type: "track", index: items[13], status: "Descargando" });
+      emit({ type: "track", index: items[14], status: "Buscando" });
+      emit({ type: "progress", done: 11, total: items.length });
+      return;
+    }
+    // grabar, grabando, sin-grabadora
+    const discs = plan([...ex, 4]);
+    emit({ type: "job_done", cancelled: false, folder: "", discs, failed: [{ index: 4, reason: "YouTube bloqueó la descarga (error 403)." }] });
+    await sleep(80);
+    S.burned.add(1); render();
+    if (state === "grabando") { S.busy = S.burning = true; S.burnDisc = 2; render(); emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 4 de 6…", frac: 0.62 }); }
+  };
+})();

@@ -2,10 +2,13 @@
 
 **Pasa listas de Spotify a CDs para el coche, con la mejor calidad posible.**
 
-Pegas el enlace de una lista, eliges el tipo de CD y la app descarga las canciones, las prepara
-y graba los discos con tu grabadora. Si la lista no cabe en un CD, la reparte sola en varios.
+Pegas el enlace de una lista, ListaCD quita las canciones repetidas (y te pregunta si duda),
+eliges el tipo de CD y la app descarga las canciones, las prepara y graba los discos con tu
+grabadora. Si la lista no cabe en un CD, la reparte sola en varios.
 
-![Icono](assets/listacd.png)
+![ListaCD en acción: se carga una lista, se preparan las canciones y se graba el primer disco](docs/capturas/demo.gif)
+
+<sub>Demostración con datos de ejemplo. [Descarga la última versión](https://github.com/antonioxoficial23-sys/Spotify-list-to-songs/releases/latest).</sub>
 
 ## Instalar (Windows)
 
@@ -22,8 +25,14 @@ Todo va incluido (ffmpeg, etc.); no hay que instalar nada más.
 ## Cómo se usa
 
 1. En Spotify: **⋯** en la lista → **Compartir** → **Copiar enlace**.
-2. En ListaCD pulsa **Pegar** (o pega el enlace y pulsa *Cargar lista*).
-3. Elige el **tipo de CD**:
+2. En ListaCD, pestaña **1. Lista**, pulsa **Pegar** (o pega el enlace y pulsa *Cargar lista*).
+   - Las **repetidas exactas** (misma canción, mismo artista) se quitan solas; si quieres alguna,
+     pulsa **Recuperar**.
+   - Si dos canciones tienen el **mismo título y distinto artista** (otra versión, o en solitario
+     y con otro cantante), no se quita nada: te pregunta si grabar las dos o solo una.
+   - Puedes desmarcar canciones y ver cómo quedan repartidas en los CD.
+   Pulsa **Siguiente: preparar los CD**.
+3. En **2. Discos**, elige el **tipo de CD**:
 
    | | **CD de audio** (recomendado) | **CD MP3** |
    |---|---|---|
@@ -32,24 +41,42 @@ Todo va incluido (ffmpeg, etc.); no hay que instalar nada más.
    | ¿Funciona en mi coche? | En **cualquier** radio con CD | Solo si la radio lee MP3 |
    | Títulos en la pantalla | Si la radio tiene CD-Text y grabas con ImgBurn | Sí (etiquetas ID3) |
 
-4. Pulsa **Descargar y preparar**. La app te dice cuántos CD-R vas a necesitar.
+4. Pulsa **Preparar los CD**. La app te dice cuántos CD-R vas a necesitar.
 5. Mete un **CD-R virgen** (mejor que CD-RW: muchas radios no leen los regrabables) y pulsa
-   **Grabar disco 1**. Al acabar, lo expulsa y te pide el siguiente.
+   **Grabar CD 1**. Al acabar, lo expulsa y te pide el siguiente.
 
 Los archivos quedan en `Música\ListaCD\<nombre de la lista>\CD Audio\Disco N\` (o `CD MP3`),
 por si quieres volver a grabarlos o copiarlos a un USB.
 
+### Ver qué tiene un CD y añadirle canciones
+
+1. Mete el CD en la grabadora y pulsa **Leer un CD**.
+   - **CD de MP3**: se leen las canciones de sus archivos.
+   - **CD de audio**: estos discos no guardan los nombres de las canciones. Si lo grabó ListaCD, lo
+     reconoce por su historial; si no, lo busca en MusicBrainz (base de datos libre de CDs) por la
+     duración de sus pistas. Las pistas que no se identifiquen salen como «Sin identificar».
+2. Para añadir canciones, pega otro enlace (o canciones copiadas) y pulsa **Añadir**: se suman a las
+   del CD sin repetir las que ya estaban.
+3. Prepara y graba como siempre. **En un CD-R ya grabado no se puede añadir nada** (ListaCD cierra los
+   discos para que las radios los lean), así que se graba todo junto en un **CD-R nuevo**. Si el disco es
+   un **CD-RW**, ListaCD ofrece borrarlo y grabarlo de nuevo con todo.
+
+Las pistas «Sin identificar» no se pueden volver a grabar porque no se sabe qué canciones son.
+
 ### Listas de más de 100 canciones
 
-Sin configurar nada, Spotify solo deja leer **las primeras 100 canciones** de una lista. Para
-listas más largas, pon tus claves de Spotify (gratis, 2 minutos) en **⚙ Ajustes**:
+Con el enlace de una lista, Spotify solo deja leer **las primeras 100 canciones**. Para pasarla
+entera, sin claves ni registros:
 
-1. Entra en <https://developer.spotify.com/dashboard> con tu cuenta y pulsa **Create app**.
-2. Nombre y descripción: lo que quieras. *Redirect URI*: `http://127.0.0.1:8888/callback`. Marca **Web API**.
-3. Copia el **Client ID** y el **Client secret** en Ajustes.
+1. Abre la lista en **Spotify para ordenador** (o en open.spotify.com).
+2. Pulsa en cualquier canción de la lista y después **Ctrl+A** (las selecciona todas) y **Ctrl+C**.
+3. En ListaCD pulsa **Pegar**. Se lee cada canción por separado; con listas grandes tarda
+   un poco (lo verás en el botón).
+4. Pulsa en el título de la lista para ponerle nombre: es el que se escribe en el disco y en la carpeta.
 
-Las listas que crea el propio Spotify (Descubrimiento semanal, Top Hits…) no se pueden leer con
-claves; la app usa la página pública (máx. 100). Truco: añade esas canciones a una lista tuya.
+Si además pones tus claves de Spotify en **Ajustes** (gratis, en
+<https://developer.spotify.com/dashboard> → *Create app* → marca *Web API*), los enlaces de lista
+se leen enteros y las canciones llevan también álbum y año en sus etiquetas.
 
 ## Calidad: qué hace exactamente
 
@@ -97,6 +124,35 @@ python -m pytest                    # pruebas
 - `listacd/cd.py`: reparto en discos y hojas `.cue` con CD-Text.
 - `listacd/burner.py`: grabación con IMAPI2 de Windows.
 - `listacd/gui.py`: interfaz (CustomTkinter).
+
+### Diseño
+
+La interfaz es HTML/CSS dentro de una ventana nativa (pywebview + WebView2, que ya viene en
+Windows 10/11). Si WebView2 faltase, se abre automáticamente la ventana clásica.
+El concepto es el CD grabado de toda la vida: un CD-R plateado con el título a rotulador que se
+oscurece al prepararse y grabarse, y la lista de canciones como la carátula de papel de la caja.
+Plan completo en `docs/diseno.md`. Tipografías incluidas: Atkinson Hyperlegible Next (OFL) y
+Permanent Marker (Apache 2.0).
+
+### Skills de Claude Code incluidas
+
+- `CLAUDE.md`: mapa corto del proyecto para que Claude no gaste tokens explorando.
+- `/probar-listacd`: pruebas + comprobación interna + capturas de la interfaz sin pantalla.
+- `/diseno-listacd`: el sistema de diseño de ListaCD (colores, tipografía, estados de cada control,
+  accesibilidad WCAG 2.2 AA y lista de control), con el formato de
+  [awesome-design-skills](https://github.com/bergside/awesome-design-skills) (MIT). No se incluyen
+  sus 67 estilos: comparten plantilla genérica y cargarían el contexto de cada sesión; si quieres
+  probar uno, `npx typeui.sh pull <nombre>`.
+- `/bug-prospector` y `/bug-echo` (Apache 2.0, de Terryc21): auditoría de fallos ocultos con 7 «lentes»
+  y, tras cada arreglo, búsqueda de otras apariciones del mismo patrón. Primer informe en
+  `.agents/research/2026-11-23-bug-prospector-listacd.md`.
+- `/prompter` y `/tutorial-creator` (Apache 2.0, de Terryc21): reescribe tus peticiones a Claude si
+  son ambiguas (pide confirmación antes de seguir) y crea tutoriales comentados del propio código.
+- `/frontend-design`: la skill oficial de diseño de Anthropic (Apache 2.0) para evitar el aspecto
+  genérico de interfaz hecha con IA.
+- `/critica-listacd`: crítica estructurada (diseño, usabilidad, audio, coche, robustez, recursos)
+  con tabla de hallazgos por gravedad. Flujo recomendado: `/critica-listacd` → aplicar mejoras →
+  `/probar-listacd`. La primera crítica y su resolución están en `docs/critica-1.md`.
 
 El `.exe` y el instalador se generan en GitHub Actions (`.github/workflows/build-windows.yml`) con
 PyInstaller e Inno Setup; para publicar una versión, crea una etiqueta `vX.Y.Z`.

@@ -1,0 +1,448 @@
+"""Interfaz HTML (pywebview + WebView2) y su puente con Python.
+
+La página (listacd/web) llama a los métodos de `Api` y recoge los eventos con `poll()`,
+así ningún hilo de trabajo toca la ventana directamente.
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+import webbrowser
+from collections import deque
+from pathlib import Path
+
+from . import __version__, burner, cd, disc_reader, duplicados, history, spotify
+from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
+from .core import JobResult, run_job
+
+WEB_DIR = Path(__file__).resolve().parent / "web"
+
+
+def merge_tracks(base: list[spotify.Track], extra: list[spotify.Track]) -> tuple[list[spotify.Track], int]:
+    """Añade a `base` las canciones de `extra`. Devuelve (lista, añadidas).
+
+    Solo se descarta la misma pista de Spotify (mismo identificador). Versiones, repetidas con otro
+    identificador y canciones de un CD leído las decide después duplicados.analizar, que las quita
+    (recuperables) o pregunta.
+    """
+    ids = {t.spotify_id for t in base if t.spotify_id}
+    out, added = list(base), 0
+    for t in extra:
+        if t.spotify_id and t.spotify_id in ids:
+            continue
+        if t.spotify_id:
+            ids.add(t.spotify_id)
+        out.append(t)
+        added += 1
+    return out, added
+
+
+def _disc_dict(d: cd.Disc, burned: bool = False) -> dict:
+    return {"number": d.number, "items": [it.index for it in d.items], "seconds": round(d.seconds),
+            "size": d.size, "burned": burned}
+
+
+class Api:
+    def __init__(self):
+        self._settings = Settings.load()
+        self._col: spotify.Collection | None = None
+        self._result: JobResult | None = None
+        self._events: deque = deque()
+        self._lock = threading.Lock()
+        self._busy_lock = threading.Lock()  # pywebview atiende cada llamada en su propio hilo
+        self._cancel = threading.Event()
+        self._busy = False
+        self._burning = False
+        self._burned: set[int] = set()
+        self._drives: list[burner.Drive] = []
+        self._window = None
+
+    # ---------------------------------------------------------------- utilidades
+    def _emit(self, kind: str, **data):
+        with self._lock:
+            self._events.append({"type": kind, **data})
+
+    def _thread(self, fn):
+        threading.Thread(target=fn, daemon=True).start()
+
+    def poll(self):
+        with self._lock:
+            out = list(self._events)
+            self._events.clear()
+        return out
+
+    # ------------------------------------------------------------------- estado
+    def init(self):
+        s = self._settings
+        return {
+            "version": __version__, "canBurn": burner.available(),
+            "settings": {"mode": s.mode, "normalize": s.normalize, "outputDir": s.output_dir,
+                         "clientId": s.client_id, "hasSecret": bool(s.client_secret),
+                         "cookies": s.cookies_browser, "workers": s.workers,
+                         "burnSpeed": s.burn_speed},
+        }
+
+    def set_options(self, mode: str, normalize: bool):
+        if self._busy:
+            return False
+        self._settings.mode = "mp3" if mode == "mp3" else "audio"
+        self._settings.normalize = bool(normalize)
+        self._settings.save()
+        self._result = None
+        return True
+
+    def save_settings(self, data: dict):
+        s = self._settings
+        s.output_dir = (data.get("outputDir") or s.output_dir).strip()
+        s.client_id = (data.get("clientId") or "").strip()
+        if data.get("clientSecret"):
+            s.client_secret = data["clientSecret"].strip()
+        elif not s.client_id:
+            s.client_secret = ""
+        s.cookies_browser = data.get("cookies") or ""
+        s.workers = int(data.get("workers") or s.workers)
+        s.save()
+        return self.init()
+
+    def cache_info(self):
+        return {"bytes": cache_size()}
+
+    def clear_cache(self):
+        if self._busy:
+            return {"ok": False}
+        clear_cache()
+        return {"ok": True, "bytes": cache_size()}
+
+    # -------------------------------------------------------------------- lista
+    def _send_collection(self, col: spotify.Collection, warning: str = "", note: str = ""):
+        self._emit("loaded", collection={
+            "name": col.name, "owner": col.owner, "kind": col.kind, "cover": col.cover_url,
+            "warning": warning, "note": note, "duplicados": duplicados.analizar(col.tracks),
+            "tracks": [{"title": t.title, "artist": t.artist, "seconds": round(t.duration_s),
+                        "unknown": t.unknown} for t in col.tracks]})
+
+    def load(self, url: str, append: bool = False):
+        url = (url or "").strip()
+        if self._busy:
+            return {"ok": False, "error": "Espera: no se puede cargar otra lista mientras se preparan o graban los discos."}
+        if append and not self._col:
+            return {"ok": False, "error": "Primero carga una lista o lee un CD."}
+        try:
+            spotify.parse_input(url)
+        except ValueError:
+            return {"ok": False, "error": "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, "
+                                          "después Compartir y Copiar enlace."}
+        s = self._settings
+
+        def job():
+            try:
+                col = spotify.fetch(url, s.client_id, s.client_secret,
+                                    progress=lambda d, t: self._emit("load_progress", done=d, total=t))
+                warn = col.warning
+                if col.truncated:
+                    warn = ("Spotify solo deja leer las primeras 100 canciones con el enlace de la lista. "
+                            "Para pasarla entera: en Spotify para ordenador abre la lista, pulsa en una "
+                            "canción, después Ctrl+A y Ctrl+C, y vuelve aquí y pulsa Pegar.")
+                note = ""
+                if append and self._col:
+                    merged, added = merge_tracks(self._col.tracks, col.tracks)
+                    skipped = len(col.tracks) - added
+                    col = spotify.Collection(name=self._col.name, kind=self._col.kind, owner=self._col.owner,
+                                             cover_url=self._col.cover_url or col.cover_url, tracks=merged)
+                    note = f"Se han añadido {added} canciones" + (
+                        f" ({skipped} ya estaban)." if skipped else ".")
+                self._col, self._result = col, None
+                self._burned.clear()
+                self._send_collection(col, warn, note)
+            except Exception as exc:
+                self._emit("load_error", message=f"No se pudo leer la lista: {exc}. "
+                                                 "Comprueba que es pública y que tienes internet.")
+
+        self._thread(job)
+        return {"ok": True}
+
+    def rename(self, name: str):
+        """Cambia el nombre de la lista. Devuelve {name, changed}; solo descarta lo preparado si cambia."""
+        if not self._col:
+            return {"name": "", "changed": False}
+        name = " ".join((name or "").split())[:80]
+        if not name or name == self._col.name or self._busy:
+            return {"name": self._col.name, "changed": False}
+        self._col.name = name
+        self._result = None
+        return {"name": name, "changed": True}
+
+    def plan(self, excluded: list[int]):
+        if not self._col:
+            return []
+        ex = set(excluded or [])
+        pairs = [(i, t.duration_s) for i, t in enumerate(self._col.tracks, 1) if i not in ex]
+        return [_disc_dict(d) for d in cd.estimate(pairs, self._settings.mode)]
+
+    # ---------------------------------------------------------------- preparar
+    def _claim(self) -> bool:
+        """Marca la app como ocupada si no lo estaba. Evita que un doble clic lance dos trabajos."""
+        with self._busy_lock:
+            if self._busy:
+                return False
+            self._busy = True
+            return True
+
+    def start(self, excluded: list[int]):
+        if not self._col or not self._claim():
+            return False
+        self._cancel.clear()
+        self._result = None
+        self._burned.clear()
+        col, s = self._col, self._settings
+        include = {i for i in range(1, len(col.tracks) + 1) if i not in set(excluded or [])}
+
+        def on_event(e):
+            if e.kind == "track":
+                self._emit("track", index=e.index, status=e.status, text=e.text)
+            elif e.kind == "progress":
+                self._emit("progress", done=e.done, total=e.total)
+
+        def job():
+            try:
+                res = run_job(col, s, on_event, cancel=self._cancel, include=include)
+                self._result = None if res.cancelled else res
+                self._emit("job_done", cancelled=res.cancelled, folder=str(res.folder),
+                           discs=[_disc_dict(d) for d in res.discs],
+                           failed=[{"index": i, "reason": why} for i, _, why in res.failed])
+            except Exception as exc:
+                self._emit("job_error", message=str(exc))
+            finally:
+                self._busy = False
+
+        self._thread(job)
+        return True
+
+    def cancel(self):
+        self._cancel.set()
+
+    # ------------------------------------------------------------- leer un CD
+    def read_disc(self, drive_id: str = ""):
+        """Lee el CD de la grabadora para ver qué música tiene."""
+        if not burner.available():
+            return {"ok": False, "error": "Leer CDs solo está disponible en Windows."}
+        if self._busy:
+            return {"ok": False, "error": "Espera a que termine lo que se está haciendo."}
+        if not self._drives:
+            self.drives()
+        drive = self._drive(drive_id) or (self._drives[0] if self._drives else None)
+        if not drive or not drive.letter:
+            return {"ok": False, "error": "No se encuentra ninguna unidad de CD. Conéctala y vuelve a probar."}
+
+        def job():
+            try:
+                disc = disc_reader.read_disc(Path(drive.letter + "\\"))
+                if disc.kind == "vacio":
+                    self._emit("load_error", message="No hay música en el disco (o no hay disco). "
+                                                     "Mete el CD y vuelve a pulsar «Leer un CD».")
+                    return
+                col = spotify.Collection(name=disc.name, kind="disc", tracks=disc.tracks)
+                note = disc.summary
+                if disc.unknown:
+                    note += (" Esas pistas no se pueden volver a grabar porque no se sabe qué canciones son; "
+                             "sí puedes añadirles canciones nuevas en otro disco.")
+                else:
+                    note += (" Para añadir canciones, pulsa «Añadir» con otra lista. Se grabará todo junto "
+                             "en un CD nuevo (o en este mismo, si es un CD-RW).")
+                self._col, self._result = col, None
+                self._burned.clear()
+                self._send_collection(col, "", note)
+            except Exception as exc:
+                self._emit("load_error", message=f"No se pudo leer el CD: {exc}")
+
+        self._thread(job)
+        return {"ok": True}
+
+    # ---------------------------------------------------------------- grabar
+    def drives(self):
+        if not burner.available():
+            return []
+        try:
+            self._drives = burner.list_drives()
+        except Exception:
+            self._drives = []
+        return [{"id": d.unique_id, "name": str(d)} for d in self._drives]
+
+    def _disc(self, number: int) -> cd.Disc | None:
+        if not self._result:
+            return None
+        return next((d for d in self._result.discs if d.number == number), None)
+
+    def set_burn_speed(self, value):
+        """Velocidad de grabación en sectores/s (0 = la que elija la grabadora). Se recuerda."""
+        try:
+            self._settings.burn_speed = max(0, int(value or 0))
+        except (TypeError, ValueError):
+            self._settings.burn_speed = 0
+        self._settings.save()
+        return self._settings.burn_speed
+
+    def drive_status(self, drive_id: str):
+        """Qué disco hay en la grabadora y a qué velocidades se puede grabar. {ok, message, speeds}"""
+        drive = self._drive(drive_id)
+        if not drive:
+            return {"ok": False, "message": "No se encuentra la grabadora.", "speeds": []}
+        try:
+            info = burner.media_info(drive)
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo leer la grabadora: {exc}", "speeds": []}
+        if not info.present:
+            return {"ok": False, "message": info.message or "No hay disco. Mete un CD-R virgen.", "speeds": []}
+        speeds = burner.speed_options(burner.write_speeds(drive))
+        if info.rewritable and not info.blank:
+            msg, ok = f"{info.kind} con música. Se puede borrar y volver a grabar.", True
+        elif not info.blank:
+            msg, ok = "El disco ya tiene algo grabado. Mete un CD-R virgen.", False
+        elif not info.writable_cd:
+            msg, ok = f"Hay un {info.kind}; para el coche usa un CD-R.", False
+        else:
+            mins = round(info.free_seconds / 60)
+            msg, ok = f"{info.kind} virgen de {mins} min ({round(info.free_bytes / 1e6)} MB). Se puede grabar.", True
+        return {"ok": ok, "message": msg, "speeds": speeds}
+
+    def _drive(self, drive_id: str) -> burner.Drive | None:
+        return next((d for d in self._drives if d.unique_id == drive_id), None)
+
+    def check_disc(self, number: int, drive_id: str):
+        """Comprueba el CD-R de la grabadora. Devuelve {ok, message}."""
+        disc, drive = self._disc(number), self._drive(drive_id)
+        if not disc or not drive:
+            return {"ok": False, "message": "Elige una grabadora."}
+        try:
+            info = burner.media_info(drive)
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo leer la grabadora: {exc}"}
+        audio = self._result.mode == "audio"
+        if not info.present:
+            return {"ok": False, "message": info.message or "Mete un CD-R virgen en la grabadora."}
+        if not info.blank and info.rewritable:
+            return {"ok": False, "erasable": True,
+                    "message": f"El {info.kind} ya tiene música. Se puede borrar y grabar este disco en su lugar."}
+        if not info.blank:
+            return {"ok": False, "message": "El disco ya está grabado y no se puede añadir nada más "
+                                            "(si no, la radio no podría leerlo). Mete un CD-R virgen."}
+        if audio and not info.writable_cd:
+            return {"ok": False, "message": f"Hay un {info.kind}. Los CD de audio necesitan un CD-R."}
+        if audio and info.free_seconds and disc.seconds + 2 * len(disc.items) > info.free_seconds:
+            return {"ok": False, "message": f"Al disco le caben {cd.fmt_time(info.free_seconds)} y este CD "
+                                            f"dura {cd.fmt_time(disc.seconds)}. Usa un CD-R de 80 minutos."}
+        if not audio and disc.size > info.free_bytes:
+            return {"ok": False, "message": "Las canciones no caben en este disco."}
+        return {"ok": True, "message": f"{info.kind} virgen en {drive}."}
+
+    def burn(self, number: int, drive_id: str, erase: bool = False, eject: bool = True, speed=None):
+        disc, drive = self._disc(number), self._drive(drive_id)
+        if not disc or not drive or not self._claim():
+            return False
+        self._burning = True
+        audio = self._result.mode == "audio"
+        name = self._col.name if self._col else APP_NAME
+        vel = int(speed if speed is not None else self._settings.burn_speed or 0) or None
+
+        def prog(text, frac):
+            self._emit("burn_progress", disc=number, text=text, frac=frac)
+
+        def job():
+            try:
+                if erase:
+                    burner.erase(drive, prog)
+                if audio:
+                    burner.burn_audio(drive, [it.path for it in disc.items], prog, eject=bool(eject), speed=vel)
+                else:
+                    burner.burn_data(drive, disc.folder, name, prog, eject=bool(eject), speed=vel)
+                self._burned.add(number)
+                col = self._col
+                if col:  # para reconocer el disco cuando se lea más adelante
+                    history.record(name, self._result.mode, number,
+                                   [col.tracks[it.index - 1] for it in disc.items],
+                                   [it.seconds for it in disc.items])
+                self._emit("burn_done", disc=number, more=number < len(self._result.discs))
+            except Exception as exc:
+                hint = (" También puedes grabar el archivo «.cue» de la carpeta del disco con ImgBurn."
+                        if audio else "")
+                self._emit("burn_error", disc=number, message=f"{exc}.{hint}")
+            finally:
+                self._busy = self._burning = False
+
+        self._thread(job)
+        return True
+
+    # ------------------------------------------------------------ escritorio
+    def open_folder(self):
+        target = self._result.folder if self._result else Path(self._settings.output_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        open_path(target)
+
+    def choose_folder(self):
+        import webview
+
+        res = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=self._settings.output_dir)
+        return res[0] if res else None
+
+    def paste(self):
+        try:
+            if sys.platform == "win32":
+                import win32clipboard
+
+                win32clipboard.OpenClipboard()
+                try:
+                    return win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT)
+                finally:
+                    win32clipboard.CloseClipboard()
+        except Exception:
+            pass
+        return None
+
+    def open_url(self, url: str):
+        if url.startswith("https://"):
+            webbrowser.open(url)
+
+    def _on_closing(self):
+        if self._burning:
+            ok = self._window.create_confirmation_dialog(
+                "Se está grabando un disco",
+                "Si cierras ahora, el CD quedará inservible. ¿Cerrar de todas formas?")
+            if not ok:
+                return False
+        elif self._busy:
+            ok = self._window.create_confirmation_dialog(
+                "Preparando canciones", "Se cancelará la preparación. ¿Cerrar?")
+            if not ok:
+                return False
+        self._cancel.set()
+        return True
+
+
+def window_size(screens=None) -> tuple[int, int]:
+    """1200×800, o menos si la pantalla es pequeña (p. ej. 1920×1080 al 150 % ≈ 1280×720)."""
+    try:
+        if screens is None:
+            import webview
+
+            screens = webview.screens
+        scr = screens[0]
+        sw, sh = int(scr.width), int(scr.height)
+    except Exception:
+        return 1200, 800
+    return max(960, min(1200, sw - 40)), max(600, min(800, sh - 80))  # margen para la barra de tareas
+
+
+def run_web() -> None:
+    import webview
+
+    api = Api()
+    width, height = window_size()
+    window = webview.create_window(
+        APP_NAME, str(WEB_DIR / "index.html"), js_api=api, width=width, height=height,
+        min_size=(960, 600), background_color="#DADFE3", text_select=False)
+    api._window = window
+    window.events.closing += api._on_closing
+    icon = resource_dir() / "assets" / "listacd.ico"
+    webview.start(gui="edgechromium" if sys.platform == "win32" else None,
+                  icon=str(icon) if icon.exists() else None, debug=False)

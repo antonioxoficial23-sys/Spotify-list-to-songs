@@ -41,6 +41,20 @@ def cache_dir() -> Path:
     return d
 
 
+def cache_size() -> int:
+    return sum(p.stat().st_size for p in cache_dir().glob("*") if p.is_file())
+
+
+def clear_cache() -> None:
+    """Borra los audios originales (no las coincidencias ni el volumen medido, que pesan poco)."""
+    for p in cache_dir().glob("*"):
+        if p.is_file() and p.suffix != ".json":
+            try:
+                p.unlink()
+            except OSError:
+                pass
+
+
 def default_output_dir() -> str:
     music = Path.home() / "Music"
     return str((music if music.exists() else Path.home()) / APP_NAME)
@@ -62,6 +76,16 @@ def find_binary(name: str) -> str | None:
     return shutil.which(name)
 
 
+def open_path(path: Path) -> None:
+    """Abre una carpeta en el explorador del sistema."""
+    if sys.platform == "win32":
+        os.startfile(path)  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
 # En Windows evita que se abra una ventana negra por cada llamada a ffmpeg
 NO_WINDOW = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
 
@@ -80,7 +104,9 @@ class Settings:
     mode: str = "audio"  # "audio" (CD de audio) | "mp3" (CD de MP3)
     normalize: bool = True
     cookies_browser: str = ""  # "", "firefox", "chrome", "edge"…
-    workers: int = 4
+    burn_speed: int = 0  # velocidad de grabación en sectores/s (CD: 1x = 75); 0 = la que elija la grabadora
+    workers: int = 6  # canciones descargándose a la vez (la conversión usa los núcleos del PC)
+    version: int = 0  # formato del archivo de ajustes
 
     @classmethod
     def path(cls) -> Path:
@@ -99,6 +125,10 @@ class Settings:
         s.client_id = s.client_id or os.environ.get("SPOTIFY_CLIENT_ID", "")
         s.client_secret = s.client_secret or os.environ.get("SPOTIFY_CLIENT_SECRET", "")
         s.output_dir = s.output_dir or default_output_dir()
+        if s.version < 2:  # ajustes de versiones antiguas: 4 era el valor por defecto
+            if s.workers == 4:
+                s.workers = 6
+            s.version = 2
         return s
 
     def save(self) -> None:

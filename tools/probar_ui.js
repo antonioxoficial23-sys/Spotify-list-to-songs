@@ -1,0 +1,106 @@
+// Pruebas de comportamiento de la interfaz web con el puente simulado (tools/web_demo.js).
+// Uso: node tools/probar_ui.js   → imprime OK/FALLO por caso y sale con código 1 si algo falla.
+const { chromium } = require("playwright");
+const path = require("path");
+const { pathToFileURL } = require("url");
+
+const root = path.resolve(__dirname, "..");
+const casos = [];
+const caso = (nombre, estado, fn) => casos.push({ nombre, estado, fn });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+caso("Recuperar una repetida sobrevive a «Añadir otra lista»", "lista", async (p) => {
+  await p.evaluate(() => { document.getElementById("rep").open = true; });
+  await p.click('[data-recuperar="9"]'); await sleep(100);
+  await p.evaluate(() => { S.cargando = "add"; onEvent({ type: "loaded", collection: { ...S.col } }); });
+  await sleep(100);
+  return p.evaluate(() => !S.quitadas.has(9) && !excluidas().includes(9));
+});
+caso("Dos versiones del mismo artista tienen opciones distintas", "lista", async (p) => {
+  await p.evaluate(() => { S.col.tracks[12].artist = "Camela"; render(); });
+  await sleep(100);
+  const ops = await p.$$eval("#duda .op", (ls) => ls.map((l) => l.textContent.trim()));
+  return new Set(ops).size === ops.length && ops.length === 3;
+});
+caso("El pie no promete grabar una versión desmarcada", "lista", async (p) => {
+  await p.click('#filas input[data-i="13"]'); await sleep(150);
+  const pie = await p.textContent("#pie-l");
+  return !/se grabarán las dos/.test(pie);
+});
+caso("Las flechas en una duda no pierden el foco", "lista", async (p) => {
+  await p.focus('#duda input[value="todas"]');
+  await p.keyboard.press("ArrowDown"); await sleep(150);
+  return p.evaluate(() => !!document.activeElement.closest("#sec-dudas"));
+});
+caso("Mientras carga otra lista no se puede ir a Discos ni preparar", "lista", async (p) => {
+  await p.evaluate(() => { S.cargando = "load"; render(); });
+  return p.evaluate(() => document.getElementById("tab-discos").disabled && document.getElementById("prepare").disabled);
+});
+
+const COPIADAS = "https://open.spotify.com/track/4u7EnebtmKWzUH433cf5Qv?si=a\nhttps://open.spotify.com/track/7tFiyTwD0nx5a1eklYtX2J?si=b\n";
+const espiarCarga = (p) => p.evaluate((txt) => {
+  window.__cargas = [];
+  S.api.paste = async () => txt;
+  S.api.load = async (u, append) => { window.__cargas.push([u, append]); return { ok: true }; };
+}, COPIADAS);
+caso("«Pegar» con canciones copiadas carga sin lista previa", "vacia", async (p) => {
+  await espiarCarga(p); await p.click("#paste"); await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && /4u7EnebtmKWzUH433cf5Qv[\s\S]*7tFiyTwD0nx5a1eklYtX2J/.test(window.__cargas[0][0]));
+});
+caso("«Pegar» con una lista ya cargada ofrece añadir las canciones", "lista", async (p) => {
+  await espiarCarga(p); await p.click("#paste"); await sleep(200);
+  await p.click("#m-ok"); await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && window.__cargas[0][1] === true);
+});
+caso("Ctrl+V de canciones en el campo las carga", "vacia", async (p) => {
+  await espiarCarga(p);
+  await p.evaluate((txt) => {
+    const dt = new DataTransfer(); dt.setData("text/plain", txt);
+    document.getElementById("url").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, COPIADAS);
+  await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && window.__cargas[0][1] === false);
+});
+caso("«Empezar una nueva» no vuelve a preguntar", "lista", async (p) => {
+  await espiarCarga(p); await p.click("#paste"); await sleep(200);
+  await p.click("#m-cancel"); await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1 && window.__cargas[0][1] === false && !document.getElementById("dlg-msg").open);
+});
+caso("La velocidad elegida se usa al grabar y el CD se comprueba solo", "grabar", async (p) => {
+  await p.evaluate(() => { window.__vel = []; S.api.burn = async (...a) => { window.__vel.push(a[4]); return true; }; });
+  await sleep(200);
+  const estado = await p.textContent("#disco-estado");
+  await p.selectOption("#velocidad", "1200"); await sleep(100);
+  await p.click("#discos [data-grabar='2']"); await sleep(200);
+  const txt = await p.textContent("#m-text");
+  await p.click("#m-ok"); await sleep(200);
+  const vel = await p.evaluate(() => window.__vel[0]);
+  return /Se puede grabar/.test(estado) && /16x/.test(txt) && vel === 1200;
+});
+caso("En «Grabar» se puede cambiar a CD de audio", "grabar", async (p) => {
+  await p.evaluate(async () => { S.mode = "mp3"; render(); });
+  const vis = await p.isVisible("#otro-tipo");
+  await p.click("#otro-tipo"); await sleep(200);
+  return vis && await p.evaluate(() => S.mode === "audio" && document.getElementById("v-discos").dataset.estado === "elegir");
+});
+
+(async () => {
+  const browser = await chromium.launch();
+  let fallos = 0;
+  for (const c of casos) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errores = [];
+    page.on("pageerror", (e) => errores.push(e.message));
+    await page.addInitScript({ path: path.join(root, "tools", "web_demo.js") });
+    await page.goto(pathToFileURL(path.join(root, "listacd", "web", "index.html")).href + `?estado=${c.estado}`);
+    await sleep(500);
+    let ok = false;
+    try { ok = await c.fn(page); } catch (e) { errores.push(e.message); }
+    ok = ok && !errores.length;
+    if (!ok) fallos++;
+    console.log(`${ok ? "OK   " : "FALLO"} ${c.nombre}${errores.length ? ` (${errores.join("; ")})` : ""}`);
+    await page.close();
+  }
+  await browser.close();
+  process.exit(fallos ? 1 : 0);
+})();

@@ -89,6 +89,9 @@ la delantera (12 × 12 cm) y la trasera (15 × 11,8 cm) con sus dos lomos.
   de Spotify. Sin nada cargado, escribe el artista y el disco y pulsa «Buscar».
 - Si no hay contraportada original, se genera una con la portada difuminada, la lista de canciones
   con sus duraciones y «ARTISTA · DISCO» en los lomos.
+- ¿Ya tienes el CD grabado? Mételo en la grabadora y pulsa **Leer un CD** en esa misma pestaña: se
+  reconocen sus canciones (por el historial de ListaCD, MusicBrainz o las etiquetas de los MP3) y se busca
+  su carátula. Si es de un solo álbum, la del álbum; si es una lista mezclada, el mosaico.
 - Con las flechas ◀ ▶ eliges entre las versiones encontradas; avisa si una imagen es pequeña.
 - Para **listas mezcladas**, la delantera es un mosaico con las portadas de las canciones. Si la lista
   ocupa varios CD, eliges el CD y cada uno lleva sus canciones.

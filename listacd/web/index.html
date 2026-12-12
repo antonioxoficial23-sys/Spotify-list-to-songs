@@ -198,12 +198,14 @@
     <label for="cov-disc" id="cov-disc-l" hidden>CD</label>
     <select id="cov-disc" hidden></select>
     <button type="submit" class="btn primario-sm" id="cov-search">Buscar</button>
+    <button type="button" class="btn" id="cov-read" hidden title="Lee el CD de la grabadora y busca su carátula">Leer un CD</button>
   </form>
 
   <main class="cov-cuerpo">
     <div class="estado cov-vacia tarjeta" data-cov="vacia">
       <h1>Carátula para la caja del CD</h1>
       <p>Con un álbum cargado se busca sola la portada y la contraportada originales. Si no, escribe el artista y el disco y pulsa «Buscar».</p>
+      <p id="cov-read-ayuda" hidden>¿Ya tienes el CD grabado? Mételo en la grabadora y pulsa «Leer un CD»: se reconocen sus canciones y se busca su carátula.</p>
       <p class="ayuda">Se imprime en un A4 con marcas de corte: la delantera (12 × 12 cm) y la trasera con sus lomos (15 × 11,8 cm).</p>
     </div>
     <div class="estado cov-buscando" data-cov="buscando" role="status">

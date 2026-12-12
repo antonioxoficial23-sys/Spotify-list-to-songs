@@ -62,6 +62,18 @@ caso("Carátula: un fallo de red se ve y se puede reintentar", "caratula-error",
   return p.evaluate(() => document.getElementById("v-caratula").dataset.estado === "error"
     && !document.getElementById("cov-retry").hidden && document.getElementById("cov-pdf").disabled);
 });
+caso("Carátula: «Leer un CD» se queda en la pestaña y busca la carátula del disco", "caratula-vacia", async (p) => {
+  await sleep(200);
+  await p.click("#cov-read"); await sleep(100);
+  const leyendo = await p.evaluate(() => document.getElementById("cov-read").textContent === "Leyendo el CD…");
+  await p.evaluate(() => { S.api.plan = async () => [{ number: 1, items: [1], seconds: 223, size: 0 }]; });  // el reparto simulado no conoce este CD
+  await p.evaluate(() => onEvent({ type: "loaded", collection: { name: "CD leído 12-12-2026 18.00", owner: "", kind: "disc",
+    album: "A Night at the Opera", albumArtist: "Queen", cover: "", warning: "", note: "", duplicados: { quitadas: [], dudas: [] },
+    tracks: [{ title: "Death on Two Legs", artist: "Queen", seconds: 223, unknown: false }] } }));
+  await sleep(600);
+  return leyendo && (await p.evaluate(() => S.pestaña === "caratula" && S.cov.estado === "lista"
+    && document.getElementById("cov-title").value === "A Night at the Opera" && document.getElementById("cov-artist").value === "Queen"));
+});
 caso("Las flechas del teclado recorren las tres pestañas", "lista", async (p) => {
   await p.focus("#tab-lista"); await p.keyboard.press("ArrowLeft"); await sleep(150);
   const a = await p.evaluate(() => S.pestaña);

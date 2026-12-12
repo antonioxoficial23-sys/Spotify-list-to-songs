@@ -541,8 +541,9 @@ async function pegado(t) {
   if (añadir) return load(null, true);
   if ($("dlg-msg").returnValue === "cancel") load(null, false, true); // «Empezar una nueva» (Esc no hace nada)
 }
-async function readDisc() {
+async function readDisc(paraCaratula = false) {
   if (S.busy || S.cargando) return;
+  S.leerParaCaratula = paraCaratula === true;
   if (S.col && !(await ask("¿Leer un CD?", `Se perderán los cambios en «${S.col.name}».`, "Leer el CD"))) return;
   S.cargando = "read"; $("l-cargando-t").textContent = "Leyendo el CD…"; render();
   const r = await S.api.read_disc(unidad());
@@ -619,6 +620,9 @@ function renderCaratula() {
   v.dataset.estado = c.estado;
   $("cov-search").disabled = c.estado === "buscando";
   $("cov-search").textContent = c.estado === "buscando" ? "Buscando…" : "Buscar";
+  $("cov-read").hidden = $("cov-read-ayuda").hidden = !S.canBurn;
+  $("cov-read").disabled = !!(S.busy || S.cargando);
+  $("cov-read").textContent = S.cargando === "read" ? "Leyendo el CD…" : "Leer un CD";
   $("cov-error-t").textContent = c.error;
   $("cov-pdf").disabled = c.estado !== "lista";
   if (c.estado !== "lista") return;
@@ -636,6 +640,7 @@ function enlazarCaratula() {
   $("cov-retry").addEventListener("click", () => buscarCaratula());
   $("cov-disc").addEventListener("change", () => buscarCaratula());
   $("cov-pdf").addEventListener("click", guardarCaratula);
+  $("cov-read").addEventListener("click", () => readDisc(true));
   for (const [lado, k] of [["front", "fi"], ["back", "bi"]]) {
     const total = () => (lado === "front" ? S.cov.fronts : S.cov.backs).length;
     // Al llegar a un extremo la flecha se desactiva: el foco pasa a la otra para no perderse
@@ -663,6 +668,8 @@ function onEvent(e) {
       S.quitadas = new Map(((S.col.duplicados || {}).quitadas || []).filter((q) => !S.recuperadas.has(q.index)).map((q) => [q.index, q]));
       $("l-error").hidden = true; $("url").removeAttribute("aria-invalid");
       S.pestaña = "lista";
+      if (S.cargando === null && S.leerParaCaratula && S.col.kind === "disc") { S.pestaña = "caratula"; entrarCaratula(); }
+      S.leerParaCaratula = false;
       replan(); break;
     }
     case "load_progress":

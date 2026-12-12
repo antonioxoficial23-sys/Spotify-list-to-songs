@@ -175,3 +175,50 @@ def test_save_settings_keeps_discogs_token_secret(monkeypatch, tmp_path):
     assert api._settings.discogs_token == "abc"  # vacío = no cambiar
     api.save_settings({"discogsClear": True})
     assert api._settings.discogs_token == ""
+
+
+# ------------------------------------------------------------------ CD leído
+def _cd_leido(tracks, name="CD leído 12-12-2026 18.00"):
+    from listacd.spotify import Collection
+    return Collection(name=name, kind="disc", tracks=tracks)
+
+
+def test_cover_info_read_disc_of_one_album_searches_the_album(monkeypatch, tmp_path):
+    """Un CD comprado (MusicBrainz) o grabado de un álbum: se busca el álbum, no el nombre del CD."""
+    visto = {}
+    monkeypatch.setattr(covers, "find_covers", lambda a, t, **k: visto.update(a=a, t=t, n=k["n_tracks"]) or covers.CoverSearch())
+    falsas_descargas(monkeypatch, {})
+    api = _api(monkeypatch, tmp_path)
+    api._col = _cd_leido([Track(f"T{n}", ["Queen", "David Bowie"] if n == 2 else ["Queen"], 200000,
+                                album="A Night at the Opera", album_artist="Queen") for n in range(1, 4)])
+    info = api.cover_info()
+    assert (info["artist"], info["title"], info["kind"]) == ("Queen", "A Night at the Opera", "album")
+    api.cover_search(info["artist"], info["title"], 0)
+    e = _esperar(api)
+    assert visto == {"a": "Queen", "t": "A Night at the Opera", "n": 3} and e["type"] == "cover_ready"
+
+
+def test_cover_info_read_disc_of_a_mixed_list_makes_a_mosaic(monkeypatch, tmp_path):
+    """Un CD grabado de una lista mezclada: mosaico con las portadas guardadas en el historial."""
+    monkeypatch.setattr(covers, "find_covers", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    falsas_descargas(monkeypatch, {"http://t/1.jpg": jpeg(300, 300)})
+    api = _api(monkeypatch, tmp_path)
+    api._col = _cd_leido([Track("Uno", ["A"], 200000, album="X", cover_url="http://t/1.jpg"),
+                          Track("Dos", ["B"], 180000, album="Y")], name="Viaje (Disco 2)")
+    info = api.cover_info()
+    assert info["kind"] == "playlist" and info["title"] == "Viaje (Disco 2)"
+    api.cover_search("", "", 0)
+    assert _esperar(api)["fronts"][0]["label"] == "Mosaico de la lista"
+
+
+def test_mp3_disc_reads_album_tags(tmp_path):
+    from listacd import disc_reader
+    from mutagen.easyid3 import EasyID3
+    import subprocess
+    p = tmp_path / "01 - Queen - Uno.mp3"
+    subprocess.run(["ffmpeg", "-v", "quiet", "-f", "lavfi", "-i", "anullsrc=r=44100", "-t", "1", str(p)], check=True)
+    tags = EasyID3()
+    tags.update({"title": "Uno", "artist": "Queen", "album": "A Night at the Opera", "albumartist": "Queen"})
+    tags.save(p)
+    t = disc_reader._track_from_file(p)
+    assert (t.album, t.album_artist) == ("A Night at the Opera", "Queen")

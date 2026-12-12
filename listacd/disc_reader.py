@@ -140,7 +140,7 @@ FILENAME_RE = re.compile(r"^\s*\d{1,3}\s*[-._ ]\s*(?P<artist>.+?)\s+-\s+(?P<titl
 
 
 def _track_from_file(path: Path) -> Track:
-    title = artist = ""
+    title = artist = album = album_artist = ""
     seconds = 0.0
     try:
         from mutagen import File
@@ -149,6 +149,8 @@ def _track_from_file(path: Path) -> Track:
         if f is not None:
             title = (f.get("title") or [""])[0]
             artist = (f.get("artist") or [""])[0]
+            album = (f.get("album") or [""])[0]  # para buscar la carátula del CD
+            album_artist = (f.get("albumartist") or [""])[0]
             seconds = float(getattr(f.info, "length", 0) or 0)
     except Exception:
         pass
@@ -156,7 +158,8 @@ def _track_from_file(path: Path) -> Track:
         m = FILENAME_RE.match(path.stem)
         title, artist = (m.group("title"), m.group("artist")) if m else (path.stem, artist)
     artists = [a.strip() for a in re.split(r",|/|;", artist) if a.strip()]
-    return Track(title=title.strip(), artists=artists, duration_ms=int(seconds * 1000))
+    return Track(title=title.strip(), artists=artists, duration_ms=int(seconds * 1000),
+                 album=album.strip(), album_artist=album_artist.strip())
 
 
 def _read_mp3(files: list[Path], label: str) -> DiscContents:

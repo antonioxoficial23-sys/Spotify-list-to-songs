@@ -62,10 +62,14 @@
     set_burn_speed: async (v) => v,
     cache_info: async () => ({ bytes: 812e6 }), clear_cache: async () => ({ ok: true, bytes: 0 }),
     save_settings: async () => ({}), read_disc: async () => ({ ok: true }), rename: async (n) => ({ name: n.trim(), changed: true }),
-    cover_info: async () => (demoCol ? { loaded: true, artist: demoCol.kind === "album" ? demoCol.owner : "", title: demoCol.name, kind: demoCol.kind, discs: 0 }
-      : { loaded: false, artist: "", title: "", kind: "", discs: 0 }),
+    cover_info: async () => {
+      const c = demoCol || (typeof S !== "undefined" && S.col);  // S: estado de app.js
+      if (!c) return { loaded: false, artist: "", title: "", kind: "", discs: 0 };
+      const album = c.kind === "album" || (c.kind === "disc" && c.album);
+      return { loaded: true, artist: album ? c.owner || c.albumArtist : "", title: c.album || c.name, kind: album ? "album" : "playlist", discs: 0 };
+    },
     cover_search: async (a, t) => {
-      if (!demoCol && !a && !t) return { ok: false, message: "Escribe el artista y el disco que quieres buscar." };
+      if (!demoCol && !(typeof S !== "undefined" && S.col) && !a && !t) return { ok: false, message: "Escribe el artista y el disco que quieres buscar." };
       setTimeout(() => emitir(state === "caratula-error" ? { type: "cover_error", message: "No hay conexión a internet. Comprueba la conexión y vuelve a probar." } : coverReady()), 250);
       return { ok: true };
     },

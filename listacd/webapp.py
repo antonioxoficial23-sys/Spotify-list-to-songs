@@ -388,11 +388,16 @@ class Api:
         discs = len(self._result.discs) if self._result else 0
         if not col:
             return {"loaded": False, "artist": "", "title": "", "kind": "", "discs": 0}
-        artist = col.owner if col.kind == "album" else ""
-        if col.kind == "disc" and col.tracks:  # CD leído: si todo es del mismo artista, es un álbum
-            artists = {t.album_artist or t.artist for t in col.tracks}
-            artist = artists.pop() if len(artists) == 1 else ""
-        return {"loaded": True, "artist": artist, "title": col.name, "kind": col.kind, "discs": discs}
+        artist, title, kind = (col.owner, col.name, "album") if col.kind == "album" else ("", col.name, "playlist")
+        if col.kind == "disc" and col.tracks:
+            # CD leído: si todas sus canciones son del mismo álbum, se busca ese álbum (no el nombre del CD)
+            conocidas = [t for t in col.tracks if not t.unknown]
+            albums = {t.album for t in conocidas}
+            if conocidas and len(albums) == 1 and "" not in albums:
+                artistas = {t.album_artist or t.artist for t in conocidas}
+                artist = artistas.pop() if len(artistas) == 1 else ""
+                title, kind = albums.pop(), "album"
+        return {"loaded": True, "artist": artist, "title": title, "kind": kind, "discs": discs}
 
     def _cover_tracks(self, disc_n: int):
         col = self._col
@@ -405,7 +410,7 @@ class Api:
         """Busca las carátulas en segundo plano. Responde con el evento cover_ready o cover_error."""
         artist, title = (artist or "").strip(), (title or "").strip()
         col, info = self._col, self.cover_info()
-        usar_lista = bool(col) and (not title or title == col.name)  # mismo disco: con sus canciones
+        usar_lista = bool(col) and (not title or title == info["title"])  # mismo disco: con sus canciones
         artist = artist or info["artist"]
         if not usar_lista and not (artist or title):
             return {"ok": False, "message": "Escribe el artista y el disco que quieres buscar."}
@@ -418,8 +423,8 @@ class Api:
             try:
                 if usar_lista:
                     tracks, sub = self._cover_tracks(int(disc_n or 0))
-                    kind = "album" if col.kind in ("album", "disc") and artist else "playlist"
-                    o = caratula.buscar(artist or col.owner, col.name, tracks, kind=kind,
+                    kind = "album" if info["kind"] == "album" else "playlist"
+                    o = caratula.buscar(artist or col.owner, info["title"], tracks, kind=kind,
                                         upc=col.upc, spotify_cover=col.cover_url,
                                         discogs_token=s.discogs_token, subtitulo=sub)
                 else:
@@ -447,7 +452,7 @@ class Api:
         n = self._cover_disc
         if n and self._result and self._result.discs[n - 1].folder:
             path = self._result.discs[n - 1].folder / f"Carátula - Disco {n}.pdf"
-        elif self._col and o.title == self._col.name:  # la carpeta del disco, aunque aún no esté preparado
+        elif self._col and o.title == self.cover_info()["title"]:  # la carpeta del disco, aunque aún no esté preparado
             folder = self._result.folder if self._result else \
                 Path(self._settings.output_dir).expanduser() / safe_name(self._col.name, 80)
             path = folder / "Carátula.pdf"

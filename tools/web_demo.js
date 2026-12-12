@@ -32,12 +32,15 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const col = (extra = {}) => ({ name: "Viaje a la playa 2026", owner: "Antonio", kind: "playlist", cover: "", warning: "", note: "", tracks, duplicados: DUP, ...extra });
   window.pywebview = { api: {
-    init: async () => ({ version: "demo", canBurn: true, settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4 } }),
+    init: async () => ({ version: "demo", canBurn: true, settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0 } }),
     poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
     load: async () => (state === "error" ? { ok: false, error: "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, después Compartir y Copiar enlace." } : { ok: true }),
     start: async () => true, cancel: async () => {},
     drives: async () => (state === "sin-grabadora" ? [] : [{ id: "1", name: "E: ASUS SDRW-08U9M-U" }]),
     check_disc: async () => ({ ok: true, message: "CD-R virgen en E:." }), burn: async () => true,
+    drive_status: async () => ({ ok: true, message: "CD-R virgen de 80 min (703 MB). Se puede grabar.",
+      speeds: [4, 8, 16, 24, 32, 48].map((x) => ({ value: x * 75, label: `${x}x` })) }),
+    set_burn_speed: async (v) => v,
     cache_info: async () => ({ bytes: 812e6 }), clear_cache: async () => ({ ok: true, bytes: 0 }),
     save_settings: async () => ({}), read_disc: async () => ({ ok: true }), rename: async (n) => ({ name: n.trim(), changed: true }),
     paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,

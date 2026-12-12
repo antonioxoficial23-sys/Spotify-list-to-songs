@@ -66,6 +66,17 @@ caso("«Empezar una nueva» no vuelve a preguntar", "lista", async (p) => {
   await p.click("#m-cancel"); await sleep(200);
   return p.evaluate(() => window.__cargas.length === 1 && window.__cargas[0][1] === false && !document.getElementById("dlg-msg").open);
 });
+caso("La velocidad elegida se usa al grabar y el CD se comprueba solo", "grabar", async (p) => {
+  await p.evaluate(() => { window.__vel = []; S.api.burn = async (...a) => { window.__vel.push(a[4]); return true; }; });
+  await sleep(200);
+  const estado = await p.textContent("#disco-estado");
+  await p.selectOption("#velocidad", "1200"); await sleep(100);
+  await p.click("#discos [data-grabar='2']"); await sleep(200);
+  const txt = await p.textContent("#m-text");
+  await p.click("#m-ok"); await sleep(200);
+  const vel = await p.evaluate(() => window.__vel[0]);
+  return /Se puede grabar/.test(estado) && /16x/.test(txt) && vel === 1200;
+});
 
 (async () => {
   const browser = await chromium.launch();

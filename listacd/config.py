@@ -104,6 +104,7 @@ class Settings:
     mode: str = "audio"  # "audio" (CD de audio) | "mp3" (CD de MP3)
     normalize: bool = True
     cookies_browser: str = ""  # "", "firefox", "chrome", "edge"…
+    burn_speed: int = 0  # velocidad de grabación en sectores/s (CD: 1x = 75); 0 = la que elija la grabadora
     workers: int = 6  # canciones descargándose a la vez (la conversión usa los núcleos del PC)
     version: int = 0  # formato del archivo de ajustes
 

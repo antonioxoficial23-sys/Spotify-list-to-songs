@@ -79,7 +79,8 @@ class Api:
             "version": __version__, "canBurn": burner.available(),
             "settings": {"mode": s.mode, "normalize": s.normalize, "outputDir": s.output_dir,
                          "clientId": s.client_id, "hasSecret": bool(s.client_secret),
-                         "cookies": s.cookies_browser, "workers": s.workers},
+                         "cookies": s.cookies_browser, "workers": s.workers,
+                         "burnSpeed": s.burn_speed},
         }
 
     def set_options(self, mode: str, normalize: bool):
@@ -273,6 +274,38 @@ class Api:
             return None
         return next((d for d in self._result.discs if d.number == number), None)
 
+    def set_burn_speed(self, value):
+        """Velocidad de grabación en sectores/s (0 = la que elija la grabadora). Se recuerda."""
+        try:
+            self._settings.burn_speed = max(0, int(value or 0))
+        except (TypeError, ValueError):
+            self._settings.burn_speed = 0
+        self._settings.save()
+        return self._settings.burn_speed
+
+    def drive_status(self, drive_id: str):
+        """Qué disco hay en la grabadora y a qué velocidades se puede grabar. {ok, message, speeds}"""
+        drive = self._drive(drive_id)
+        if not drive:
+            return {"ok": False, "message": "No se encuentra la grabadora.", "speeds": []}
+        try:
+            info = burner.media_info(drive)
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo leer la grabadora: {exc}", "speeds": []}
+        if not info.present:
+            return {"ok": False, "message": info.message or "No hay disco. Mete un CD-R virgen.", "speeds": []}
+        speeds = burner.speed_options(burner.write_speeds(drive))
+        if info.rewritable and not info.blank:
+            msg, ok = f"{info.kind} con música. Se puede borrar y volver a grabar.", True
+        elif not info.blank:
+            msg, ok = "El disco ya tiene algo grabado. Mete un CD-R virgen.", False
+        elif not info.writable_cd:
+            msg, ok = f"Hay un {info.kind}; para el coche usa un CD-R.", False
+        else:
+            mins = round(info.free_seconds / 60)
+            msg, ok = f"{info.kind} virgen de {mins} min ({round(info.free_bytes / 1e6)} MB). Se puede grabar.", True
+        return {"ok": ok, "message": msg, "speeds": speeds}
+
     def _drive(self, drive_id: str) -> burner.Drive | None:
         return next((d for d in self._drives if d.unique_id == drive_id), None)
 
@@ -303,13 +336,14 @@ class Api:
             return {"ok": False, "message": "Las canciones no caben en este disco."}
         return {"ok": True, "message": f"{info.kind} virgen en {drive}."}
 
-    def burn(self, number: int, drive_id: str, erase: bool = False, eject: bool = True):
+    def burn(self, number: int, drive_id: str, erase: bool = False, eject: bool = True, speed=None):
         disc, drive = self._disc(number), self._drive(drive_id)
         if not disc or not drive or not self._claim():
             return False
         self._burning = True
         audio = self._result.mode == "audio"
         name = self._col.name if self._col else APP_NAME
+        vel = int(speed if speed is not None else self._settings.burn_speed or 0) or None
 
         def prog(text, frac):
             self._emit("burn_progress", disc=number, text=text, frac=frac)
@@ -319,9 +353,9 @@ class Api:
                 if erase:
                     burner.erase(drive, prog)
                 if audio:
-                    burner.burn_audio(drive, [it.path for it in disc.items], prog, eject=bool(eject))
+                    burner.burn_audio(drive, [it.path for it in disc.items], prog, eject=bool(eject), speed=vel)
                 else:
-                    burner.burn_data(drive, disc.folder, name, prog, eject=bool(eject))
+                    burner.burn_data(drive, disc.folder, name, prog, eject=bool(eject), speed=vel)
                 self._burned.add(number)
                 col = self._col
                 if col:  # para reconocer el disco cuando se lea más adelante

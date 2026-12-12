@@ -705,3 +705,43 @@ def test_load_refused_while_busy(fake_env, monkeypatch):
     assert api._claim()
     r = api.load("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
     assert r["ok"] is False and "mientras" in r["error"]
+
+
+def test_speed_options_from_sectors():
+    # IMAPI2 da la velocidad en sectores por segundo; en CD, 1x = 75
+    assert burner.speed_options([3600, 1200, 600, 1200, 300]) == [
+        {"value": 300, "label": "4x"}, {"value": 600, "label": "8x"},
+        {"value": 1200, "label": "16x"}, {"value": 3600, "label": "48x"}]
+    assert burner.speed_options([]) == []
+
+
+def test_drive_status_reports_disc_and_speeds(monkeypatch, config_tmp):
+    from listacd import webapp
+    api = webapp.Api()
+    api._drives = [burner.Drive("id", "E:", "Grabadora")]
+    monkeypatch.setattr(burner, "media_info", lambda d: burner.MediaInfo(
+        True, kind="CD-R", blank=True, writable_cd=True, free_seconds=79.9 * 60, free_bytes=700_000_000))
+    monkeypatch.setattr(burner, "write_speeds", lambda d: [600, 1200])
+    r = api.drive_status("id")
+    assert r["ok"] and "CD-R virgen" in r["message"] and "80 min" in r["message"]
+    assert [s["label"] for s in r["speeds"]] == ["8x", "16x"]
+    monkeypatch.setattr(burner, "media_info", lambda d: burner.MediaInfo(False, message="Mete un CD-R virgen."))
+    r = api.drive_status("id")
+    assert not r["ok"] and r["message"] == "Mete un CD-R virgen."
+
+
+def test_burn_uses_chosen_speed(fake_env, monkeypatch, config_tmp):
+    from listacd import webapp
+    col, s, FakeMatcher = fake_env
+    monkeypatch.setattr(webapp.Settings, "load", classmethod(lambda cls: s))
+    api = webapp.Api()
+    api._col = col
+    api._result = core.run_job(col, s, matcher=FakeMatcher(), include={1})
+    api._drives = [burner.Drive("id", "E:", "Grabadora")]
+    vistos = []
+    monkeypatch.setattr(burner, "burn_audio", lambda *a, **k: vistos.append(k.get("speed")))
+    api.set_burn_speed(1200)
+    assert api.init()["settings"]["burnSpeed"] == 1200
+    assert api.burn(1, "id")
+    _esperar(api, "burn_done")
+    assert vistos == [1200]

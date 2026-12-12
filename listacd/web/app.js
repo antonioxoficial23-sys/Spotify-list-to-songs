@@ -12,6 +12,7 @@ const S = {
   decision: new Map(),    // id de duda → "todas" | índice de la versión elegida
   dudaAbierta: null,      // id de la duda decidida que se está cambiando
   discos: [], prepared: false, busy: false, burning: false, burned: new Set(),
+  burnSpeed: 0, velocidades: [], discoEstado: null, comprobando: false,
   status: {}, errors: {}, failed: [], burnDisc: 0, burnFrac: 0, burnText: "", t0: 0, done: 0, total: 0,
 };
 const TIPOS = {
@@ -319,8 +320,42 @@ function renderGrabadora() {
   $("drive").hidden = S.drives.length < 2;
   $("drive").disabled = S.busy;
   $("buscar").hidden = !sin;
-  $("expulsar-l").hidden = !S.canBurn || sin;
+  $("opc-grab").hidden = !S.canBurn || sin || !S.drivesLeidas;
   $("expulsar").disabled = S.busy;
+  $("comprobar").disabled = S.busy || S.comprobando;
+  $("comprobar").textContent = S.comprobando ? "Comprobando…" : "Comprobar el CD";
+  const est = $("disco-estado"), de = S.discoEstado;
+  est.textContent = S.comprobando ? "Mirando qué disco hay en la grabadora…"
+    : de ? de.message : "Mete un CD-R virgen y pulsa «Comprobar el CD».";
+  est.className = "disco-estado" + (de && !S.comprobando ? (de.ok ? " ok" : " mal") : "");
+  // Velocidades: las que dice la grabadora con el disco metido; si no se sabe, las habituales
+  const vel = S.velocidades.length ? S.velocidades : VELOCIDADES_TIPICAS;
+  const ops = [{ value: 0, label: "Automática" }, ...vel];
+  if (S.burnSpeed && !ops.some((o) => o.value === S.burnSpeed)) ops.push({ value: S.burnSpeed, label: `${Math.round(S.burnSpeed / 75)}x` });
+  $("velocidad").innerHTML = ops.map((o) => `<option value="${o.value}" ${o.value === S.burnSpeed ? "selected" : ""}>${esc(o.label)}</option>`).join("");
+  $("velocidad").disabled = S.busy;
+  $("como").innerHTML = (S.mode === "audio" ? [
+    "Cada canción va en su propia pista, en calidad CD (sin pasar por MP3).",
+    "Entre canción y canción queda una pausa de 2 segundos.",
+    "Al acabar, el disco se cierra para que lo lea cualquier radio. Ya no se le puede añadir nada.",
+  ] : [
+    "Se graba como disco de datos con los MP3 (320 kbps) y sus carpetas.",
+    "Los nombres y las etiquetas se ven en la pantalla de la radio.",
+    "Al acabar, el disco se cierra para que lo lea cualquier radio. Ya no se le puede añadir nada.",
+  ]).concat([
+    "Antes de grabar, ListaCD comprueba el disco y te pide confirmación.",
+    "Un CD-RW con música se puede borrar y volver a grabar (te lo pregunta antes).",
+  ]).map((t) => `<li>${t}</li>`).join("");
+}
+const VELOCIDADES_TIPICAS = [4, 8, 16, 24, 32, 48].map((x) => ({ value: x * 75, label: `${x}x` }));
+async function comprobar() {
+  const drive = unidad();
+  if (!drive || S.busy || S.comprobando) return;
+  S.comprobando = true; renderGrabadora();
+  try {
+    const r = await S.api.drive_status(drive);
+    S.discoEstado = r; if (r.speeds && r.speeds.length) S.velocidades = r.speeds;
+  } finally { S.comprobando = false; renderGrabadora(); }
 }
 const ORDEN = { Error: 0, Convirtiendo: 1, Descargando: 2, Buscando: 3 };
 const ACTIVA = { Convirtiendo: 1, Descargando: 1, Buscando: 1 };
@@ -413,6 +448,8 @@ function enlazarDiscos() {
   $("cambiar").addEventListener("click", () => { if (S.busy) return; S.prepared = false; S.burned.clear(); render(); });
   $("open-folder").addEventListener("click", () => S.api.open_folder());
   $("buscar").addEventListener("click", loadDrives);
+  $("comprobar").addEventListener("click", comprobar);
+  $("velocidad").addEventListener("change", async () => { S.burnSpeed = +$("velocidad").value; await S.api.set_burn_speed(S.burnSpeed); });
   $("discos").addEventListener("click", (ev) => { const b = ev.target.closest("[data-grabar]"); if (b) burn(+b.dataset.grabar); });
 }
 
@@ -447,6 +484,7 @@ async function loadDrives() {
   for (const d of S.drives) { const o = document.createElement("option"); o.value = d.id; o.textContent = d.name; sel.append(o); }
   if (S.drives.some((d) => d.id === prev)) sel.value = prev;
   render();
+  if (S.drives.length && !S.busy) comprobar();
 }
 const unidad = () => $("drive").value || (S.drives[0] && S.drives[0].id) || "";
 
@@ -510,9 +548,9 @@ async function burn(n) {
     if (!erase) return;
   } else if (!chk.ok) return tell("Todavía no se puede grabar", chk.message);
   if (!erase && !(await ask(`Grabar el CD ${n}`,
-    `${chk.message} Se grabarán ${canc(d.items.length)} (${minutos(d.seconds)} min). Tarda unos minutos; no cierres ListaCD mientras tanto.`,
+    `${chk.message} Se grabarán ${canc(d.items.length)} (${minutos(d.seconds)} min) a ${S.burnSpeed ? `${Math.round(S.burnSpeed / 75)}x` : "la velocidad que elija la grabadora"}${$("expulsar").checked ? " y se expulsará al terminar" : ""}. Tarda unos minutos; no cierres ListaCD mientras tanto.`,
     `Grabar el CD ${n}`))) return;
-  if (await S.api.burn(n, drive, erase, $("expulsar").checked)) {
+  if (await S.api.burn(n, drive, erase, $("expulsar").checked, S.burnSpeed)) {
     S.busy = S.burning = true; S.burnDisc = n; S.burnFrac = 0; S.burnText = "Preparando la grabación…";
     render();
   }
@@ -562,7 +600,7 @@ function onEvent(e) {
     case "burn_progress":
       S.burnFrac = e.frac; S.burnText = e.text; renderGrabar(); break;
     case "burn_done":
-      S.busy = S.burning = false; S.burned.add(e.disc); render();
+      S.busy = S.burning = false; S.burned.add(e.disc); S.discoEstado = null; render();
       tell(`CD ${e.disc} grabado`, e.more ? `Saca el disco, mete otro CD-R virgen y pulsa «Grabar CD ${e.disc + 1}».` : "Ya puedes llevártelo al coche.");
       break;
     case "burn_error":
@@ -596,6 +634,7 @@ async function start() {
   S.api = window.pywebview.api;
   const info = await S.api.init();
   S.mode = info.settings.mode; S.normalize = info.settings.normalize; S.canBurn = info.canBurn;
+  S.burnSpeed = info.settings.burnSpeed || 0;
   $("link-form").addEventListener("submit", load);
   $("add").addEventListener("click", () => load(null, true));
   $("read-disc").addEventListener("click", readDisc);

@@ -137,6 +137,39 @@ def media_info(drive: Drive) -> MediaInfo:
     return info
 
 
+SECTORES_1X = 75  # CD: 1x = 75 sectores por segundo
+
+
+def speed_options(sectors: list[int]) -> list[dict]:
+    """Velocidades de la grabadora como opciones «16x», de menor a mayor y sin repetir."""
+    out: dict[str, int] = {}
+    for v in sorted(int(x) for x in sectors or [] if int(x) > 0):
+        out.setdefault(f"{max(1, round(v / SECTORES_1X))}x", v)
+    return [{"value": v, "label": k} for k, v in out.items()]
+
+
+def write_speeds(drive: Drive) -> list[int]:
+    """Velocidades que admite la grabadora con el disco que tiene metido (sectores/s). [] si no se sabe."""
+    pythoncom, client = _com()
+    try:
+        rec = _recorder(client, drive.unique_id)
+        data = client.Dispatch("IMAPI2.MsftDiscFormat2Data")
+        data.Recorder = rec
+        return [int(v) for v in (data.SupportedWriteSpeeds or [])]
+    except Exception:
+        return []
+
+
+def _set_speed(fmt, speed: int | None, progress) -> None:
+    """Fija la velocidad pedida; si la grabadora no la acepta, sigue con la suya y lo dice."""
+    if not speed:
+        return
+    try:
+        fmt.SetWriteSpeed(int(speed), False)
+    except Exception:
+        progress(f"La grabadora no admite {round(speed / SECTORES_1X)}x; usa su velocidad.", 0.01)
+
+
 def erase(drive: Drive, progress: Callable[[str, float], None] = lambda text, frac: None) -> None:
     """Borrado rápido de un CD-RW (deja el disco virgen para volver a grabarlo)."""
     pythoncom, client = _com()
@@ -174,6 +207,7 @@ def burn_audio(
     wavs: list[Path],
     progress: Callable[[str, float], None] = lambda text, frac: None,
     eject: bool = True,
+    speed: int | None = None,
 ) -> None:
     pythoncom, client = _com()
     rec = _recorder(client, drive.unique_id)
@@ -183,6 +217,7 @@ def burn_audio(
     tao.Recorder = rec
     tao.ClientName = "ListaCD"
     tao.DoNotFinalizeMedia = False  # cerrar el disco: imprescindible para el coche
+    _set_speed(tao, speed, progress)
     try:
         tao.PrepareMedia()
     except pythoncom.com_error as exc:
@@ -234,6 +269,7 @@ def burn_data(
     volume_name: str,
     progress: Callable[[str, float], None] = lambda text, frac: None,
     eject: bool = True,
+    speed: int | None = None,
 ) -> None:
     pythoncom, client = _com()
     rec = _recorder(client, drive.unique_id)
@@ -241,6 +277,7 @@ def burn_data(
     data.Recorder = rec
     data.ClientName = "ListaCD"
     data.ForceMediaToBeClosed = True  # disco cerrado: lo lee cualquier radio
+    _set_speed(data, speed, progress)
     progress("Preparando la imagen del disco…", 0.02)
     try:
         image = build_data_image(client, folder, volume_name, rec)

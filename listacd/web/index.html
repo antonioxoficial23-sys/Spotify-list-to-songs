@@ -155,7 +155,18 @@
         <div class="grabadora num"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.5" y="5" width="15" height="8" rx="1.5"/><path d="M4 9.5h6"/><circle cx="13.5" cy="9.5" r=".8"/></svg><b id="grabadora"></b>
           <select id="drive" aria-label="Grabadora" hidden></select></div>
         <button type="button" class="b l" id="buscar" hidden>Buscar de nuevo</button>
-        <label class="casilla" id="expulsar-l"><input class="chk" type="checkbox" id="expulsar" checked>Expulsar el disco al terminar</label>
+        <div id="opc-grab">
+          <p class="disco-estado" id="disco-estado" role="status"></p>
+          <button type="button" class="b" id="comprobar">Comprobar el CD</button>
+          <label class="f-grab" for="velocidad">Velocidad de grabación</label>
+          <select id="velocidad"></select>
+          <p class="ayuda-grab">Más lenta es más segura y la leen mejor las radios antiguas. Recomendado: 16x o menos.</p>
+          <label class="casilla" id="expulsar-l"><input class="chk" type="checkbox" id="expulsar" checked>Expulsar el disco al terminar</label>
+          <details class="como">
+            <summary>¿Cómo se graba?</summary>
+            <ol id="como"></ol>
+          </details>
+        </div>
       </section>
     </aside>
   </main>

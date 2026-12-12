@@ -57,4 +57,14 @@ kbd{font:12px var(--f);padding:1px 5px;border:1px solid var(--borde);border-bott
 #v-discos .disco .primario{height:36px;padding:0 16px}
 #v-lista:not([data-estado=lista]) .pie{display:none}
 #v-lista #sec-dudas[hidden] + .sec{border-top:0;margin-top:0;padding-top:0}
+#v-discos #opc-grab{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+#v-discos #opc-grab .b{align-self:flex-start}
+#v-discos .disco-estado{margin:0;font-size:13px;color:var(--texto-2)}
+#v-discos .disco-estado.ok{color:var(--acento);font-weight:600}
+#v-discos .disco-estado.mal{color:var(--aviso);font-weight:600}
+#v-discos .f-grab{font-size:13px;font-weight:600;margin-top:4px}
+#v-discos #velocidad{height:34px;border:1px solid var(--borde);border-radius:var(--r-m);background:#fff;font:inherit;padding:0 8px;color:var(--texto)}
+#v-discos .ayuda-grab{margin:0;font-size:12.5px;color:var(--texto-2)}
+#v-discos .como summary{cursor:pointer;color:var(--acento);font-size:13px;font-weight:600}
+#v-discos .como ol{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--texto-2);line-height:1.5}
 #v-lista .duda-pie{display:flex;justify-content:space-between;align-items:center;gap:12px}

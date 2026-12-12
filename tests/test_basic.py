@@ -745,3 +745,55 @@ def test_burn_uses_chosen_speed(fake_env, monkeypatch, config_tmp):
     assert api.burn(1, "id")
     _esperar(api, "burn_done")
     assert vistos == [1200]
+
+
+class _FalsoTAO:
+    """Imita IMAPI2 Track-At-Once: casi todo exige haber llamado antes a PrepareMedia."""
+    def __init__(self):
+        object.__setattr__(self, "preparado", False)
+        object.__setattr__(self, "pistas", 0)
+        object.__setattr__(self, "velocidad", None)
+
+    def __setattr__(self, k, v):
+        if k == "DoNotFinalizeMedia" and not self.preparado:
+            raise _FalsoComError("La operación solicitada solo es válida cuando se ha preparado el medio.")
+        object.__setattr__(self, k, v)
+
+    def IsRecorderSupported(self, rec): return True
+    def PrepareMedia(self): object.__setattr__(self, "preparado", True)
+    def SetWriteSpeed(self, v, cav):
+        if not self.preparado:
+            raise _FalsoComError("no preparado")
+        object.__setattr__(self, "velocidad", v)
+    def AddAudioTrack(self, stream):
+        assert self.preparado
+        object.__setattr__(self, "pistas", self.pistas + 1)
+    def ReleaseMedia(self): object.__setattr__(self, "preparado", False)
+
+
+class _FalsoComError(Exception):
+    pass
+
+
+class _FalsoStream:
+    def __init__(self): self.n = 0
+    def Write(self, b): self.n += len(b)
+    def Seek(self, *a): pass
+
+
+def test_burn_audio_follows_imapi_order(monkeypatch, tmp_path):
+    import types
+    import wave
+    tao = _FalsoTAO()
+    falso_pc = types.SimpleNamespace(com_error=_FalsoComError, CreateStreamOnHGlobal=lambda *a: _FalsoStream())
+    falso_cliente = types.SimpleNamespace(Dispatch=lambda nombre: tao)
+    monkeypatch.setattr(burner, "_com", lambda: (falso_pc, falso_cliente))
+    monkeypatch.setattr(burner, "_recorder", lambda c, uid: object())
+    wavs = []
+    for n in range(2):
+        p = tmp_path / f"{n}.wav"
+        with wave.open(str(p), "wb") as w:
+            w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"\0" * 4 * 44100)
+        wavs.append(p)
+    burner.burn_audio(burner.Drive("id", "E:", "x"), wavs, eject=False, speed=1200)
+    assert tao.pistas == 2 and tao.velocidad == 1200

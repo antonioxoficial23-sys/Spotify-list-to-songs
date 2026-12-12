@@ -216,12 +216,16 @@ def burn_audio(
         raise BurnError("Esta grabadora no admite CD de audio.")
     tao.Recorder = rec
     tao.ClientName = "ListaCD"
-    tao.DoNotFinalizeMedia = False  # cerrar el disco: imprescindible para el coche
-    _set_speed(tao, speed, progress)
     try:
         tao.PrepareMedia()
     except pythoncom.com_error as exc:
         raise BurnError(f"No se pudo preparar el disco: {_com_msg(exc)}") from exc
+    # IMAPI2 solo deja cambiar estas opciones con el disco ya preparado
+    try:
+        tao.DoNotFinalizeMedia = False  # cerrar el disco: imprescindible para el coche
+    except pythoncom.com_error:
+        pass  # es el valor por defecto
+    _set_speed(tao, speed, progress)
     try:
         for n, wav in enumerate(wavs, 1):
             progress(f"Grabando pista {n} de {len(wavs)}…", (n - 1) / len(wavs))

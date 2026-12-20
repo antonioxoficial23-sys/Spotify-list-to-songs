@@ -12,7 +12,7 @@ import webbrowser
 from collections import deque
 from pathlib import Path
 
-from . import __version__, burner, caratula, cd, disc_reader, duplicados, history, spotify
+from . import __version__, burner, caratula, cd, downloader, disc_reader, duplicados, history, spotify
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
 from .core import JobResult, run_job
 from .downloader import safe_name
@@ -81,6 +81,7 @@ class Api:
         s = self._settings
         return {
             "version": __version__, "canBurn": burner.available(),
+            "browsers": [{"value": v, "name": n} for v, n in downloader.navegadores()],
             "settings": {"mode": s.mode, "normalize": s.normalize, "outputDir": s.output_dir,
                          "clientId": s.client_id, "hasSecret": bool(s.client_secret),
                          "cookies": s.cookies_browser, "workers": s.workers,
@@ -108,10 +109,19 @@ class Api:
             s.discogs_token = ""
         elif (data.get("discogsToken") or "").strip():
             s.discogs_token = data["discogsToken"].strip()
-        s.cookies_browser = data.get("cookies") or s.cookies_browser
+        if "cookies" in data:
+            s.cookies_browser = data.get("cookies") or ""
         s.workers = int(data.get("workers") or s.workers)
         s.save()
         return self.init()
+
+    def use_browser(self, valor: str):
+        """«Usar la sesión de Firefox y reintentar»: YouTube deja descargar a quien ya tiene sesión."""
+        if valor not in {n[0] for n in downloader._NAVEGADORES}:
+            return {"ok": False}
+        self._settings.cookies_browser = valor
+        self._settings.save()
+        return {"ok": True}
 
     def cache_info(self):
         return {"bytes": cache_size()}
@@ -218,7 +228,7 @@ class Api:
                 self._result = None if res.cancelled else res
                 self._emit("job_done", cancelled=res.cancelled, folder=str(res.folder),
                            discs=[_disc_dict(d) for d in res.discs],
-                           failed=[{"index": i, "reason": why} for i, _, why in res.failed])
+                           failed=[{"index": i, "reason": why, "blocked": i in res.blocked} for i, _, why in res.failed])
             except Exception as exc:
                 self._emit("job_error", message=str(exc))
             finally:

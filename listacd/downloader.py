@@ -12,6 +12,7 @@ Para no perder calidad:
 from __future__ import annotations
 
 import io
+import os
 import re
 from pathlib import Path
 
@@ -56,7 +57,57 @@ def safe_name(name: str, max_len: int = 150, ascii_cd: bool = False) -> str:
 
 
 class DownloadFailed(RuntimeError):
-    """YouTube no dejó descargar el audio con ningún cliente."""
+    """YouTube no dejó descargar el audio con ningún cliente.
+
+    `detail` guarda el error original de yt-dlp (para registro.txt) y `bloqueo` dice si YouTube
+    frenó la descarga (403 o «no eres un robot»), que suele arreglarse esperando o con la sesión del navegador.
+    """
+
+    def __init__(self, message: str, detail: str = "", bloqueo: bool = False):
+        super().__init__(message)
+        self.detail, self.bloqueo = detail, bloqueo
+
+
+def es_bloqueo(text: str) -> bool:
+    t = text.lower()
+    return any(x in t for x in ("403", "forbidden", "sign in", "not a bot", "confirm you", "429", "too many requests"))
+
+
+# Navegadores cuya sesión de YouTube puede usar yt-dlp. Firefox primero: Chrome y Edge cifran sus cookies
+# de una forma que yt-dlp a veces no puede leer. (valor, nombre, carpeta base, ruta dentro)
+_NAVEGADORES = [
+    ("firefox", "Firefox", "APPDATA", ("Mozilla", "Firefox", "Profiles")),
+    ("operagx", "Opera GX", "APPDATA", ("Opera Software", "Opera GX Stable")),
+    ("opera", "Opera", "APPDATA", ("Opera Software", "Opera Stable")),
+    ("edge", "Microsoft Edge", "LOCALAPPDATA", ("Microsoft", "Edge", "User Data")),
+    ("chrome", "Google Chrome", "LOCALAPPDATA", ("Google", "Chrome", "User Data")),
+    ("brave", "Brave", "LOCALAPPDATA", ("BraveSoftware", "Brave-Browser", "User Data")),
+]
+
+
+def _carpeta_navegador(base: str, partes) -> Path | None:
+    raiz = os.environ.get(base)
+    return Path(raiz, *partes) if raiz else None
+
+
+def navegadores() -> list[tuple[str, str]]:
+    """Navegadores instalados en este PC (valor para Ajustes, nombre para el usuario)."""
+    out = []
+    for valor, nombre, base, partes in _NAVEGADORES:
+        carpeta = _carpeta_navegador(base, partes)
+        if carpeta and carpeta.is_dir():
+            out.append((valor, nombre))
+    return out
+
+
+def cookie_spec(valor: str) -> tuple | None:
+    """Lo que yt-dlp espera en `cookiesfrombrowser`. Opera GX es Opera con otra carpeta."""
+    if not valor:
+        return None
+    if valor == "operagx":
+        carpeta = _carpeta_navegador("APPDATA", ("Opera Software", "Opera GX Stable"))
+        return ("opera", str(carpeta)) if carpeta else ("opera",)
+    return (valor,)
 
 
 # Si YouTube responde 403 con un cliente, a menudo funciona con otro. None = los de yt-dlp.
@@ -74,6 +125,9 @@ def _clean_partial(cache: Path, video_id: str) -> None:
 def explain_download_error(text: str) -> str:
     """Traduce los errores de yt-dlp a algo que el usuario pueda entender y resolver."""
     t = text.lower()
+    if "429" in t or "too many requests" in t:
+        return ("YouTube ha frenado las descargas por hacer muchas seguidas. Espera unos minutos y pulsa "
+                "«Reintentar», o usa la sesión de tu navegador.")
     if "403" in t or "forbidden" in t:
         return ("YouTube bloqueó la descarga (error 403). Pulsa «Reintentar»; si sigue fallando, "
                 "en Ajustes elige el navegador con el que entras en YouTube.")
@@ -115,7 +169,7 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
     if deno:
         base["js_runtimes"] = {"deno": {"path": deno}}
     if cookies_browser:
-        base["cookiesfrombrowser"] = (cookies_browser,)
+        base["cookiesfrombrowser"] = cookie_spec(cookies_browser)
 
     last = ""
     for n, clients in enumerate(CLIENT_ATTEMPTS):
@@ -137,13 +191,16 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
             if found:
                 return found[0]
             last = "yt-dlp no generó ningún archivo de audio"
-        except yt_dlp.utils.DownloadError as exc:
-            last = str(exc)
+        except Exception as exc:  # DownloadError, o no se pudo leer la sesión del navegador
+            last = str(exc) or type(exc).__name__
+            if cookies_browser and "cookie" in last.lower() and not isinstance(exc, yt_dlp.utils.DownloadError):
+                base.pop("cookiesfrombrowser", None)  # sesión ilegible (navegador abierto…): se sigue sin ella
+                last = f"No se pudo leer la sesión del navegador: {last}"
             low = last.lower()
             if "unavailable" in low or "private video" in low or "removed" in low:
                 break  # no se arregla cambiando de cliente
         _clean_partial(cache, match.video_id)
-    raise DownloadFailed(explain_download_error(last))
+    raise DownloadFailed(explain_download_error(last), detail=last, bloqueo=es_bloqueo(last))
 
 
 # --------------------------------------------------------------------------- audio

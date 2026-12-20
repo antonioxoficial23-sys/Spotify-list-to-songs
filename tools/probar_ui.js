@@ -87,6 +87,20 @@ caso("Carátula: «Pegar imagen» sin nada copiado explica qué hacer", "caratul
   await p.click('[data-pegar="back"]'); await sleep(200);
   return p.evaluate(() => document.getElementById("dlg-msg").open && /copiada/.test(document.getElementById("m-text").textContent));
 });
+caso("Si YouTube frena las descargas, se ve el motivo y se ofrece la sesión del navegador", "grabar", async (p) => {
+  await sleep(300);
+  const motivo = "YouTube pide verificar que no eres un robot.";
+  await p.evaluate((m) => onEvent({ type: "job_done", cancelled: false, folder: "", discs: S.discos,
+    failed: [2, 3, 4].map((index) => ({ index, reason: m, blocked: true })) }), motivo);
+  await sleep(150);
+  const ok = await p.evaluate(() => !document.getElementById("sesion").hidden && /Todas: YouTube pide/.test(document.getElementById("faltan").textContent)
+    && document.getElementById("nav").options.length === 2);
+  let pidio = null;
+  await p.evaluate(() => { window.__start = S.api.start; S.api.start = async () => { window.__reint = true; return true; }; });
+  await p.selectOption("#nav", "operagx"); await p.click("#usar-nav"); await sleep(150);
+  pidio = await p.evaluate(() => window.__reint === true && S.cookies === "operagx");
+  return ok && pidio;
+});
 caso("Las flechas del teclado recorren las tres pestañas", "lista", async (p) => {
   await p.focus("#tab-lista"); await p.keyboard.press("ArrowLeft"); await sleep(150);
   const a = await p.evaluate(() => S.pestaña);

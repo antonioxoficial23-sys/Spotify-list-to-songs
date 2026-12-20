@@ -134,7 +134,10 @@
         <div class="tipo-grab" id="tipo-grab"><span id="tipo-grab-t"></span>
           <button type="button" class="btn" id="otro-tipo"></button></div>
         <ol class="caja discos num" id="discos" aria-label="Discos"></ol>
-        <div class="aviso" role="status" id="faltan-caja" hidden><p id="faltan"></p><button type="button" class="btn" id="reintentar">Reintentar</button></div>
+        <div class="aviso" role="status" id="faltan-caja" hidden><p id="faltan"></p>
+          <span class="acciones-faltan"><span id="sesion" hidden><label class="sr" for="nav">Navegador</label>
+            <select id="nav"></select><button type="button" class="btn" id="usar-nav">Usar su sesión y reintentar</button></span>
+          <button type="button" class="btn" id="reintentar">Reintentar</button></span></div>
       </section>
     </div>
 
@@ -281,7 +284,7 @@
     <label class="quitar" id="s-discogs-quitar-l" hidden><input type="checkbox" id="s-discogs-quitar">Quitar la clave guardada</label>
     <h3>Si YouTube pide verificación</h3>
     <label class="f">Usar la sesión de este navegador
-      <select id="s-cookies"><option value="">Ninguno</option><option>firefox</option><option>chrome</option><option>edge</option><option>brave</option><option>opera</option></select>
+      <select id="s-cookies"><option value="">Ninguno</option><option>firefox</option><option>chrome</option><option>edge</option><option>brave</option><option>opera</option><option value="operagx">Opera GX</option></select>
     </label>
     <label class="f">Canciones a la vez
       <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>

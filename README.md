@@ -126,8 +126,11 @@ Es la mejor calidad que se puede obtener sin acceso al audio original de Spotify
 ## Si algo falla
 
 - **«No se encontró en YouTube Music»**: la canción queda anotada en `canciones_no_encontradas.txt`.
-- **YouTube pide verificación o no descarga**: en Ajustes elige el navegador donde tienes sesión de
-  YouTube abierta (Firefox es el que mejor funciona) para usar sus cookies.
+- **YouTube frena las descargas** (pasa al bajar muchas seguidas): ListaCD vuelve a intentar las que
+  fallan al final, de una en una. Si aun así faltan, el aviso «Faltan…» ofrece **Usar su sesión y
+  reintentar** con un navegador de tu PC donde entres en YouTube (Firefox es el que mejor funciona;
+  también Opera GX, Edge, Chrome…). Se puede cambiar en Ajustes.
+- **Para pedir ayuda**: en la carpeta del disco, `registro.txt` guarda el error exacto de cada canción.
 - **Error al grabar**: prueba otra marca de CD-R (Verbatim suele ir muy bien). Para CD de audio,
   también puedes grabar el archivo `Disco N.cue` con [ImgBurn](https://www.imgburn.com/) (gratis,
   «Write image file to disc»), que además graba los títulos como CD-Text.

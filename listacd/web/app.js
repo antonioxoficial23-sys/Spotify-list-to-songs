@@ -13,6 +13,7 @@ const S = {
   decision: new Map(),    // id de duda → "todas" | índice de la versión elegida
   dudaAbierta: null,      // id de la duda decidida que se está cambiando
   discos: [], prepared: false, busy: false, burning: false, burned: new Set(),
+  browsers: [], cookies: "", blocked: new Set(),
   burnSpeed: 0, velocidades: [], discoEstado: null, comprobando: false,
   // carátula: estado vacia | buscando | error | lista; auto = lista y disco ya buscados solos
   cov: { estado: "vacia", fronts: [], backs: [], fi: 0, bi: 0, warnings: [], auto: null, rellenada: null, error: "" },
@@ -363,7 +364,7 @@ async function comprobar() {
     S.discoEstado = r; if (r.speeds && r.speeds.length) S.velocidades = r.speeds;
   } finally { S.comprobando = false; renderGrabadora(); }
 }
-const ORDEN = { Error: 0, Convirtiendo: 1, Descargando: 2, Buscando: 3 };
+const ORDEN = { Error: 0, Esperando: 1, Convirtiendo: 2, Descargando: 3, Buscando: 4 };
 const ACTIVA = { Convirtiendo: 1, Descargando: 1, Buscando: 1 };
 function renderPreparando() {
   const listas = [], pend = [], fuera = new Set(excluidas());
@@ -371,7 +372,7 @@ function renderPreparando() {
     const i = k + 1; if (fuera.has(i)) return;
     (S.status[i] === "Lista" ? listas : pend).push(i);
   });
-  pend.sort((a, b) => (ORDEN[S.status[a]] ?? 4) - (ORDEN[S.status[b]] ?? 4) || a - b);
+  pend.sort((a, b) => (ORDEN[S.status[a]] ?? 5) - (ORDEN[S.status[b]] ?? 5) || a - b);
   const total = S.total || listas.length + pend.length;
   $("h-prep").textContent = `Preparando las canciones: ${S.done} de ${total}.`;
   const left = S.done ? (Date.now() - S.t0) / S.done * (total - S.done) / 1000 : 0;
@@ -379,10 +380,10 @@ function renderPreparando() {
   $("prog-b").setAttribute("aria-valuemax", total); $("prog-b").setAttribute("aria-valuenow", S.done);
   $("prog-b").firstChild.style.width = `${(S.done / Math.max(1, total)) * 100}%`;
   const fila = (i) => {
-    const e = S.status[i], t = pista(i), fallo = e === "Error", act = ACTIVA[e];
-    const txt = fallo ? "Falló" : act ? `${e}…` : "En espera";
+    const e = S.status[i], t = pista(i), fallo = e === "Error", act = ACTIVA[e], espera = e === "Esperando";
+    const txt = fallo ? "Falló" : espera ? "Se reintentará" : act ? `${e}…` : "En espera";
     return `<li class="${fallo ? "fallo" : act ? "ahora" : ""}"><span class="n">${i}</span>
-      <span class="t">${esc(t.title)} <em>· ${esc(t.artist)}</em>${fallo && S.errors[i] ? `<span class="motivo">${esc(S.errors[i])}</span>` : ""}</span>
+      <span class="t">${esc(t.title)} <em>· ${esc(t.artist)}</em>${(fallo || espera) && S.errors[i] ? `<span class="motivo">${esc(S.errors[i])}</span>` : ""}</span>
       <span class="est ${fallo ? "fallo" : act ? "activa" : ""}"><i aria-hidden="true"></i>${txt}</span></li>`;
   };
   $("canc").innerHTML = pend.map(fila).join("");
@@ -430,7 +431,22 @@ function renderGrabar() {
   $("faltan-caja").hidden = !nf;
   if (nf) {
     const nombres = S.failed.slice(0, 3).map((i) => `«${pista(i).title}»`).join(", ");
-    $("faltan").textContent = `${nf === 1 ? "Falta 1 canción" : `Faltan ${nf} canciones`}: ${nombres}${nf > 3 ? "…" : ""}. ${nf === 1 ? S.errors[S.failed[0]] || "" : ""}`.trim();
+    // El motivo más repetido, siempre a la vista (registro.txt guarda el error exacto de cada una)
+    const cuenta = new Map();
+    for (const i of S.failed) { const m = S.errors[i] || ""; cuenta.set(m, (cuenta.get(m) || 0) + 1); }
+    let [motivo, veces] = [...cuenta].sort((a, b) => b[1] - a[1])[0];
+    // Si YouTube las ha frenado, su sesión en un navegador de este PC suele bastar
+    const bloqueadas = S.failed.some((i) => S.blocked.has(i));
+    $("sesion").hidden = !(bloqueadas && S.browsers.length);
+    if (!$("sesion").hidden) motivo = motivo.replace(/ En Ajustes.*$/, "")
+      + " Elige el navegador en el que entras en YouTube y pulsa «Usar su sesión y reintentar».";
+    $("faltan").textContent = `${nf === 1 ? "Falta 1 canción" : `Faltan ${nf} canciones`}: ${nombres}${nf > 3 ? "…" : "."} `
+      + (motivo ? `${nf > 1 && veces > 1 ? (veces === nf ? "Todas: " : `${veces} de ellas: `) : ""}${motivo}` : "");
+    if (!$("sesion").hidden && $("nav").options.length !== S.browsers.length) {
+      $("nav").replaceChildren(...S.browsers.map((b) => Object.assign(document.createElement("option"), { value: b.value, textContent: b.name })));
+      if (S.browsers.some((b) => b.value === S.cookies)) $("nav").value = S.cookies;
+    }
+    $("usar-nav").disabled = $("nav").disabled = S.busy;
     $("reintentar").textContent = nf === 1 ? "Reintentar" : `Reintentar las ${nf}`;
     $("reintentar").disabled = S.busy;
   }
@@ -452,6 +468,10 @@ function enlazarDiscos() {
   });
   $("prepare").addEventListener("click", prepare);
   $("reintentar").addEventListener("click", prepare);
+  $("usar-nav").addEventListener("click", async () => {
+    const r = await S.api.use_browser($("nav").value);
+    if (r.ok) { S.cookies = $("nav").value; prepare(); }
+  });
   $("cancel").addEventListener("click", () => {
     S.api.cancel(); $("pie-prep").dataset.cancelando = "1";
     $("pie-prep").textContent = "Cancelando: se terminan las canciones en curso…";
@@ -736,6 +756,7 @@ function onEvent(e) {
       if (e.cancelled) { render(); break; }
       S.discos = e.discs; S.prepared = true;
       S.failed = e.failed.map((f) => f.index);
+      S.blocked = new Set(e.failed.filter((f) => f.blocked).map((f) => f.index));
       for (const f of e.failed) S.errors[f.index] = f.reason;
       render(); loadDrives(); break;
     case "job_error":
@@ -777,6 +798,7 @@ async function openSettings() {
     await S.api.save_settings({ outputDir: $("s-out").value, clientId: $("s-id").value, clientSecret: $("s-secret").value,
       cookies: $("s-cookies").value, workers: $("s-workers").value,
       discogsToken: $("s-discogs").value, discogsClear: $("s-discogs-quitar").checked });
+    S.cookies = $("s-cookies").value;
   }, { once: true });
 }
 function showCache(bytes) { $("s-cache").textContent = `Audios guardados para no volver a descargarlos: ${Math.round(bytes / 1e6)} MB`; }
@@ -787,6 +809,7 @@ async function start() {
   const info = await S.api.init();
   S.mode = info.settings.mode; S.normalize = info.settings.normalize; S.canBurn = info.canBurn;
   S.burnSpeed = info.settings.burnSpeed || 0;
+  S.browsers = info.browsers || []; S.cookies = info.settings.cookies || "";
   $("link-form").addEventListener("submit", load);
   $("add").addEventListener("click", () => load(null, true));
   $("read-disc").addEventListener("click", readDisc);

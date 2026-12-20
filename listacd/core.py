@@ -21,8 +21,10 @@ from .downloader import (
 from .matcher import Match, Matcher
 
 # Estados que se envían a la interfaz para cada canción
-SEARCHING, DOWNLOADING, CONVERTING, DONE, FAILED = (
-    "Buscando", "Descargando", "Convirtiendo", "Lista", "Error")
+SEARCHING, DOWNLOADING, CONVERTING, DONE, FAILED, WAITING = (
+    "Buscando", "Descargando", "Convirtiendo", "Lista", "Error", "Esperando")
+# Antes del segundo intento de las descargas que YouTube frenó (segundos)
+RETRY_PAUSE = 20
 
 
 @dataclass
@@ -41,6 +43,7 @@ class JobResult:
     mode: str
     discs: list[cd.Disc] = field(default_factory=list)
     failed: list[tuple[int, str, str]] = field(default_factory=list)
+    blocked: set[int] = field(default_factory=set)  # fallidas porque YouTube frenó la descarga
     cancelled: bool = False
 
 
@@ -248,26 +251,57 @@ def run_job(
 
     log(f"Preparando «{col.name}» ({total} canciones) en {folder}")
     done = 0
+    registro: list[str] = []  # error exacto de cada fallo (registro.txt)
+    otra_vez: list[tuple[int, spotify.Track]] = []
+
+    def fallo(i: int, t: spotify.Track, exc: Exception):
+        msg = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
+        result.failed.append((i, f"{t.artist} - {t.title}", msg))
+        if getattr(exc, "bloqueo", False):
+            result.blocked.add(i)
+        registro.append(f"{i}. {t.artist} - {t.title}\n   {msg}\n   {getattr(exc, 'detail', '') or repr(exc)}")
+        on_event(Event("track", index=i, status=FAILED, text=msg))
+        log(f"✗ {t.artist} - {t.title}: {msg}")
+
     with ThreadPoolExecutor(max_workers=max(1, settings.workers)) as pool:
         futures = {pool.submit(process, i, t): (i, t) for i, t in selected}
         try:
             for fut in as_completed(futures):
                 i, t = futures[fut]
-                done += 1
                 try:
                     items[i] = fut.result()
                     on_event(Event("track", index=i, status=DONE))
                 except Cancelled:
                     pass
+                except DownloadFailed:
+                    # YouTube suele frenar tras muchas descargas seguidas: se reintenta al final, sin prisas
+                    otra_vez.append((i, t))
+                    on_event(Event("track", index=i, status=WAITING,
+                                   text="YouTube ha frenado la descarga. Se volverá a intentar al final."))
+                    continue
                 except Exception as exc:
-                    msg = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
-                    result.failed.append((i, f"{t.artist} - {t.title}", msg))
-                    on_event(Event("track", index=i, status=FAILED, text=msg))
-                    log(f"✗ {t.artist} - {t.title}: {msg}")
+                    fallo(i, t, exc)
+                done += 1
                 on_event(Event("progress", done=done, total=total))
         finally:
             if cancel.is_set():
                 pool.shutdown(cancel_futures=True)
+
+    if otra_vez and not cancel.is_set():
+        log(f"Reintentando {len(otra_vez)} descargas que YouTube frenó, de una en una…")
+        cancel.wait(RETRY_PAUSE)
+        for i, t in sorted(otra_vez):
+            if cancel.is_set():
+                break
+            try:
+                items[i] = process(i, t)
+                on_event(Event("track", index=i, status=DONE))
+            except Cancelled:
+                break
+            except Exception as exc:
+                fallo(i, t, exc)
+            done += 1
+            on_event(Event("progress", done=done, total=total))
 
     if cancel.is_set():
         result.cancelled = True
@@ -347,6 +381,11 @@ def run_job(
     shutil.rmtree(old_dir, ignore_errors=True)  # lo que no se reutilizó
     (folder / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
+    (folder / "registro.txt").unlink(missing_ok=True)
+    if registro:
+        (folder / "registro.txt").write_text(
+            "Canciones que no se pudieron preparar y el error exacto (para pedir ayuda):\n\n"
+            + "\n\n".join(registro) + "\n", encoding="utf-8")
     if result.failed:
         (folder / "canciones_no_encontradas.txt").write_text(
             "\n".join(f"{i}. {name}  →  {why}" for i, name, why in sorted(result.failed)) + "\n",

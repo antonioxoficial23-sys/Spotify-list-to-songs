@@ -313,8 +313,13 @@ class Api:
         if not info.present:
             return {"ok": False, "message": info.message or "No hay disco. Mete un CD-R virgen.", "speeds": []}
         speeds = burner.speed_options(burner.write_speeds(drive))
-        if info.rewritable and not info.blank:
-            msg, ok = f"{info.kind} con música. Se puede borrar y volver a grabar.", True
+        audio = (self._result.mode if self._result else self._settings.mode) == "audio"
+        if info.rewritable and not info.blank and audio and not info.writable_cd:
+            msg, ok = f"Hay un {info.kind} grabado; para un CD de audio usa un CD-R (o un CD-RW).", False
+        elif info.rewritable and not info.blank:
+            con = {"audio": "con música", "mp3": "con canciones MP3",
+                   "datos": "con datos grabados (archivos)"}.get(info.contenido, "ya grabado")
+            msg, ok = f"{info.kind} {con}. Se puede borrar y volver a grabar.", True
         elif not info.blank:
             msg, ok = "El disco ya tiene algo grabado. Mete un CD-R virgen.", False
         elif not info.writable_cd:
@@ -340,8 +345,16 @@ class Api:
         if not info.present:
             return {"ok": False, "message": info.message or "Mete un CD-R virgen en la grabadora."}
         if not info.blank and info.rewritable:
+            if audio and not info.writable_cd:  # p. ej. un DVD-RW: tras borrarlo tampoco serviría
+                return {"ok": False, "message": f"Hay un {info.kind}. Los CD de audio necesitan un CD-R "
+                                                "(o un CD-RW); no se ha borrado nada."}
+            aviso = (" Si lo borras, se perderán los archivos que tiene." if info.contenido in ("datos", "")
+                     else "")
+            if not info.writable_cd:
+                aviso += " Ojo: muchas radios de coche no leen DVD."
             return {"ok": False, "erasable": True,
-                    "message": f"El {info.kind} ya tiene música. Se puede borrar y grabar este disco en su lugar."}
+                    "message": f"{burner.que_tiene(info.kind, info.contenido)} Se puede borrar y grabar "
+                               f"este disco en su lugar.{aviso}"}
         if not info.blank:
             return {"ok": False, "message": "El disco ya está grabado y no se puede añadir nada más "
                                             "(si no, la radio no podría leerlo). Mete un CD-R virgen."}
@@ -369,6 +382,13 @@ class Api:
         def job():
             try:
                 if erase:
+                    # se vuelve a mirar justo antes de borrar: pueden haber cambiado el disco
+                    info = burner.media_info(drive)
+                    if not info.rewritable:
+                        raise burner.BurnError("El disco no es regrabable y no se puede borrar; no se ha tocado")
+                    if audio and not info.writable_cd:
+                        raise burner.BurnError(f"Hay un {info.kind}: los CD de audio necesitan un CD-R o un "
+                                               "CD-RW. No se ha borrado nada")
                     burner.erase(drive, prog)
                 if audio:
                     burner.burn_audio(drive, [it.path for it in disc.items], prog, eject=bool(eject), speed=vel)

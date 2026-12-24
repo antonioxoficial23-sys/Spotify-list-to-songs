@@ -8,7 +8,9 @@ Todas las funciones deben llamarse desde un mismo hilo; cada una inicializa COM.
 
 from __future__ import annotations
 
+import math
 import sys
+import threading
 import time
 import wave
 from dataclasses import dataclass
@@ -53,6 +55,39 @@ class MediaInfo:
     free_bytes: int = 0
     message: str = ""
     rewritable: bool = False  # CD-RW: se puede borrar y volver a grabar
+    contenido: str = ""  # si no está vacío: "audio", "mp3", "datos" o "" (no se sabe)
+
+
+_AUDIO_EXT = {".mp3", ".wma", ".m4a", ".aac", ".flac", ".ogg", ".wav"}
+
+
+def contenido_disco(raiz: Path, limite: int = 300) -> str:
+    """Qué hay grabado en el disco montado en `raiz`: "audio" (pistas .cda), "mp3", "datos" o ""."""
+    try:
+        if not raiz.exists():
+            return ""
+        visto = ""
+        for n, p in enumerate(raiz.rglob("*")):
+            if n >= limite:
+                break
+            if not p.is_file():
+                continue
+            ext = p.suffix.lower()
+            if ext == ".cda":
+                return "audio"
+            if ext in _AUDIO_EXT:
+                visto = "mp3"
+            elif not visto:
+                visto = "datos"
+        return visto
+    except OSError:
+        return ""
+
+
+def que_tiene(kind: str, contenido: str) -> str:
+    """«El CD-RW ya tiene música.» / «… tiene datos grabados (archivos).»"""
+    return f"El {kind} " + {"audio": "ya tiene música", "mp3": "tiene canciones MP3",
+                            "datos": "tiene datos grabados (archivos)"}.get(contenido, "ya tiene algo grabado") + "."
 
 
 def available() -> bool:
@@ -109,13 +144,20 @@ def media_info(drive: Drive) -> MediaInfo:
             return MediaInfo(False, message="Esta unidad no puede grabar.")
         data.Recorder = rec
         if not data.IsCurrentMediaSupported(rec):
-            # Un CD-RW ya grabado y cerrado no admite más datos, pero sí borrarse
+            # Un regrabable ya grabado y cerrado no admite más datos, pero sí borrarse.
+            # El tipo se pregunta (puede ser un DVD-RW) y se mira qué tiene: música o archivos.
             try:
                 er = client.Dispatch("IMAPI2.MsftDiscFormat2Erase")
                 er.Recorder = rec
                 if er.IsCurrentMediaSupported(rec):
-                    return MediaInfo(True, kind="CD-RW", blank=False, writable_cd=True, rewritable=True,
-                                     message="El CD-RW ya tiene música.")
+                    try:
+                        tipo = int(er.CurrentPhysicalMediaType)
+                    except Exception:
+                        tipo = 0
+                    nombre = MEDIA_NAMES.get(tipo, "Disco") if tipo else "disco regrabable"
+                    contenido = contenido_disco(Path(drive.letter + "\\")) if drive.letter else ""
+                    return MediaInfo(True, kind=nombre, blank=False, writable_cd=tipo in CD_WRITABLE,
+                                     rewritable=True, contenido=contenido, message=que_tiene(nombre, contenido))
             except pythoncom.com_error:
                 pass
             return MediaInfo(False, message="No hay disco, o el que hay ya está grabado y cerrado. "
@@ -131,7 +173,11 @@ def media_info(drive: Drive) -> MediaInfo:
         free_seconds=free_sectors / 75.0, rewritable=kind in REWRITABLE,
     )
     if not blank:
-        info.message = "El disco no está vacío."
+        if info.rewritable:
+            info.contenido = contenido_disco(Path(drive.letter + "\\")) if drive.letter else ""
+            info.message = que_tiene(info.kind, info.contenido)
+        else:
+            info.message = "El disco no está vacío."
     elif kind not in CD_WRITABLE:
         info.message = f"Hay un {info.kind}; para el coche usa un CD-R."
     return info
@@ -202,6 +248,70 @@ def _hglobal_stream(pythoncom, wav_path: Path):
     return stream
 
 
+_REPREPARAR = "Vuelve a preparar los discos (pestaña «2. Discos», «Preparar») y graba otra vez."
+
+
+def validar_wavs(wavs: list[Path]) -> float:
+    """Comprueba TODOS los WAV antes de tocar el disco. Devuelve la duración total (s).
+
+    Un archivo que falte, esté bloqueado o no sea audio de CD a mitad de la grabación dejaría
+    el CD-R cerrado con medio disco; así se avisa antes y el CD sigue virgen.
+    """
+    if not wavs:
+        raise BurnError("No hay canciones que grabar. " + _REPREPARAR)
+    total = 0.0
+    for n, path in enumerate(wavs, 1):
+        path = Path(path)
+        def mal(problema: str, final: str = _REPREPARAR) -> BurnError:
+            return BurnError(f"La canción {n} {problema} («{path.name}»). {final}")
+        if not path.is_file():
+            raise BurnError(f"Falta la canción {n} en la carpeta del disco («{path.name}»). {_REPREPARAR}")
+        try:
+            if path.stat().st_size == 0:
+                raise mal("está vacía")
+            with wave.open(str(path), "rb") as w:
+                formato = (w.getnchannels(), w.getsampwidth(), w.getframerate())
+                frames = w.getnframes()
+        except BurnError:
+            raise
+        except PermissionError as exc:
+            raise mal("está abierta en otro programa (¿un reproductor o el antivirus?)",
+                      "Ciérralo y vuelve a pulsar «Grabar».") from exc
+        except (OSError, EOFError, wave.Error) as exc:
+            raise mal("está dañada y no se puede leer") from exc
+        if formato != (2, 2, 44100):
+            raise mal("no es audio de CD (16 bits, 44,1 kHz, estéreo)")
+        if frames <= 0:
+            raise mal("no tiene sonido")
+        total += frames / 44100
+    return total
+
+
+def validar_carpeta_mp3(folder: Path) -> int:
+    """Comprueba la carpeta de un CD MP3 antes de grabar. Devuelve los bytes de sus canciones."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise BurnError(f"No se encuentra la carpeta «{folder.name}». {_REPREPARAR}")
+    mp3s = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".mp3")
+    if not mp3s:
+        raise BurnError(f"En la carpeta «{folder.name}» no hay ninguna canción. {_REPREPARAR}")
+    total = 0
+    for p in mp3s:
+        try:
+            size = p.stat().st_size
+            if size == 0:
+                raise BurnError(f"La canción «{p.name}» está vacía. {_REPREPARAR}")
+            with open(p, "rb") as f:
+                f.read(1)
+        except PermissionError as exc:
+            raise BurnError(f"La canción «{p.name}» está abierta en otro programa. "
+                            "Ciérralo y vuelve a pulsar «Grabar».") from exc
+        except OSError as exc:
+            raise BurnError(f"No se puede leer «{p.name}». {_REPREPARAR}") from exc
+        total += size
+    return total
+
+
 def burn_audio(
     drive: Drive,
     wavs: list[Path],
@@ -209,6 +319,7 @@ def burn_audio(
     eject: bool = True,
     speed: int | None = None,
 ) -> None:
+    validar_wavs(wavs)  # antes de nada: si algo falla, el disco no se toca
     pythoncom, client = _com()
     rec = _recorder(client, drive.unique_id)
     tao = client.Dispatch("IMAPI2.MsftDiscFormat2TrackAtOnce")
@@ -235,6 +346,10 @@ def burn_audio(
         progress("Cerrando el disco…", 0.99)
     except pythoncom.com_error as exc:
         raise BurnError(f"Error al grabar: {_com_msg(exc)}") from exc
+    except BurnError:
+        raise
+    except (OSError, EOFError, wave.Error) as exc:  # un archivo que desaparece justo ahora
+        raise BurnError(f"No se pudo leer una canción mientras se grababa ({exc}). {_REPREPARAR}") from exc
     finally:
         try:
             tao.ReleaseMedia()
@@ -267,6 +382,41 @@ def build_data_image(client, folder: Path, volume_name: str, rec=None):
     return fsi.CreateResultImage()
 
 
+TICK_ESTIMADO = 2.0      # cada cuánto se actualiza la estimación por tiempo (s)
+VELOCIDAD_SUPUESTA = 1200  # 16x en sectores/s, si no se sabe la de la grabadora
+ARRANQUE_S = 30.0        # calibrar, preparar y cerrar el disco
+_ACCION_ESCRIBIENDO, _ACCION_CERRANDO, _ACCION_HECHO = 4, 5, 6
+
+
+def _minutos(segundos: float) -> int:
+    return max(1, math.ceil(segundos / 60))
+
+
+def texto_estimado(transcurrido: float, total: float) -> tuple[str, float]:
+    """Progreso estimado por tiempo cuando la grabadora no informa (nunca pasa del 95 %)."""
+    quedan = total - transcurrido
+    if quedan <= 0:
+        return "Terminando de grabar… (no se ha colgado).", 0.95
+    frac = 0.05 + 0.9 * min(1.0, transcurrido / total) if total > 0 else 0.05
+    return f"Grabando… quedan unos {_minutos(quedan)} min (no se ha colgado).", min(0.95, frac)
+
+
+def _texto_evento(args) -> tuple[str, float] | None:
+    """Texto y fracción a partir del evento Update de IMAPI2 (IDiscFormat2DataEventArgs)."""
+    accion = int(args.CurrentAction)
+    if accion == _ACCION_ESCRIBIENDO:
+        total = max(1, int(args.SectorCount))
+        hecho = min(1.0, max(0.0, (int(args.LastWrittenLba) - int(args.StartLba)) / total))
+        quedan = int(args.RemainingTime or 0)
+        resto = f" (quedan unos {_minutos(quedan)} min)" if quedan > 0 else ""
+        return f"Grabando… {round(hecho * 100)} %{resto}", 0.05 + 0.9 * hecho
+    if accion == _ACCION_CERRANDO:
+        return "Cerrando el disco… (puede tardar un par de minutos)", 0.97
+    if accion == _ACCION_HECHO:
+        return None
+    return "Preparando la grabadora…", 0.05
+
+
 def burn_data(
     drive: Drive,
     folder: Path,
@@ -275,18 +425,66 @@ def burn_data(
     eject: bool = True,
     speed: int | None = None,
 ) -> None:
+    validar_carpeta_mp3(folder)  # antes de tocar el disco
     pythoncom, client = _com()
     rec = _recorder(client, drive.unique_id)
-    data = client.Dispatch("IMAPI2.MsftDiscFormat2Data")
+
+    # El progreso nunca retrocede: llegan a la vez los eventos de IMAPI2 y la estimación por tiempo
+    cerrojo, ultimo = threading.Lock(), {"frac": 0.0, "evento": 0.0}
+
+    def avisar(texto: str, frac: float, evento: bool = False) -> None:
+        with cerrojo:
+            if evento:
+                ultimo["evento"] = time.monotonic()
+            frac = max(frac, ultimo["frac"])
+            ultimo["frac"] = frac
+        progress(texto, frac)
+
+    class Eventos:  # DDiscFormat2DataEvents: win32com llama a OnUpdate durante Write()
+        def OnUpdate(self, objeto, args):
+            try:
+                if not hasattr(args, "CurrentAction"):
+                    args = client.Dispatch(args)
+                res = _texto_evento(args)
+                if res:
+                    avisar(*res, evento=True)
+            except Exception:
+                pass
+
+    try:
+        data = client.DispatchWithEvents("IMAPI2.MsftDiscFormat2Data", Eventos)
+    except Exception:  # sin eventos (p. ej. falta la biblioteca de tipos): queda la estimación
+        data = client.Dispatch("IMAPI2.MsftDiscFormat2Data")
     data.Recorder = rec
     data.ClientName = "ListaCD"
     data.ForceMediaToBeClosed = True  # disco cerrado: lo lee cualquier radio
     _set_speed(data, speed, progress)
-    progress("Preparando la imagen del disco…", 0.02)
+    avisar("Preparando la imagen del disco…", 0.02)
     try:
         image = build_data_image(client, folder, volume_name, rec)
-        progress("Grabando…", 0.05)
-        data.Write(image.ImageStream)
+        try:
+            sectores = int(image.TotalBlocks)
+        except Exception:
+            sectores = 0
+        por_segundo = int(speed or 0) or VELOCIDAD_SUPUESTA
+        total_s = sectores / por_segundo + ARRANQUE_S
+        avisar(f"Grabando… tarda unos {_minutos(total_s)} min (no se ha colgado).", 0.05)
+        parar = threading.Event()
+        inicio = time.monotonic()
+
+        def estimar():  # solo calcula y avisa: no toca COM (eso es del hilo que graba)
+            while not parar.wait(TICK_ESTIMADO):
+                if time.monotonic() - ultimo["evento"] < 10:
+                    continue  # la grabadora ya informa de verdad
+                avisar(*texto_estimado(time.monotonic() - inicio, total_s))
+
+        hilo = threading.Thread(target=estimar, daemon=True)
+        hilo.start()
+        try:
+            data.Write(image.ImageStream)
+        finally:
+            parar.set()
+            hilo.join(timeout=1)
     except pythoncom.com_error as exc:
         raise BurnError(f"Error al grabar: {_com_msg(exc)}") from exc
     progress("¡Disco grabado!", 1.0)

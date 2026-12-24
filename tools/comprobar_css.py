@@ -54,10 +54,13 @@ def problemas() -> list[str]:
                 out.append(f"{nombre}: color suelto {h} en «{sel}» (usa un token de :root)")
             if BOTON_VIEJO.search(sel):
                 out.append(f"{nombre}: sistema de botón antiguo en «{sel}» (usa .btn)")
-        if nombre == "app.css":  # extra.css (lo escrito a mano encima de los bocetos): sin reglas repetidas
-            extra = _sin_comentarios((WEB / "extra.css").read_text(encoding="utf-8"))
-            cuenta = Counter((amb, sel) for amb, sel, _ in reglas(extra) if sel != ":root")
-            out += [f"{nombre}: «{sel}» definido {n} veces{' en ' + amb if amb else ''}" for (amb, sel), n in cuenta.items() if n > 1]
+        if nombre == "app.css":  # extra.css y marca.css (lo escrito a mano encima de los bocetos): sin reglas repetidas
+            for capa in ("extra.css", "marca.css"):
+                if not (WEB / capa).exists():
+                    continue
+                txt = _sin_comentarios((WEB / capa).read_text(encoding="utf-8"))
+                cuenta = Counter((amb, sel) for amb, sel, _ in reglas(txt) if sel != ":root")
+                out += [f"{capa}: «{sel}» definido {n} veces{' en ' + amb if amb else ''}" for (amb, sel), n in cuenta.items() if n > 1]
     for nombre in ["index.html", "app.js", "listas.js", "extras.js"]:
         txt = (WEB / nombre).read_text(encoding="utf-8")
         for m in CLASE_VIEJA.finditer(txt):

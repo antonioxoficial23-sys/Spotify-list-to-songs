@@ -14,6 +14,9 @@ escrito a rotulador y una carátula de papel con la lista. Concepto completo en 
 y tokens en `DESIGN.md` (esta misma carpeta). Para ideas nuevas, combínala con `frontend-design`.
 
 ## Tokens (variables CSS en `listacd/web/app.css`, nunca valores sueltos)
+> **Marca vigente: `docs/marca.md`** («Mixtape de guantera»). Sus tokens (`listacd/web/marca.css`) mandan sobre
+> los valores de esta tabla; tipos Barlow Condensed + Figtree (+ Caveat Brush solo para lo escrito a mano).
+
 | Token | Valor | Uso |
 |---|---|---|
 | `--fondo` | #EEF1F4 | Fondo de la ventana y de las zonas de vista previa |

@@ -51,8 +51,10 @@ const hora = (ms) => new Date(ms).toLocaleTimeString("es-ES", { hour: "2-digit",
 
 // Un CD-R visto por la cara grabable: --lleno marca hasta dónde llegará la música y
 // --grab la zona ya grabada (se oscurece del centro hacia fuera). Es decorativo: el dato va en texto.
-function cdr(lleno, grab = 0, clase = "") {
-  return `<span class="cdr ${clase}" style="--lleno:${Math.min(1, lleno).toFixed(3)};--grab:${Math.min(1, grab).toFixed(3)}" aria-hidden="true"></span>`;
+// rotulo/num: lo escrito a rotulador en el disco (marca «Mixtape de guantera», docs/marca.md).
+function cdr(lleno, grab = 0, clase = "", rotulo = "", num = "") {
+  const rot = (rotulo ? `<span class="rot">${esc(rotulo)}</span>` : "") + (num !== "" ? `<span class="rot-n">${esc(num)}</span>` : "");
+  return `<span class="cdr ${clase}" style="--lleno:${Math.min(1, lleno).toFixed(3)};--grab:${Math.min(1, grab).toFixed(3)}" aria-hidden="true">${rot}</span>`;
 }
 const llenoDe = (d) => (S.mode === "audio" ? d.seconds / CAP_AUDIO : d.size / CAP_MP3);
 // Mensajes de error sin códigos técnicos a la vista (el detalle exacto queda en «Ver el detalle» y en registro.txt)
@@ -154,7 +156,7 @@ const discoCorto = (d) => S.mode === "audio" && S.discos.length > 1 && d.number 
 function tarjetaCD(d) {
   const corto = discoCorto(d);
   const cifra = S.mode === "audio" ? `${minutos(d.seconds)} de 80 min` : `${Math.round(d.size / 1e6)} de 700 MB`;
-  return `<div class="cd${corto ? " corto" : ""}">${cdr(llenoDe(d), 0, "mini")}
+  return `<div class="cd${corto ? " corto" : ""}">${cdr(llenoDe(d), 0, "mini", "", d.number)}
     <div class="cd-txt"><div class="cd-cab num"><strong>CD ${d.number}</strong><span>${cifra}, ${canc(d.items.length)}</span>${corto ? '<span class="casi">Casi vacío</span>' : ""}</div>
     <div class="pistas" role="img" aria-label="${cabDisco(d)}, ${canc(d.items.length)}">${pistasDeDisco(d)}</div></div></div>`;
 }
@@ -454,7 +456,7 @@ function renderPreparando() {
     const hechas = d.items.filter((i) => S.status[i] === "Lista");
     const seg = hechas.reduce((a, i) => a + pista(i).seconds, 0);
     const lleno = S.mode === "audio" ? seg / CAP_AUDIO : (seg * 40000) / CAP_MP3;
-    return `<div class="prep-cd">${cdr(lleno, 0, "medio")}<span><b>CD ${d.number}</b> ${hechas.length} de ${d.items.length}</span></div>`;
+    return `<div class="prep-cd">${cdr(lleno, 0, "medio", "", `CD ${d.number}`)}<span><b>CD ${d.number}</b> ${hechas.length} de ${d.items.length}</span></div>`;
   }).join("");
   // La pausa de YouTube también cuenta: hasta que pase no avanza nada
   const pausa = Math.max(0, (S.esperaHasta - Date.now()) / 1000);
@@ -524,7 +526,8 @@ function renderGrabar() {
   const actual = S.discos.find((d) => d.number === (S.burning ? S.burnDisc : sig)) || S.discos[n - 1];
   if (actual) {
     const pct = Math.round(S.burnFrac * 100);
-    $("grab-cdr").outerHTML = cdr(llenoDe(actual), S.burning ? S.burnFrac * llenoDe(actual) : 0, "grande" + (S.burning ? " vivo" : ""))
+    $("grab-cdr").outerHTML = cdr(llenoDe(actual), S.burning ? S.burnFrac * llenoDe(actual) : 0, "grande" + (S.burning ? " vivo" : ""),
+      S.col.name, n > 1 ? `CD ${actual.number}/${n}` : "")
       .replace('<span class="cdr', '<span id="grab-cdr" class="cdr');
     $("h-grab").textContent = S.burning ? `Grabando el CD ${actual.number}${n > 1 ? ` de ${n}` : ""}`
       : !S.canBurn ? (n === 1 ? "Tu CD está preparado" : `Tus ${n} CD están preparados`)
@@ -549,13 +552,13 @@ function renderGrabar() {
     const cab = `<b>CD ${d.number}: ${canc(d.items.length)}, ${minutos(d.seconds)} min</b>`;
     const espera = S.burning ? ` title="Espera a que acabe el CD ${S.burnDisc}"` : "";
     const off = S.busy || sinGrab ? " disabled" : "";
-    if (S.burning && d.number === S.burnDisc) return `<li class="disco vivo" aria-current="true">${cdr(llenoDe(d), S.burnFrac * llenoDe(d), "mini")}
+    if (S.burning && d.number === S.burnDisc) return `<li class="disco vivo" aria-current="true">${cdr(llenoDe(d), S.burnFrac * llenoDe(d), "mini", "", d.number)}
         <span class="t">${cab}<span class="ahora">Grabando ahora, ${Math.round(S.burnFrac * 100)} %</span></span></li>`;
-    if (S.burned.has(d.number)) return `<li class="disco hecho">${cdr(llenoDe(d), llenoDe(d), "mini")}
+    if (S.burned.has(d.number)) return `<li class="disco hecho">${cdr(llenoDe(d), llenoDe(d), "mini", "", d.number)}
       <span class="t">${cab}<span class="ok">${TICK16}Grabado</span></span>
       <button type="button" class="btn" data-grabar="${d.number}"${off}${espera}>Grabar otra copia</button></li>`;
     const esSig = sig === d.number && !S.burning;
-    return `<li class="disco${esSig ? " sig" : ""}">${cdr(llenoDe(d), 0, "mini")}
+    return `<li class="disco${esSig ? " sig" : ""}">${cdr(llenoDe(d), 0, "mini", "", d.number)}
       <span class="t">${cab}<span>${S.burning ? `Podrás grabarlo cuando acabe el CD ${S.burnDisc}.` : esSig ? "Es el siguiente." : "Listo para grabar."}</span></span>
       <button type="button" class="btn" data-grabar="${d.number}"${off}${espera}>${sinGrab && S.canBurn && S.drivesLeidas ? "Sin grabadora" : `Grabar CD ${d.number}`}</button></li>`;
   }).join("");
@@ -618,7 +621,7 @@ function renderHecho() {
   const n = S.discos.length;
   const nc = S.discos.reduce((a, d) => a + d.items.length, 0), seg = S.discos.reduce((a, d) => a + d.seconds, 0);
   const portada = S.cov.estado === "lista" && S.cov.fronts[S.cov.fi] ? S.cov.fronts[S.cov.fi].img : (S.col.cover || "");
-  $("exito-discos").innerHTML = S.discos.slice(0, 4).map((d) => cdr(llenoDe(d), llenoDe(d), "medio")).join("")
+  $("exito-discos").innerHTML = S.discos.slice(0, 4).map((d) => cdr(llenoDe(d), llenoDe(d), "medio", "", `CD ${d.number}`)).join("")
     + (portada ? `<span class="exito-caja"><img src="${esc(portada)}" alt=""></span>` : "")
     + `<span class="exito-ok">${TICK16}</span>`;
   $("h-hecho").textContent = n === 1 ? "Tu CD está listo para el coche" : `Tus ${n} CD están listos para el coche`;

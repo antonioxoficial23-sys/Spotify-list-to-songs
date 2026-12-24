@@ -2,7 +2,7 @@
 
 Las reglas comunes (variables, cuerpo, barra superior, pestañas) quedan globales; el resto de cada
 boceto se encierra en su vista (#v-lista, #v-discos) para que los nombres de clase no choquen.
-Uso: python tools/fusionar_css.py  (después se añade listacd/web/extra.css al final).
+Uso: python tools/fusionar_css.py  (después se añaden listacd/web/extra.css y, la última, marca.css).
 """
 import re
 import sys
@@ -97,6 +97,9 @@ def main():
     extra = RAIZ / "listacd/web/extra.css"
     if extra.exists():
         partes += ["/* ---- extra.css ---- */", extra.read_text(encoding="utf-8")]
+    marca = RAIZ / "listacd/web/marca.css"  # capa de identidad (docs/marca.md): siempre la última
+    if marca.exists():
+        partes += ["/* ---- marca.css ---- */", marca.read_text(encoding="utf-8")]
     (RAIZ / "listacd/web/app.css").write_text("\n".join(partes), encoding="utf-8")
     print("app.css:", sum(len(p.splitlines()) for p in partes), "líneas")
 

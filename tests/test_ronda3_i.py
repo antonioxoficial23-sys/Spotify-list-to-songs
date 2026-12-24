@@ -314,3 +314,13 @@ def test_canciones_del_album_se_reutilizan_sin_descargar(fake_env, monkeypatch):
     bajadas.clear()
     res = core.run_job(col, s, matcher=_todas(FakeMatcher)())
     assert ganancias == {} and bajadas == [] and len(res.discs[0].items) == 3
+
+
+# ------------------------------------------------------------- 6. etiquetas de papel y radios de ranura
+def test_aviso_de_ranura_en_la_hoja_de_etiquetas():
+    from listacd import etiqueta
+    assert "ranura" in etiqueta.AVISO_RANURA and "rotulador" in etiqueta.AVISO_RANURA
+    assert etiqueta.AVISO_RANURA in etiqueta.pie(guia=False)
+    assert etiqueta.AVISO_RANURA not in etiqueta.pie(guia=True)
+    hoja = etiqueta.hoja([etiqueta.guia_rotulador("T", [("a", 60.0)])])
+    assert hoja.size == etiqueta.A4_PX

@@ -623,6 +623,12 @@ caso("Carátula: un álbum oficial no ofrece IA; una lista sí", "caratula", asy
   await sleep(100);
   return album && (await p.evaluate(() => !document.getElementById("cov-ia").hidden));
 });
+caso("Etiqueta del disco: avisa de las radios de ranura y ofrece el rotulador", "caratula-lista", async (p) => {
+  await sleep(600);
+  const t = await p.evaluate(() => { const a = document.getElementById("cov-et-ranura"); return a && a.offsetParent ? a.textContent : ""; });
+  await p.click("#cov-et-ranura-guia"); await sleep(150);
+  return /ranura/.test(t) && /rotulador/.test(t) && (await p.evaluate(() => document.getElementById("cov-et-guia").checked));
+});
 caso("Carátula: «Generar con IA» sin clave explica cómo conseguirla", "caratula-lista", async (p) => {
   await sleep(600);
   await p.evaluate(() => { window.__abierta = null; S.api.open_url = async (u) => { window.__abierta = u; }; });
@@ -669,7 +675,7 @@ caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajuste
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;
-  for (const c of casos) {
+  for (const c of casos.filter((c) => !process.env.SOLO || c.nombre.includes(process.env.SOLO))) {  // SOLO=texto: solo esos casos
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errores = [];
     page.on("pageerror", (e) => errores.push(e.message));

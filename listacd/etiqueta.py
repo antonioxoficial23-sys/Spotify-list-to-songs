@@ -294,6 +294,21 @@ def _marcas(d: ImageDraw.ImageDraw, cx: int, cy: int) -> None:
         d.line([(cx + dx * r0, cy + dy * r0), (cx + dx * r1, cy + dy * r1)], fill=(0, 0, 0), width=3)
 
 
+AVISO_RANURA = ("Ojo en el coche: en las radios de ranura y con calor, una pegatina de papel puede despegarse "
+                "y atascar el lector. Si dudas, escribe el título con rotulador.")
+
+
+def pie(guia: bool = False) -> list[str]:
+    """Texto del margen de la hoja de etiquetas."""
+    if guia:
+        return ["Guía para escribir el CD a mano · Imprime a «Tamaño real / 100 %» en papel normal.",
+                "Copia el texto en el disco con un rotulador permanente de punta fina (el bolígrafo raya el CD)."]
+    return ["Etiqueta para CD de 117 mm · hojas de 2 etiquetas por A4 (tipo Avery L7676 o Apli) · "
+            "Imprime a «Tamaño real / 100 %».",
+            "Prueba antes en papel normal y ponla a contraluz sobre la hoja de pegatinas: los círculos deben coincidir.",
+            AVISO_RANURA]
+
+
 def hoja(etiquetas: list[Image.Image], guia: bool = False) -> Image.Image:
     """A4 con las dos etiquetas (si llega una, se repite: dos discos iguales o una de reserva)."""
     sheet = Image.new("RGB", A4_PX, BLANCO)
@@ -307,18 +322,12 @@ def hoja(etiquetas: list[Image.Image], guia: bool = False) -> Image.Image:
         # cruz pequeña en el centro del agujero, para centrar al recortar
         d.line([(x - 18, y), (x + 18, y)], fill=(150, 150, 150), width=2)
         d.line([(x, y - 18), (x, y + 18)], fill=(150, 150, 150), width=2)
-    if guia:
-        pie = ["Guía para escribir el CD a mano · Imprime a «Tamaño real / 100 %» en papel normal.",
-               "Copia el texto en el disco con un rotulador permanente de punta fina (el bolígrafo raya el CD)."]
-    else:
-        pie = ["Etiqueta para CD de 117 mm · hojas de 2 etiquetas por A4 (tipo Avery L7676 o Apli) · "
-               "Imprime a «Tamaño real / 100 %».",
-               "Prueba antes en papel normal y ponla a contraluz sobre la hoja de pegatinas: los círculos deben coincidir."]
+    lineas = pie(guia)
     # en el margen izquierdo, de abajo arriba (arriba y abajo no hay sitio con las dos etiquetas)
     f = estilos.fuente("fina", 30)
-    tira = Image.new("RGB", (A4_PX[1] - mm_to_px(30), 90), BLANCO)
+    tira = Image.new("RGB", (A4_PX[1] - mm_to_px(30), 4 + 44 * len(lineas)), BLANCO)
     dt = ImageDraw.Draw(tira)
-    for k, ln in enumerate(pie):
+    for k, ln in enumerate(lineas):
         dt.text((0, 4 + k * 44), estilos._recortar(dt, ln, f, tira.width), font=f, fill=(90, 90, 90))
     tira = tira.rotate(90, expand=True)
     sheet.paste(tira, (mm_to_px(12), mm_to_px(15)))

@@ -968,6 +968,10 @@ function enlazarEtiqueta() {
   });
   $("cov-ia-btn").addEventListener("click", generarIA);
   $("cov-label-pdf").addEventListener("click", guardarEtiqueta);
+  $("cov-et-ranura-guia").addEventListener("click", () => {  // radios de ranura: mejor a rotulador
+    const g = $("cov-et-guia"); if (!g.checked) { g.checked = true; g.dispatchEvent(new Event("change", { bubbles: true })); }
+    g.focus();
+  });
   for (const el of [...document.querySelectorAll('input[name="cov-et-texto"]'), $("cov-et-agujero"), $("cov-et-guia")])
     el.addEventListener("change", pedirEtiqueta);
 }

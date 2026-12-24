@@ -8,6 +8,8 @@ const root = path.resolve(__dirname, "..");
 const casos = [];
 const caso = (nombre, estado, fn) => casos.push({ nombre, estado, fn });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Espera a que la demo llegue a su estado final (en vez de mirar en un instante fijo)
+const esperarA = (p, fn, ms = 3000) => p.waitForFunction(fn, null, { timeout: ms });
 
 caso("Recuperar una repetida sobrevive a «Añadir otra lista»", "lista", async (p) => {
   await p.evaluate(() => { document.getElementById("rep").open = true; });
@@ -121,11 +123,12 @@ caso("Un aviso de la sesión del navegador se ve mientras prepara", "esperando",
     && !document.getElementById("espera").hidden && document.getElementById("aviso-prep").offsetParent !== null);
 });
 caso("«Usar un archivo mío…» en una canción que falta", "grabar", async (p) => {
-  await sleep(300);
-  const hay = await p.isVisible('#propios [data-propio="4"]');
-  await p.click('#propios [data-propio="4"]'); await sleep(150);
-  return hay && p.evaluate(() => S.propios[4] === "Mi copia.mp3" && /usará «Mi copia\.mp3»/.test(document.getElementById("propios").textContent)
-    && document.querySelector('#propios [data-propio="4"]').textContent === "Cambiar archivo…");
+  await esperarA(p, () => S.prepared && S.failed.length === 1);
+  const i = await p.evaluate(() => S.failed[0]);
+  const hay = await p.isVisible(`#propios [data-propio="${i}"]`);
+  await p.click(`#propios [data-propio="${i}"]`); await sleep(150);
+  return hay && p.evaluate((i) => S.propios[i] === "Mi copia.mp3" && /usará «Mi copia\.mp3»/.test(document.getElementById("propios").textContent)
+    && document.querySelector(`#propios [data-propio="${i}"]`).textContent === "Cambiar archivo…", i);
 });
 caso("«Usar un archivo mío…» también si no se preparó ninguna canción", "nada", async (p) => {
   await sleep(300);
@@ -221,11 +224,52 @@ caso("La velocidad elegida se usa al grabar y el CD se comprueba solo", "grabar"
   const vel = await p.evaluate(() => window.__vel[0]);
   return /Se puede grabar/.test(estado) && /16x/.test(txt) && vel === 1200;
 });
-caso("En «Grabar» se puede cambiar a CD de audio", "grabar", async (p) => {
-  await p.evaluate(async () => { S.mode = "mp3"; render(); });
-  const vis = await p.isVisible("#otro-tipo");
-  await p.click("#otro-tipo"); await sleep(200);
-  return vis && await p.evaluate(() => S.mode === "audio" && document.getElementById("v-discos").dataset.estado === "elegir");
+caso("En «Grabar» un solo control cambia el tipo, y pregunta antes de descartar lo grabado", "grabar", async (p) => {
+  await esperarA(p, () => S.prepared && S.burned.has(1));
+  const unico = await p.evaluate(() => !document.getElementById("otro-tipo") && !document.querySelector(".paso.volver")
+    && !document.getElementById("cambiar").hidden);
+  await p.click("#cambiar"); await sleep(150);
+  const pregunta = await p.evaluate(() => document.getElementById("dlg-msg").open && /CD grabado/.test(document.getElementById("m-text").textContent));
+  await p.click("#m-cancel"); await sleep(150);
+  const sigue = await p.evaluate(() => S.prepared && S.burned.has(1));
+  await p.click("#cambiar"); await sleep(150); await p.click("#m-ok"); await sleep(150);
+  return unico && pregunta && sigue && (await p.evaluate(() => document.getElementById("v-discos").dataset.estado === "elegir" && !S.burned.size));
+});
+caso("«Reintentar» con el CD 1 grabado lo conserva y explica dónde van las recuperadas", "grabar", async (p) => {
+  await esperarA(p, () => S.prepared && S.burned.has(1));
+  const explica = await p.evaluate(() => /CD 1 ya está grabado y no se tocará/.test(document.getElementById("faltan").textContent));
+  await p.evaluate(() => { window.__st = null; S.api.start = async (ex, orden, fijas, b) => { window.__st = b; return true; }; });
+  await p.click("#reintentar"); await sleep(150);
+  const prep = await p.evaluate(() => JSON.stringify(window.__st) === "[1]" && S.burned.has(1)
+    && S.discos[0].items.every((i) => S.status[i] === "Lista") && S.total === S.discos[1].items.length + 1);
+  await p.evaluate(() => onEvent({ type: "job_done", cancelled: false, folder: "", failed: [],
+    discs: [{ ...S.discos[0], burned: true }, { number: 2, items: [...S.discos[1].items, S.failed[0] || 25], seconds: 1500, size: 0, burned: false }],
+    aviso: "El CD 1 ya está grabado y no se ha tocado. Las canciones recuperadas van en el CD 2." }));
+  await sleep(150);
+  return explica && prep && (await p.evaluate(() => S.burned.has(1) && !S.burned.has(2)
+    && /recuperadas van en el CD 2/.test(document.getElementById("aviso-grab").textContent) && !document.getElementById("aviso-grab").hidden
+    && document.getElementById("grabar-sig").textContent === "Grabar CD 2"));
+});
+caso("La espera dice un único motivo coherente (robot) y el segundo intento tiene cuenta atrás", "preparando", async (p) => {
+  await sleep(200);
+  await p.evaluate(() => onEvent({ type: "wait", seconds: 120, motivo: "bot", text: "x" }));
+  await sleep(100);
+  const t1 = await p.textContent("#espera-t");
+  await p.evaluate(() => onEvent({ type: "wait", seconds: 20, motivo: "retry" }));
+  await sleep(100);
+  const t2 = await p.textContent("#espera-t");
+  const q = await p.textContent("#prog-q");
+  return /no eres un robot/.test(t1) && !/muy seguidas|Reintentar/.test(t1) && /dentro de 0:(20|19)/.test(t2) && /Quedan unos/.test(q);
+});
+caso("Aviso de la sesión: «Comprobar otra vez» lo quita si ya se puede leer", "esperando", async (p) => {
+  await sleep(200);
+  await p.evaluate(() => { S.cookies = "firefox"; renderEspera(); });
+  await p.click("#aviso-prep-b"); await sleep(200);
+  return p.evaluate(() => document.getElementById("aviso-prep").hidden && document.getElementById("dlg-msg").open);
+});
+caso("Al grabar, «pista n de m» casa con las canciones del disco", "grabando", async (p) => {
+  await esperarA(p, () => S.burning && S.burnText);
+  return p.evaluate(() => { const m = /de (\d+)/.exec(S.burnText); return m && +m[1] === S.discos.find((d) => d.number === S.burnDisc).items.length; });
 });
 
 // ---------------------------------------------------------------- ronda 2 (diseño)
@@ -288,15 +332,19 @@ caso("Los códigos de error no se ven; el detalle está plegado", "grabar", asyn
     && !document.getElementById("faltan-det").hidden && !document.getElementById("faltan-det").open
     && /403/.test(document.getElementById("faltan-det").textContent));
 });
-caso("«Tus últimos CD»: se listan y «Abrir» carga el disco", "vacia", async (p) => {
+caso("«Tus últimos CD»: los discos de un trabajo van juntos, con copias, y «Abrir» carga el trabajo", "vacia", async (p) => {
   await sleep(200);
   const n = await p.$$eval("#hist li", (l) => l.length);
-  await p.click('#hist [data-hist="4"]'); await sleep(300);
-  return n === 4 && (await p.evaluate(() => S.col && S.col.name === "Verano 2024" && document.getElementById("v-lista").dataset.estado === "lista"));
+  const txt = await p.textContent("#hist li");
+  await p.click('#hist [data-hist="a1b2c3d4e5f6"]');
+  await esperarA(p, () => S.col && S.col.name === "Verano 2024");
+  return n === 3 && /2 CD de audio, 25 canciones/.test(txt) && /Grabado 2 veces/.test(txt)
+    && (await p.evaluate(() => S.col.tracks.length === 25 && document.getElementById("v-lista").dataset.estado === "lista"));
 });
-caso("Sin CD grabados, «Tus últimos CD» explica para qué sirve", "primera-vez", async (p) => {
-  await sleep(200);
-  return p.evaluate(() => !document.querySelector("#hist li") && /Aquí aparecerán/.test(document.getElementById("hist-ayuda").textContent));
+caso("Sin CD grabados, «Tus últimos CD» explica para qué sirve (y se queda así)", "primera-vez", async (p) => {
+  await sleep(1500);  // el estado final, no un instante del principio
+  return p.evaluate(() => !S.col && S.pestaña === "lista" && !document.querySelector("#hist li")
+    && /Aquí aparecerán/.test(document.getElementById("hist-ayuda").textContent));
 });
 caso("Ctrl+V en cualquier sitio de la pestaña vacía carga el enlace", "vacia", async (p) => {
   await espiarCarga(p);

@@ -164,7 +164,8 @@ def test_403_si_prueba_otros_clientes(ydl, tmp_path):
     ydl.error = yt_dlp.utils.DownloadError("ERROR: HTTP Error 403: Forbidden")
     with pytest.raises(downloader.DownloadFailed):
         downloader.download_original(Match("zzz", "T", ["A"], 1, 1), tmp_path)
-    assert len(ydl.calls) == len(downloader.CLIENT_ATTEMPTS)
+    # se prueban otros clientes, pero no los 7: tres 403 seguidos es un bloqueo general
+    assert len(ydl.calls) == downloader.BLOQUEOS_MAX < len(downloader.CLIENT_ATTEMPTS)
 
 
 def test_original_a_medias_no_cuenta(tmp_path):

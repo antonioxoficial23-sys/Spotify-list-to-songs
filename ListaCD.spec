@@ -12,13 +12,19 @@ for pkg in ("yt_dlp_ejs", "customtkinter", "webview"):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hiddenimports += h
 datas += collect_data_files("ytmusicapi")
+# curl_cffi: yt-dlp lo usa para parecerse a un navegador de verdad (menos bloqueos de YouTube)
+try:
+    d, b, h = collect_all("curl_cffi")
+    datas += d; binaries += b; hiddenimports += h
+except Exception:
+    pass
 
 a = Analysis(
     ["ListaCD.py"],
     datas=datas,
     binaries=binaries,
     hiddenimports=hiddenimports,
-    excludes=["matplotlib", "numpy", "pytest", "curl_cffi"],
+    excludes=["matplotlib", "numpy", "pytest"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(

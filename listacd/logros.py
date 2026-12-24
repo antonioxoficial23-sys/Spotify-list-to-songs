@@ -123,9 +123,10 @@ def estadisticas(entries: list[dict]) -> dict:
         seg = sum(e.get("seconds") or [])
         base, n = _base(e.get("name", ""))
         por_lista[base][n] = max(por_lista[base].get(n, 0), seg)  # las copias no suman
-        nombres[e.get("name", "")] += 1
-        st["discos"] += 1
-        st["canciones"] += len(e["tracks"])
+        copias = max(1, int(e.get("copias") or 1))  # history junta las copias del mismo disco en una entrada
+        nombres[e.get("name", "")] += copias
+        st["discos"] += copias
+        st["canciones"] += len(e["tracks"]) * copias
         st["saga"] = max(st["saga"], n)
         if e.get("mode") == "audio" and seg > 78 * 60:
             st["al_limite"] = 1
@@ -211,7 +212,7 @@ def resumen_anual(año: int, entries: list[dict] | None = None) -> dict:
     """«Tu año en CD»: lo grabado en `año` contado de forma que se pueda enseñar en tarjetas."""
     todos = history.load() if entries is None else entries
     es = [(e, f) for e in todos if isinstance(e, dict) and e.get("tracks") and (f := _fecha(e)) and f.year == año]
-    out = {"año": año, "discos": len(es), "canciones": 0, "segundos": 0, "artistas": 0, "listas": 0,
+    out = {"año": año, "discos": sum(max(1, int(e.get("copias") or 1)) for e, _ in es), "canciones": 0, "segundos": 0, "artistas": 0, "listas": 0,
            "artista": None, "cancion": None, "mes": None, "modo": {"audio": 0, "mp3": 0},
            "mas_largo": None, "franja": "", "dia": "", "primero": None, "logros": 0}
     if not es:
@@ -223,7 +224,7 @@ def resumen_anual(año: int, entries: list[dict] | None = None) -> dict:
         seg = sum(e.get("seconds") or [])
         out["canciones"] += len(e["tracks"])
         out["segundos"] += round(seg)
-        out["modo"]["mp3" if e.get("mode") == "mp3" else "audio"] += 1
+        out["modo"]["mp3" if e.get("mode") == "mp3" else "audio"] += max(1, int(e.get("copias") or 1))
         base, _ = _base(e.get("name", ""))
         listas[base] += seg
         meses[f.month] += 1

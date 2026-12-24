@@ -115,7 +115,7 @@ class Settings:
     burn_speed: int = 0  # velocidad de grabación en sectores/s (CD: 1x = 75); 0 = la que elija la grabadora
     ia_provider: str = "openai"  # portada con IA (solo listas propias): servicio y clave del usuario
     ia_key: str = ""
-    workers: int = 6  # canciones descargándose a la vez (la conversión usa los núcleos del PC)
+    workers: int = 6  # «Conversiones a la vez» (las descargas y búsquedas van en turnos fijos: core.DOWNLOAD_SLOTS/SEARCH_SLOTS)
     volumen: str = "normal"  # nivel al igualar: "suave" | "normal" | "fuerte" (listacd.sonido.NIVELES)
     respetar_album: bool = False  # misma ganancia para las canciones del mismo álbum
     sin_silencios: bool = True  # recortar silencios largos al principio y al final de cada canción

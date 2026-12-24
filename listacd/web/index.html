@@ -191,7 +191,7 @@
         <p class="espera num" id="espera" role="status" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6"/></svg><span id="espera-t"></span></p>
         <div class="prep-discos num" id="prep-discos"></div>
         <div class="barra-p" role="progressbar" aria-label="Canciones preparadas" aria-valuemin="0" id="prog-b"><b></b></div>
-        <p class="aviso" id="aviso-prep" role="status" hidden></p>
+        <p class="aviso" id="aviso-prep" role="status" hidden><span id="aviso-prep-t"></span> <button type="button" class="btn sm" id="aviso-prep-b">Comprobar otra vez</button></p>
         <p class="prep-sub">Puedes dejarlo trabajando. Arriba, lo que falla y lo que se está haciendo ahora.</p>
         <div class="caja">
           <ul class="canc num" id="canc" aria-label="Canciones pendientes"></ul>
@@ -213,8 +213,7 @@
             </div>
           </div>
         </div>
-        <div class="tipo-grab" id="tipo-grab"><span id="tipo-grab-t"></span>
-          <button type="button" class="btn" id="otro-tipo"></button></div>
+        <p class="aviso" id="aviso-grab" role="status" hidden></p>
         <ol class="caja discos num" id="discos" aria-label="Discos"></ol>
         <details class="caja oir" id="oir-caja">
           <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg><span id="oir-t">Escucha antes de grabar</span></summary>
@@ -467,9 +466,10 @@
         <label class="f">Clave del servicio<input id="s-ia" type="password" autocomplete="off"></label>
         <label class="quitar" id="s-ia-quitar-l" hidden><input type="checkbox" id="s-ia-quitar">Quitar la clave guardada</label>
         <h3>Descargas</h3>
-        <label class="f">Canciones a la vez
+        <label class="f">Conversiones a la vez
           <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
         </label>
+        <p class="ayuda" id="s-ytdlp"></p>
         <p class="ayuda fila"><span id="s-cache"></span><button type="button" class="b l" id="s-clear">Vaciar</button></p>
       </details>
     </div>

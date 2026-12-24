@@ -101,7 +101,7 @@ class SettingsDialog(ctk.CTkToplevel):
                                          fg_color=CARD_2, button_color=CARD_2, width=120)
         self.cookies.set(s.cookies_browser or "Ninguno")
         self.cookies.grid(row=0, column=1, padx=(12, 0))
-        ctk.CTkLabel(adv, text="Descargas simultáneas:", text_color=MUTED).grid(row=1, column=0, sticky="w", pady=8)
+        ctk.CTkLabel(adv, text="Conversiones a la vez:", text_color=MUTED).grid(row=1, column=0, sticky="w", pady=8)
         self.workers = ctk.CTkOptionMenu(adv, values=["1", "2", "3", "4", "6", "8"],
                                          fg_color=CARD_2, button_color=CARD_2, width=120)
         self.workers.set(str(s.workers))
@@ -789,7 +789,7 @@ class App(ctk.CTk):
         cue_hint = ""
         if self.result and self.result.mode == "audio":
             cue_hint = ("\n\nAlternativa: graba el archivo «.cue» de la carpeta del disco con "
-                        "ImgBurn (gratis): «Write image file to disc». Además incluye los títulos (CD-Text).")
+                        "un programa de grabación («Grabar imagen»). Además incluye los títulos (CD-Text).")
         messagebox.showerror(APP_NAME, f"No se pudo grabar el disco:\n{exc}{cue_hint}")
 
     # --------------------------------------------------------------- bucle de eventos

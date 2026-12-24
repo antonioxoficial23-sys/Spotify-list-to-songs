@@ -2,7 +2,7 @@
 // Estados: vacia, primera-vez (sin CD grabados), cargando, error, lista, sin-repetidas, cd-leido, ajustes,
 //          elegir, preparando (con YouTube pidiendo esperar), grabar, grabando, sin-grabadora, hecho (todos grabados),
 //          nada (no se preparó ninguna canción), pelicula,
-//          caratula (álbum cargado), caratula-vacia (búsqueda a mano), caratula-error,
+//          caratula (álbum cargado), caratula-lista (lista propia: estilos, IA y etiqueta), caratula-vacia (búsqueda a mano), caratula-error,
 //          esperando (preparando con YouTube frenando: cuenta atrás y aviso de la sesión del navegador)
 // Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
 (() => {
@@ -41,7 +41,17 @@
     g.fillStyle = "#fff"; g.font = "bold 28px sans-serif"; g.textAlign = "center"; g.fillText(texto, w / 2, h / 2);
     return c.toDataURL("image/jpeg");
   };
+  const ESTILOS = [["Mosaico de la lista", "#B03050"], ["Degradado", "#7A3C8C"], ["Casete", "#E8DCC4"], ["Rotulador", "#5B4636"], ["Carretera", "#00528F"]];
+  const coverLista = () => {
+    const real = window.COV_IMGS || {};
+    const f = real.estilos || ESTILOS.map(([l, c]) => muestra(400, 400, c, l));
+    return { type: "cover_ready", artist: "Antonio", title: demoCol ? demoCol.name : "", subtitulo: "", oficial: false, warnings: [],
+      fronts: f.map((img, i) => ({ img, label: ESTILOS[i][0], estilo: ["mosaico", "degradado", "casete", "rotulador", "carretera"][i], nota: "", aviso: "" })),
+      backs: [{ img: real.traseraLista || muestra(500, 393, "#3D4A57", "Trasera generada"), label: "Generada", nota: "Portada difuminada, lista de canciones y lomos.", aviso: "" }] };
+  };
+  let iaFronts = null;
   const coverReady = () => {
+    if (state === "caratula-lista") return coverLista();
     const real = window.COV_IMGS || {};
     const f = real.fronts || [muestra(400, 400, "#0E6470", "Portada"), muestra(400, 400, "#7A5200", "Otra edición")];
     const b = real.backs || [muestra(500, 393, "#3D4A57", "Trasera generada")];
@@ -60,7 +70,8 @@
       : { ok: true, message: "La sesión de Firefox funciona. Se usará para descargar." }),
     choose_file: async (i) => ({ ok: true, index: i, name: "Mi copia.mp3" }),
     use_file: async (i, p) => ({ ok: true, index: i, name: p ? p.split(/[\\/]/).pop() : "" }),
-    init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0, coverWeb: true } }),
+    init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0, coverWeb: true, hasIaKey: !!window.IA_CLAVE, iaProvider: "openai" },
+      iaProviders: [{ value: "openai", name: "OpenAI (gpt-image-1)", web: "https://platform.openai.com/api-keys", ayuda: "" }] }),
     poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
     load: async () => (state === "error" ? { ok: false, error: "Esa lista es privada o ya no existe. En Spotify, ábrela y comprueba que es pública (⋯, Hacer pública)." } : { ok: true }),
     history_list: async () => (state === "primera-vez" ? [] : [
@@ -94,6 +105,19 @@
       return { ok: true, fronts: r.fronts, backs: r.backs };
     },
     cover_paste: async () => ({ ok: false, message: "No hay ninguna imagen copiada." }),
+    // Con window.IA_CLAVE = true hay clave guardada: la portada con IA llega a los 300 ms
+    cover_ai: async () => {
+      if (!window.IA_CLAVE) return { ok: false, sinClave: true, web: "https://platform.openai.com/api-keys",
+        message: "Para hacer una portada con IA hace falta una clave de OpenAI (gpt-image-1). Entra en platform.openai.com, «API keys», «Create new secret key», y copia la clave (empieza por «sk-»). Es de pago: cada portada cuesta unos céntimos. Después pégala en Ajustes, «Avanzado», «Portada con IA»." };
+      const base = iaFronts || coverReady().fronts;
+      iaFronts = [{ img: (window.COV_IMGS || {}).ia || muestra(400, 400, "#1B6B5A", "Con IA"), label: "Con IA", ia: true, estilo: "", nota: "Hecha con IA (OpenAI) con el nombre de la lista y sus artistas.", aviso: "" }, ...base];
+      setTimeout(() => emitir({ type: "cover_ai_ready", fronts: iaFronts }), 300);
+      return { ok: true };
+    },
+    cover_label: async (fi, texto, agujero, guia, preview) => (preview
+      ? { ok: true, img: (window.COV_IMGS || {}).etiqueta || muestra(200, 200, guia ? "#FFFFFF" : "#333A44", guia ? "Guía" : `${texto} ${agujero}`) }
+      : { ok: true, path: "C:\\Users\\Antonio\\Music\\ListaCD\\Viaje\\Carátulas\\Etiqueta del disco.pdf",
+          message: "Guardada en C:\\Users\\Antonio\\Music\\ListaCD\\Viaje\\Carátulas\\Etiqueta del disco.pdf. Imprímela en una hoja de pegatinas para CD (2 por hoja). Prueba antes en papel normal, a «Tamaño real» o «100 %» (no «Ajustar a la página»)." }),
     cover_google: async () => {},
     cover_pdf: async () => ({ ok: true, path: "C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátulas\\Carátula.pdf",
       message: "Guardado en C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátulas\\Carátula.pdf. Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»)." }),
@@ -107,7 +131,8 @@
     if (state.startsWith("caratula")) {
       if (state !== "caratula-vacia") {
         tracks = tracks.slice(0, 12);
-        demoCol = col({ name: window.COV_IMGS ? "El Madrileño" : "A Night at the Opera", owner: window.COV_IMGS ? "C. Tangana" : "Queen", kind: "album", duplicados: SIN_DUP });
+        demoCol = state === "caratula-lista" ? col({ duplicados: SIN_DUP })
+          : col({ name: window.COV_IMGS ? "El Madrileño" : "A Night at the Opera", owner: window.COV_IMGS ? "C. Tangana" : "Queen", kind: "album", duplicados: SIN_DUP });
         emit({ type: "loaded", collection: demoCol });
         await sleep(80);
       }

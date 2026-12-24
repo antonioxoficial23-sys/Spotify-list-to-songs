@@ -129,7 +129,10 @@ caso("«Usar un archivo mío…» en una canción que falta", "grabar", async (p
 });
 caso("«Usar un archivo mío…» también si no se preparó ninguna canción", "nada", async (p) => {
   await sleep(300);
-  const hay = await p.isVisible('#propios [data-propio="4"]');
+  // con más de 5 canciones la lista está plegada: se abre con un clic
+  const plegada = await p.evaluate(() => !document.getElementById("propios-det").open);
+  await p.click("#propios-sum"); await sleep(100);
+  const hay = plegada && await p.isVisible('#propios [data-propio="4"]');
   await p.click('#propios [data-propio="4"]'); await sleep(150);
   return hay && p.evaluate(() => S.propios[4] === "Mi copia.mp3" && document.getElementById("propios").offsetParent !== null);
 });
@@ -335,6 +338,69 @@ caso("Mapa de discos: cada tramo dice canción y duración, y «Casi vacío» ig
   await p.evaluate(() => irA("discos")); await sleep(150);
   const discos = await p.$$eval("#d-cds .cd.corto", (l) => l.length);
   return /Bohemian Rhapsody, Queen \(5:54\)/.test(tit) && lista === 1 && discos === 1;
+});
+
+caso("«Usar un archivo mío…» con 5 o menos no se pliega", "grabar", async (p) => {
+  await sleep(300);
+  return p.evaluate(() => document.getElementById("propios-det").open && document.getElementById("propios-sum").hidden);
+});
+caso("Carátula de una lista: galería de estilos, se elige con un clic y con flechas", "caratula-lista", async (p) => {
+  await sleep(600);
+  const n = await p.$$eval("#cov-estilos [data-fi]", (l) => l.length);
+  await p.click('#cov-estilos [data-fi="2"]'); await sleep(150);
+  const ok = await p.evaluate(() => S.cov.fi === 2 && document.querySelector('#cov-estilos [data-fi="2"]').getAttribute("aria-checked") === "true"
+    && /Casete/.test(document.getElementById("cov-front-n").textContent));
+  await p.keyboard.press("ArrowRight"); await sleep(150);
+  return n === 5 && ok && (await p.evaluate(() => S.cov.fi === 3 && document.activeElement.dataset.fi === "3"));
+});
+caso("Carátula: un álbum oficial no ofrece IA; una lista sí", "caratula", async (p) => {
+  await sleep(600);
+  const album = await p.evaluate(() => document.getElementById("cov-ia").hidden);
+  await p.evaluate(() => onEvent({ type: "cover_ready", fronts: S.cov.fronts, backs: S.cov.backs, warnings: [], oficial: false }));
+  await sleep(100);
+  return album && (await p.evaluate(() => !document.getElementById("cov-ia").hidden));
+});
+caso("Carátula: «Generar con IA» sin clave explica cómo conseguirla", "caratula-lista", async (p) => {
+  await sleep(600);
+  await p.evaluate(() => { window.__abierta = null; S.api.open_url = async (u) => { window.__abierta = u; }; });
+  await p.click("#cov-ia-btn"); await sleep(200);
+  const txt = await p.textContent("#m-text");
+  await p.click("#m-ok"); await sleep(100);
+  return /clave/.test(txt) && (await p.evaluate(() => /platform\.openai\.com/.test(window.__abierta || "")));
+});
+caso("Carátula: con clave, la portada con IA llega como primera opción", "caratula-lista", async (p) => {
+  await sleep(600);
+  await p.evaluate(() => { window.IA_CLAVE = true; });
+  await p.click("#cov-ia-btn"); await sleep(80);
+  const ocupada = await p.evaluate(() => document.getElementById("cov-ia-btn").disabled);
+  await sleep(500);
+  return ocupada && (await p.evaluate(() => S.cov.fi === 0 && S.cov.fronts[0].label === "Con IA"
+    && !document.getElementById("cov-ia-btn").disabled && document.querySelectorAll("#cov-estilos [data-fi]").length === 6));
+});
+caso("Etiqueta del disco: vista previa, opciones y PDF", "caratula-lista", async (p) => {
+  await sleep(800);
+  await p.evaluate(() => { window.__et = []; const g = S.api.cover_label; S.api.cover_label = async (...a) => { window.__et.push(a); return g(...a); }; });
+  const img = await p.evaluate(() => document.getElementById("cov-label-img").src.startsWith("data:image"));
+  await p.selectOption("#cov-et-agujero", "17"); await p.check('input[name="cov-et-texto"][value="centrado"]'); await sleep(400);
+  await p.click("#cov-label-pdf"); await sleep(200);
+  const msg = await p.textContent("#m-text");
+  const ult = await p.evaluate(() => window.__et[window.__et.length - 1]);
+  return img && ult[1] === "centrado" && ult[2] === 17 && ult[4] === false && /100 %/.test(msg)
+    && (await visible(p, "#cov-label-pdf"));
+});
+caso("Etiqueta: la guía a rotulador desactiva las opciones de texto", "caratula-lista", async (p) => {
+  await sleep(600);
+  await p.check("#cov-et-guia"); await sleep(300);
+  return p.evaluate(() => document.querySelector('input[name="cov-et-texto"]').disabled);
+});
+caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajustes", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => { window.__aj = null; const g = S.api.save_settings; S.api.save_settings = async (d) => { window.__aj = d; return g(d); }; });
+  await p.evaluate(() => { document.getElementById("s-avanzado").open = true; });
+  const aviso = await p.evaluate(() => /nombre de la lista y los nombres de sus artistas/.test(document.querySelector(".dlg-ajustes").textContent)
+    && document.getElementById("s-ia-prov").options.length >= 1 && document.getElementById("s-ia").type === "password");
+  await p.fill("#s-ia", "sk-prueba"); await p.click('#dlg-settings button[value="save"]'); await sleep(150);
+  return aviso && (await p.evaluate(() => window.__aj && window.__aj.iaKey === "sk-prueba" && window.__aj.iaProvider === "openai"));
 });
 
 (async () => {

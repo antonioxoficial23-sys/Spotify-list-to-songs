@@ -645,6 +645,12 @@ function renderPropios() {
   const caja = $("propios-caja"), faltan = S.failed.filter((i) => pista(i));
   caja.hidden = !faltan.length;
   if (!faltan.length) return;
+  // Con más de 5, plegadas (se abren con un clic); el usuario decide después
+  const det = $("propios-det"), sum = $("propios-sum"), muchas = faltan.length > 5;
+  if (det._n !== faltan.length) { det._n = faltan.length; det.open = !muchas; }
+  sum.hidden = !muchas;
+  if (!muchas) det.open = true;
+  sum.textContent = `Ver las ${faltan.length} canciones que faltan`;
   $("propios").innerHTML = faltan.map((i) => {
     const mio = S.propios[i];
     return `<li><span class="t">${i}. ${esc(pista(i).title)} <em>· ${esc(pista(i).artist)}</em>${mio ? ` <span class="mio">· usará «${esc(mio)}»</span>` : ""}</span>
@@ -835,8 +841,10 @@ function renderCaratula() {
   $("cov-mia").disabled = c.estado === "buscando";
   $("cov-error-t").textContent = c.error;
   $("cov-pdf").disabled = c.estado !== "lista";
+  $("cov-label-pdf").disabled = c.estado !== "lista" || !!c.etOcupada;
   if (c.estado !== "lista") return;
   renderPieza("front", c.fronts, c.fi); renderPieza("back", c.backs, c.bi);
+  renderEstilos(); pedirEtiqueta();
   $("cov-avisos").innerHTML = c.warnings.map((w) => `<li>${esc(w)}</li>`).join("");
 }
 async function guardarCaratula() {
@@ -846,12 +854,88 @@ async function guardarCaratula() {
   b.textContent = "Imprimir la carátula"; render();
   if (r.ok) tell("Carátula guardada", r.message); else tell("No se pudo guardar", r.message);
 }
+// ------------------------------------------- estilos, portada con IA y etiqueta del disco
+// Galería de delanteras (estilos generados, originales, IA): se elige con un clic
+function renderEstilos() {
+  const c = S.cov, g = $("cov-estilos");
+  g.hidden = c.fronts.length < 2;
+  if (g._fronts !== c.fronts) {
+    g._fronts = c.fronts;
+    g.innerHTML = c.fronts.map((op, i) => `<button type="button" role="radio" class="cov-estilo" data-fi="${i}"
+      title="${esc(op.nota || op.label)}"><img src="${op.img}" alt=""><span>${esc(op.label)}</span></button>`).join("");
+  }
+  g.querySelectorAll("[data-fi]").forEach((b) => {
+    const sel = +b.dataset.fi === c.fi;
+    b.setAttribute("aria-checked", String(sel)); b.tabIndex = sel ? 0 : -1;
+  });
+  // IA: solo para listas propias o mezclas (un álbum que ya existe lleva su carátula original)
+  $("cov-ia").hidden = c.oficial !== false;
+  $("cov-ia-btn").disabled = !!c.iaOcupada;
+  $("cov-ia-btn").lastChild.textContent = c.iaOcupada ? "Haciendo la portada… (hasta un minuto)" : "Generar con IA";
+}
+function elegirDelantera(i) {
+  S.cov.fi = Math.max(0, Math.min(S.cov.fronts.length - 1, i)); render();
+  const b = document.querySelector(`#cov-estilos [data-fi="${S.cov.fi}"]`); if (b) b.focus();
+}
+async function generarIA() {
+  if (S.cov.iaOcupada || S.cov.estado !== "lista") return;
+  const r = await S.api.cover_ai();
+  if (!r.ok) {
+    if (r.sinClave) {
+      const ir = await ask("Falta la clave para la IA", r.message, "Conseguir una clave", "Ahora no");
+      if (ir) S.api.open_url(r.web);
+      return;
+    }
+    return tell("No se puede generar", r.message);
+  }
+  S.cov.iaOcupada = true; render();
+}
+const opcionesEtiqueta = () => ({
+  texto: (document.querySelector('input[name="cov-et-texto"]:checked') || {}).value || "arco",
+  agujero: +$("cov-et-agujero").value, guia: $("cov-et-guia").checked,
+});
+let relojEtiqueta = null;
+// Vista previa de la etiqueta: se pide cuando cambian la delantera o las opciones (sin repetir)
+function pedirEtiqueta() {
+  if (!S.api.cover_label) return;
+  const o = opcionesEtiqueta(), clave = `${S.cov.fronts.length}|${S.cov.fi}|${o.texto}|${o.agujero}|${o.guia}|${S.cov.version || 0}`;
+  if (S.cov.etClave === clave) return;
+  S.cov.etClave = clave;
+  clearTimeout(relojEtiqueta);
+  relojEtiqueta = setTimeout(async () => {
+    const r = await S.api.cover_label(S.cov.fi, o.texto, o.agujero, o.guia, true);
+    if (r && r.ok && S.cov.etClave === clave) $("cov-label-img").src = r.img;
+  }, 200);
+  // los ajustes de texto no aplican a la guía
+  document.querySelectorAll('input[name="cov-et-texto"]').forEach((x) => { x.disabled = o.guia; });
+}
+async function guardarEtiqueta() {
+  const b = $("cov-label-pdf"); if (b.disabled) return;
+  const o = opcionesEtiqueta();
+  S.cov.etOcupada = true; b.textContent = "Guardando…"; render();
+  const r = await S.api.cover_label(S.cov.fi, o.texto, o.agujero, o.guia, false);
+  S.cov.etOcupada = false; b.textContent = "Imprimir la etiqueta del disco"; render();
+  if (r.ok) tell(o.guia ? "Guía guardada" : "Etiqueta guardada", r.message); else tell("No se pudo guardar", r.message);
+}
+function enlazarEtiqueta() {
+  $("cov-estilos").addEventListener("click", (ev) => { const b = ev.target.closest("[data-fi]"); if (b) elegirDelantera(+b.dataset.fi); });
+  $("cov-estilos").addEventListener("keydown", (ev) => {
+    const paso = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+    if (paso) { ev.preventDefault(); elegirDelantera(S.cov.fi + paso); }
+  });
+  $("cov-ia-btn").addEventListener("click", generarIA);
+  $("cov-label-pdf").addEventListener("click", guardarEtiqueta);
+  for (const el of [...document.querySelectorAll('input[name="cov-et-texto"]'), $("cov-et-agujero"), $("cov-et-guia")])
+    el.addEventListener("change", pedirEtiqueta);
+}
+window.generarIA = generarIA;
+
 // Imagen propia (pegada, arrastrada o elegida): pasa a ser la opción 1 de esa pieza
 async function imagenPropia(lado, datos) {
   if (S.cov.estado !== "lista") return tell("Primero busca la carátula", "Pulsa «Buscar» y después añade tu imagen.");
   const r = datos ? await S.api.cover_add_image(lado, datos) : await S.api.cover_paste(lado);
   if (!r.ok) return tell("No se pudo usar la imagen", r.message);
-  Object.assign(S.cov, { fronts: r.fronts, backs: r.backs });
+  Object.assign(S.cov, { fronts: r.fronts, backs: r.backs, version: (S.cov.version || 0) + 1 });
   S.cov[lado === "back" ? "bi" : "fi"] = 0;  // la otra pieza no cambia de número de opciones
   render();
 }
@@ -981,8 +1065,14 @@ function onEvent(e) {
       tell(`CD ${e.disc} grabado`, e.more ? `Saca el disco, mete otro CD-R virgen y pulsa «Grabar CD ${e.disc + 1}».` : "Ya puedes llevártelo al coche.");
       break;
     case "cover_ready":
-      Object.assign(S.cov, { estado: "lista", fronts: e.fronts, backs: e.backs, warnings: e.warnings, fi: 0, bi: 0 });
+      Object.assign(S.cov, { estado: "lista", fronts: e.fronts, backs: e.backs, warnings: e.warnings, fi: 0, bi: 0,
+        oficial: e.oficial !== false, iaOcupada: false, version: (S.cov.version || 0) + 1 });
       render(); break;
+    case "cover_ai_ready":  // la portada con IA llega como primera delantera
+      Object.assign(S.cov, { fronts: e.fronts, fi: 0, iaOcupada: false, version: (S.cov.version || 0) + 1 });
+      render(); break;
+    case "cover_ai_error":
+      S.cov.iaOcupada = false; render(); tell("No se pudo hacer la portada con IA", e.message); break;
     case "cover_error":
       Object.assign(S.cov, { estado: "error", error: e.message, auto: null }); render(); break;
     case "burn_error":
@@ -1005,13 +1095,20 @@ async function openSettings() {
   $("s-discogs-quitar-l").hidden = !s.hasDiscogs;
   $("s-cookies").value = s.cookies; $("s-workers").value = String(s.workers); $("s-cookies-r").textContent = "";
   $("s-cover-web").checked = s.coverWeb !== false;
+  S.iaProviders = info.iaProviders || [];
+  $("s-ia-prov").innerHTML = S.iaProviders.map((p) => `<option value="${esc(p.value)}">${esc(p.name)}</option>`).join("");
+  if (s.iaProvider) $("s-ia-prov").value = s.iaProvider;
+  $("s-ia").value = ""; $("s-ia-quitar").checked = false;
+  $("s-ia").placeholder = s.hasIaKey ? "Guardada (déjala vacía para no cambiarla)" : "";
+  $("s-ia-quitar-l").hidden = !s.hasIaKey;
   showCache((await S.api.cache_info()).bytes);
   const d = $("dlg-settings"); d.returnValue = ""; d.showModal();
   d.addEventListener("close", async () => {
     if (d.returnValue !== "save") return;
     await S.api.save_settings({ outputDir: $("s-out").value, clientId: $("s-id").value, clientSecret: $("s-secret").value,
       cookies: $("s-cookies").value, workers: $("s-workers").value,
-      discogsToken: $("s-discogs").value, discogsClear: $("s-discogs-quitar").checked, coverWeb: $("s-cover-web").checked });
+      discogsToken: $("s-discogs").value, discogsClear: $("s-discogs-quitar").checked, coverWeb: $("s-cover-web").checked,
+      iaKey: $("s-ia").value, iaClear: $("s-ia-quitar").checked, iaProvider: $("s-ia-prov").value });
     S.cookies = $("s-cookies").value;
   }, { once: true });
 }
@@ -1063,7 +1160,11 @@ async function start() {
     const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
     irA(libres[(k + paso + libres.length) % libres.length]);
   });
-  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez();
+  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarEtiqueta();
+  $("s-ia-web").addEventListener("click", () => {
+    const p = (S.iaProviders || []).find((x) => x.value === $("s-ia-prov").value);
+    if (p) S.api.open_url(p.web);
+  });
   $("open-settings").addEventListener("click", openSettings);
   $("s-pick").addEventListener("click", async () => { const p = await S.api.choose_folder(); if (p) $("s-out").value = p; });
   $("s-dash").addEventListener("click", () => S.api.open_url("https://developer.spotify.com/dashboard"));

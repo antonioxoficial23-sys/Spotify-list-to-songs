@@ -9,37 +9,47 @@ metadata:
 # Sistema de diseño de ListaCD
 
 ## Intención
-Grabar un CD para el coche debe sentirse como hacer un CD de los de antes: un CD-R plateado
-escrito a rotulador y una carátula de papel con la lista. Concepto completo en `docs/diseno.md`
-y tokens en `DESIGN.md` (esta misma carpeta). Para ideas nuevas, combínala con `frontend-design`.
+Marca vigente: **«Mixtape de guantera»** (dirección A). Guía completa en `docs/marca.md`; tokens en
+`DESIGN.md` (esta carpeta), copia de `:root` en `listacd/web/marca.css`. Grabar un CD debe sentirse como
+hacer el CD de los de antes para el coche: CD-R plateado con contorno de tinta, rotulado a mano, un trozo
+de cinta de carrocero y la caja de cartón. Para ideas nuevas, combínala con `frontend-design`.
 
-## Tokens (variables CSS en `listacd/web/app.css`, nunca valores sueltos)
-> **Marca vigente: `docs/marca.md`** («Mixtape de guantera»). Sus tokens (`listacd/web/marca.css`) mandan sobre
-> los valores de esta tabla; tipos Barlow Condensed + Figtree (+ Caveat Brush solo para lo escrito a mano).
+## Dónde vive
+- `listacd/web/marca.css`: capa de marca, la última de `app.css` (regenera con `python3 tools/fusionar_css.py`
+  tras tocar `marca.css` o `extra.css`). Fuentes en `listacd/web/fuentes/` (OFL; nada de internet).
+- `listacd/web/anim/anim.css`: animaciones, solo con variables `--anim-*` derivadas de los tokens de marca.
+- `logo.svg`, `icono-marca.svg/png`; rotulado de discos con `cdr(…, rotulo, num)` en `app.js`.
 
+## Tokens (variables CSS, nunca valores sueltos: lo vigila `tools/comprobar_css.py`)
 | Token | Valor | Uso |
 |---|---|---|
-| `--fondo` | #EEF1F4 | Fondo de la ventana y de las zonas de vista previa |
-| `--superficie` / `--hundido` / `--lateral` | #FFFFFF / #F6F8FA / #F3F5F7 | Contenido, hover, paneles laterales |
-| `--texto` / `--texto-2` / `--texto-3` | #1B222A / #4D5763 / #5E6874 | Texto principal, secundario (≥ 4,5:1 sobre fondo) |
-| `--acento` (+ `-hover`, `-pulsado`, `-suave`) | #0E6470 | Acción principal, selección, foco (3 px) |
-| `--grabado` | #3B2F5C | Zona grabada del CD-R |
-| `--aviso` / `--aviso-fondo` | #7A5200 / #FBF4E4 | Avisos y esperas, siempre con texto |
-| `--borde` | #78828D | Bordes de controles (≥ 3:1) |
-| `--tab-off` | #5E6874 | Pestaña o botón desactivado (con candado o borde discontinuo) |
+| `--fondo` / `--superficie` / `--hundido` / `--lateral` | #F3ECDF / #FFFCF5 / #F8F1E4 / #EFE6D6 | Cartón, papel, hover, paneles laterales |
+| `--texto` / `--texto-2` / `--texto-3` | #1E1915 / #554A40 / #6A5D51 | Tinta y lápiz (14,8 / 7,3 / 5,4 :1 sobre cartón) |
+| `--acento` (+ `-hover`, `-pulsado`, `-suave`) / `--sobre-acento` | #C22E1A / #FFFCF5 | Rojo señal: acción principal y cartel de inicio (5,5:1) |
+| `--cinta` / `--cinta-sombra` | #EBDDB0 / #D9C68F | Cinta de carrocero (gesto de marca), hover de botones |
+| `--rotulador` / `--foco` | #1F3A93 / #1F45B5 | Lo escrito en los discos / foco de 3 px |
+| `--amarillo` | #F4B400 | Dudas, «revisa», displays ámbar (siempre con texto en tinta) |
+| `--grabado` | #3E2A4F | Zona grabada del CD-R |
+| `--bien` / `--mal` | #2C6B2F / #A4262C | Comprobado / error, siempre con texto |
+| `--sombra-dura` / `--sombra-suave` | #1E1915 / #1E191524 | Sombra de imprenta desplazada, sin difuminar |
+| `--corte` / `--corte-g` | 7px / 16px | Esquinas recortadas (`corner-shape: bevel`) |
 
-- Tipografía: Segoe UI Variable Text para todo; Segoe UI Variable Display (700) en los títulos `h1`.
-  Cifras tabulares (`.num`) en duraciones y porcentajes.
-- Disco: `.cdr` con `--lleno` (hasta dónde llega la música) y `--grab` (lo grabado); es decorativo
-  (`aria-hidden`), el dato siempre va en texto.
-- Rejilla de cada pestaña: banda superior, zona principal + panel lateral, pie con la acción principal.
+- Tipografía: **Barlow Condensed** 700/800 (`--f-titulo`: títulos, botones, pestañas, cifras grandes),
+  **Figtree** 400/600/700 (`--f`: todo el texto), **Caveat Brush** (`--f-mano`: solo lo escrito a mano en
+  discos y «¡pégalo aquí!»; nunca en botones ni avisos). Cifras tabulares con `.num`.
+- Formas: botones y campos con cortes de 7 px; tarjetas `3px 16px 3px 16px` + tira de cinta; sombra dura
+  (`3px 3px 0` en la acción principal); pies separados con raya discontinua (línea de corte).
+- Sello: al pulsar, el botón baja lo mismo que su sombra y esta desaparece; «✓ Grabado» como sello −4°.
+- Disco: `.cdr` con `--lleno` y `--grab`; decorativo (`aria-hidden`), el dato siempre va en texto.
+- Lista vacía: cartel rojo a lo ancho (CD-R con cinta + título 56 px + flecha-pegatina que se sale del
+  cartel hacia el campo del enlace), debajo «Cómo copiar el enlace» y a la derecha «Tus últimos CD».
 
 ## Reglas
 - **Debe**: cada control tiene estados normal, hover, foco visible (contorno de 3 px `--rotulador`),
   pulsado, desactivado y, si procede, cargando y error.
   **No**: un botón desactivado que parezca activo (ej.: azul con texto apagado).
 - **Debe**: contraste ≥ 4,5:1 en texto y ≥ 3:1 en bordes e iconos de controles (WCAG 2.2 AA).
-  **No**: texto `--lapiz` sobre fondos más oscuros que `--mesa-hondo`.
+  **No**: texto `--texto-3` sobre fondos más oscuros que `--lateral`.
 - **Debe**: objetivos táctiles de al menos 24×24 px (WCAG 2.2, 2.5.8).
   **No**: casillas o enlaces de menos de 24 px de alto.
 - **Debe**: el estado se comunica con texto, no solo con color («Falló», «Lista»).
@@ -47,8 +57,8 @@ y tokens en `DESIGN.md` (esta misma carpeta). Para ideas nuevas, combínala con 
   `prefers-reduced-motion`. **No**: animaciones de entrada en cada sección.
 - **Debe**: textos en español, en segunda persona y con el verbo de la acción («Grabar disco 2»).
   Los errores dicen qué hacer. **No**: mensajes técnicos en inglés a la vista del usuario.
-- **No**: Inter/Roboto, degradados violeta, tarjetas iguales con sombra gris, mayúsculas en etiquetas
-  ni cadenas con puntos medios («A · B · C»).
+- **No**: Inter/Roboto, píldoras o esquinas redondas genéricas, degradados violeta, sombras grises difusas,
+  la letra a mano en botones o avisos, rojo para «todo bien», mayúsculas en etiquetas ni cadenas con puntos medios.
 
 ## Lista de control antes de terminar
 1. `node tools/captura_web.js <estado> /tmp/x.png` en vacia, preparando, lista, grabando,
@@ -57,3 +67,5 @@ y tokens en `DESIGN.md` (esta misma carpeta). Para ideas nuevas, combínala con 
 3. Comprueba contraste de cualquier color nuevo (script en `tools/contraste.py`).
 4. Textos largos (nombres de canción de 80 caracteres, lista de 300 canciones): sin desbordes.
 5. Estados vacío, cargando, error y éxito presentes en lo que hayas tocado.
+6. `python3 tools/fusionar_css.py` y `python3 tools/comprobar_css.py` (ningún color fuera de `:root`);
+   repasa lo nuevo contra «Qué NO hacer» de `docs/marca.md`.

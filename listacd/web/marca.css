@@ -170,17 +170,39 @@ kbd{font:700 13px var(--f-titulo);border-color:var(--borde-fuerte);background:va
 #v-lista .pasos-vacia li:nth-child(2)::before{transform:rotate(2deg);background:var(--acento);color:var(--sobre-acento)}
 #v-lista .pasos-vacia li:nth-child(3)::before{transform:rotate(-1deg)}
 
-/* ---------- 1. Lista vacía: héroe con el CD-R rotulado ---------- */
-#v-lista .heroe h1{font-size:50px;line-height:.98;letter-spacing:0;max-width:15ch}
-#v-lista .heroe h1 em{font-style:normal;color:var(--acento);text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:6px;text-decoration-color:var(--cinta-sombra)}
-#v-lista .heroe p{font-size:16.5px}
-#v-lista .heroe-cdr{--d:150px}
+/* ---------- 1. Lista vacía: el cartel protagonista ----------
+   Un cartel de señal roja a lo ancho (como una placa de carretera troquelada): el CD-R rotulado con su
+   cinta a la izquierda, el título grande en crema y, a la derecha, «¡pégalo aquí!» a rotulador con una
+   flecha-pegatina que se sale del cartel y señala el campo del enlace, justo debajo. */
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .heroe{position:relative;align-items:center;gap:30px;margin-bottom:34px;
+  padding:30px 118px 32px 34px;background:var(--acento);color:var(--sobre-acento);
+  border:2.5px solid var(--sombra-dura);border-radius:4px 24px 4px 24px;corner-shape:bevel;box-shadow:7px 7px 0 var(--sombra-dura)}
+/* Raya de troquel por dentro, como el filo de una placa */
+#v-lista .heroe::before{content:"";position:absolute;inset:7px;pointer-events:none;border:2px dashed color-mix(in srgb,var(--sobre-acento) 55%,transparent);
+  border-radius:2px 18px 2px 18px;corner-shape:bevel}
+#v-lista .heroe h1{margin:0 0 10px;font-size:56px;line-height:.94;letter-spacing:0;max-width:none;color:var(--sobre-acento);text-wrap:balance}
+#v-lista .heroe p{margin:0;font-size:16.5px;line-height:1.5;max-width:44ch;color:var(--sobre-acento)}
+#v-lista .heroe-cdr{--d:150px;--hueco:var(--acento);flex:none}
+#v-lista .heroe-cdr .rot{color:var(--rotulador)}
+#v-lista .heroe-guia{display:none}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .heroe-guia{display:block;position:absolute;right:22px;top:16px;bottom:-46px;width:104px;pointer-events:none}
+#v-lista .heroe-nota{position:absolute;right:-2px;bottom:102px;white-space:nowrap;font:400 27px/1 var(--f-mano);color:var(--sobre-acento);transform:rotate(-7deg)}
+#v-lista .heroe-flecha{position:absolute;right:18px;bottom:0;width:72px;height:96px;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+/* Flecha-pegatina: borde de tinta y cuerpo crema; se lee igual sobre la señal que sobre el cartón */
+#v-lista .heroe-flecha .fl-b{stroke:var(--sombra-dura);stroke-width:14}
+#v-lista .heroe-flecha .fl-c{stroke:var(--sobre-acento);stroke-width:7}
+html[data-anim=si] #v-lista[data-estado=vacia] .heroe-flecha path{stroke-dasharray:1;animation:fl-dibuja .55s cubic-bezier(.4,0,.2,1) .35s both}
+html[data-anim=si] #v-lista[data-estado=vacia] .heroe-flecha .fl-punta{animation-delay:.8s;animation-duration:.25s}
+@keyframes fl-dibuja{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 #v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace label{position:relative;font-size:19px}
-#v-lista[data-estado=vacia] .enlace label::after{content:"¡pégalo aquí!" / "";display:inline-block;margin-left:14px;white-space:nowrap;
-  font:400 24px/1 var(--f-mano);color:var(--acento);transform:rotate(-5deg) translateY(-3px)}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace .btn.primario{box-shadow:4px 4px 0 var(--sombra-dura)}
 #v-lista .hist li{border-top:1.5px dashed var(--linea-fuerte)}
 #v-lista .hist b{font:700 18px/1.15 var(--f-titulo)}
-@media (max-width:1180px){#v-lista .heroe h1{font-size:40px}#v-lista .heroe-cdr{--d:110px}}
+@media (max-width:1180px){#v-lista .heroe h1{font-size:44px}#v-lista .heroe-cdr{--d:116px}
+  #v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .heroe{padding:24px 128px 26px 26px;gap:24px}
+  #v-lista .heroe-nota{font-size:24px}}
+@media (max-height:760px){#v-lista .heroe h1{font-size:46px}#v-lista .heroe-cdr{--d:124px}
+  #v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .heroe{padding-top:24px;padding-bottom:26px}}
 
 /* ---------- 1. Lista cargada ---------- */
 #v-lista .enlace{border-bottom:1.5px solid var(--linea-fuerte)}

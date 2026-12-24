@@ -32,6 +32,9 @@
       grabado: css("--grabado", "#3B2F5C"), c1: css("--cdr-1", "#8D96A0"), c2: css("--cdr-2", "#E6EAEE"), c4: css("--cdr-4", "#F3F5F7"),
       c5: css("--cdr-5", "#DDE2E7"), c6: css("--cdr-6", "#C9D0D7"), c7: css("--cdr-7", "#9EA7B1"), negro: css("--anim-negro", "#14181D"),
       gris: css("--anim-gris", "#2A3038"), gris3: css("--anim-gris-3", "#59636F"), fondo: css("--superficie", "#FFFFFF"),
+      // Marca: trazo de tinta, sombra dura y lo escrito a rotulador en el disco
+      tinta: css("--texto", "#1E1915"), sombra: css("--sombra-suave", "rgba(30,25,21,.14)"), rotulador: css("--rotulador", "#1F3A93"),
+      mano: css("--f-mano", "cursive"), rotulo: ((disco() || {}).querySelector?.(".rot") || {}).textContent || "",
     };
   }
   // Radio de lo grabado: la espiral va a velocidad lineal constante → r = √(r0² + (r1² − r0²)·t)
@@ -53,6 +56,8 @@
 
     // Disco base (cara grabable sin grabar: tinte del acento sobre plata)
     g.save(); g.translate(cx, cy);
+    const trazo = Math.max(1.5, R * 0.024);
+    g.fillStyle = C.sombra; g.beginPath(); g.arc(R * 0.03 + 1, R * 0.03 + 1, R + trazo, 0, 7); g.fill();  // sombra dura de imprenta
     let rg = g.createRadialGradient(0, 0, R * 0.25, 0, 0, R);
     rg.addColorStop(0, C.c4); rg.addColorStop(0.7, C.c5); rg.addColorStop(0.97, C.c6); rg.addColorStop(1, C.c7);
     g.fillStyle = rg; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
@@ -106,9 +111,14 @@
     g.save(); g.rotate(L.angulo);
     g.fillStyle = C.c1; g.font = `700 ${Math.round(R * 0.07)}px ${css("--f-titulo", "system-ui")}`; g.textAlign = "center"; g.textBaseline = "middle";
     if (L.disco) g.fillText(`CD ${L.disco}`, 0, -R * 0.19);
+    if (C.rotulo) {  // lo rotulado gira con el disco, como en el CD de CSS
+      g.rotate(-0.07); g.fillStyle = C.rotulador; g.font = `400 ${Math.round(R * 0.2)}px ${C.mano}`;
+      g.fillText(C.rotulo.length > 22 ? `${C.rotulo.slice(0, 21)}…` : C.rotulo, 0, -R * 0.7, R * 1.3);
+    }
     g.restore();
     g.globalCompositeOperation = "destination-out"; g.beginPath(); g.arc(0, 0, R * 0.12, 0, 7); g.fill(); g.globalCompositeOperation = "source-over";
-    g.strokeStyle = C.c7; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, R - 0.5, 0, 7); g.stroke();
+    g.strokeStyle = C.tinta; g.lineWidth = trazo; g.beginPath(); g.arc(0, 0, R + trazo / 2, 0, 7); g.stroke();
+    g.beginPath(); g.arc(0, 0, R * 0.12 + trazo / 2, 0, 7); g.stroke();
 
     // Rastro caliente: el surco recién quemado, que se enfría detrás del cabezal (el disco gira bajo él)
     const ang = -0.42;  // el cabezal está a la derecha, un poco arriba, en un carril que sale del centro

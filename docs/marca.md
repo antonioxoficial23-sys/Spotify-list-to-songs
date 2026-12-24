@@ -15,7 +15,7 @@ Alegre y cercana sin ser infantil: la letra a mano solo aparece donde de verdad 
   recortadas, CD-R con trazo de tinta y la tira de cinta con «CD». Se sigue leyendo a 16 px.
 - No: recolorear la cinta, enderezarla, poner «CD» en otra letra o separar las dos palabras.
 
-## Tipos (OFL, empaquetadas en `listacd/web/fuentes/`, licencias en `OFL.txt`)
+## Tipos (OFL, empaquetadas en `listacd/web/fuentes/`, licencias en `OFL.txt` y `CaveatBrush-OFL.txt`)
 | Familia | Pesos | Uso |
 |---|---|---|
 | **Barlow Condensed** | 700, 800 | Títulos (`h1`, `h2`), botones, pestañas, cifras grandes (62 %), cabeceras de tabla. Nace de las señales de carretera. |
@@ -52,6 +52,20 @@ Tokens: `--f` (texto), `--f-titulo` (Barlow), `--f-mano` (Caveat). Cifras tabula
 Una tira beige con los extremos rasgados y un poco torcida. Marca la **pestaña activa**, sujeta las
 **tarjetas** (esquina superior), el **disco del héroe**, y lleva «CD» en el logotipo.
 Una sola por bloque; nunca encima de texto que haya que leer (salvo la pestaña, en tinta 12,9:1).
+
+## Pantalla de inicio: el cartel
+La lista vacía abre con un **cartel de señal roja a lo ancho** (`.heroe`): borde de tinta, dos esquinas
+recortadas, sombra dura de 7 px y una raya de troquel crema por dentro. A la izquierda el CD-R rotulado
+con su cinta (el hueco deja ver el rojo), en medio el título en Barlow 56 px crema y el subtítulo; a la
+derecha «¡pégalo aquí!» a rotulador y una **flecha-pegatina** (cuerpo crema, borde de tinta) que se sale
+del cartel y señala el campo del enlace, justo debajo. Con «Animaciones» la flecha se dibuja una vez al
+abrir. Debajo, «Cómo copiar el enlace»; a la derecha, «Tus últimos CD».
+
+## Animaciones (`listacd/web/anim/`)
+Solo variables `--anim-*` derivadas de la marca: láser en rojo señal encendido con obras, displays de radio
+en ámbar (`--amarillo`) sobre tinta con letra Barlow, grabadora, radio y caja en plástico de tinta, CD con
+contorno de tinta y lo rotulado girando, sellos («¡Cabe!», meta) como goma roja girada, confeti de mini-CD
+con trozos de cinta. El rotulador es el mismo Caveat Brush de `fuentes/` (`--f-mano`).
 
 ## Microinteracción firma: el sello
 - Al pulsar cualquier botón baja lo mismo que su sombra y la sombra desaparece: se «estampa».

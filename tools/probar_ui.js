@@ -402,7 +402,10 @@ caso("Orden: grupo segmentado, el activo con aria-pressed y relleno", "lista", a
     const on = [...document.querySelectorAll("#orden-barra [aria-pressed=true]")].map((b) => b.dataset.orden);
     const fondo = getComputedStyle(document.querySelector('[data-orden="conducir"]')).backgroundColor;
     const off = getComputedStyle(document.querySelector('[data-orden="mezclar"]')).backgroundColor;
-    return antes === "false,false,true" && on.join() === "conducir" && fondo !== off && fondo === "rgb(226, 239, 240)";
+    // el pulsado va relleno de tinta (marca «Mixtape de guantera»): se compara con el token, no con un color fijo
+    const t = document.createElement("i"); t.style.background = "var(--texto)"; document.body.append(t);
+    const tinta = getComputedStyle(t).backgroundColor; t.remove();
+    return antes === "false,false,true" && on.join() === "conducir" && fondo !== off && fondo === tinta;
   }, antes);
 });
 caso("Orden: mover una canción a mano deja el grupo sin ninguno pulsado", "lista", async (p) => {
@@ -432,12 +435,14 @@ caso("«Casi vacío» igual en las dos pestañas (estilos calculados)", "viaje",
     const c = document.querySelector(`${sel} .cd.corto`); if (!c) return null;
     const bar = [...c.querySelectorAll(".pistas i")].map((i) => getComputedStyle(i).backgroundColor);
     const et = getComputedStyle(c.querySelector(".casi"));
-    return JSON.stringify({ bar, color: et.color, peso: et.fontWeight });
+    const t = document.createElement("i"); t.style.color = "var(--aviso)"; document.body.append(t);
+    const aviso = getComputedStyle(t).color; t.remove();
+    return JSON.stringify({ bar, color: et.color, peso: et.fontWeight, aviso });
   }, sel);
   const lista = await mira("#cds");
   await p.evaluate(() => irA("discos")); await sleep(200);
   const discos = await mira("#d-cds");
-  return !!lista && lista === discos && JSON.parse(lista).color === "rgb(122, 82, 0)";
+  return !!lista && lista === discos && JSON.parse(lista).color === JSON.parse(lista).aviso;
 });
 caso("«Hazme los CD» es la acción principal y se para si hay una duda", "lista", async (p) => {
   await sleep(200);

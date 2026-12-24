@@ -5,19 +5,20 @@
 
 /* K ===============================================================================================   8 láser de grabación · 9 bandeja · 10 radio del coche · 11 montaje de la caja · 12 confeti de mini-CD */
 :root{
-  /* Arcoíris del disco grabado (lo que se ve al inclinar un CD a la luz) */
+  /* Arcoíris del disco grabado (lo que se ve al inclinar un CD a la luz): físico, no de marca */
   --anim-iris-1:#FF6FB5; --anim-iris-2:#FFC75A; --anim-iris-3:#8CF29B; --anim-iris-4:#5BD8FF; --anim-iris-5:#8C7BFF; --anim-iris-6:#E37BFF;
-  --anim-laser:#FF3B2F;        /* haz del láser (rojo de grabadora) */
-  --anim-chispa:#FFE7B0;       /* chispas en el borde de lo grabado */
-  --anim-lcd-luz:#B9FFF3;      /* luz de la pantalla de la radio, se mezcla con el acento */
-  --anim-negro:#14181D;        /* plástico negro de la radio y de la grabadora */
-  --anim-gris:#2A3038; --anim-gris-2:#3A424C; --anim-gris-3:#59636F;
-  --anim-blanco:#FFFFFF;
   --anim-dur:1;                /* multiplicador global (las pruebas lo pueden subir o bajar) */
 }
+/* Todo lo demás sale de la marca «Mixtape de guantera» (docs/marca.md) */
 :root{
-  --anim-lcd:color-mix(in oklab,var(--acento) 30%,var(--anim-lcd-luz));
-  --anim-brillo:color-mix(in oklab,var(--acento) 55%,var(--anim-blanco));
+  --anim-laser:color-mix(in oklab,var(--acento) 78%,var(--amarillo));      /* haz del láser: rojo señal encendido */
+  --anim-chispa:color-mix(in oklab,var(--amarillo) 45%,var(--superficie)); /* chispas en el borde de lo grabado */
+  --anim-k-lcd:var(--amarillo);                                              /* pantalla de la radio: ámbar de obras */
+  --anim-negro:var(--texto);                                                 /* plástico de la radio y la grabadora: tinta */
+  --anim-gris:color-mix(in oklab,var(--texto) 88%,var(--fondo));
+  --anim-gris-2:color-mix(in oklab,var(--texto) 76%,var(--fondo));
+  --anim-gris-3:color-mix(in oklab,var(--texto) 55%,var(--fondo));
+  --anim-blanco:var(--superficie);
   --anim-iris:conic-gradient(from 200deg,var(--anim-iris-1),var(--anim-iris-2),var(--anim-iris-3),var(--anim-iris-4),var(--anim-iris-5),var(--anim-iris-6),var(--anim-iris-1));
 }
 
@@ -61,14 +62,14 @@
 .anim-k-radio{position:relative;width:min(560px,92%);margin:0 auto 26px;aspect-ratio:560/210;cursor:pointer}
 .anim-k-radio .akr-salp{position:absolute;inset:16% 0 0;border-radius:28px 28px 14px 14px;
   background:linear-gradient(180deg,color-mix(in oklab,var(--texto) 88%,var(--superficie)),color-mix(in oklab,var(--texto) 96%,var(--superficie)));
-  box-shadow:0 20px 40px -24px color-mix(in oklab,var(--texto) 80%,transparent)}
+  box-shadow:6px 6px 0 var(--sombra-suave)}
 /* La radio (doble DIN) */
 .anim-k-radio .akr-radio{position:absolute;left:9%;right:9%;top:24%;bottom:10%;border-radius:12px;background:linear-gradient(180deg,var(--anim-gris),var(--anim-negro));
   box-shadow:inset 0 1px 0 color-mix(in oklab,var(--anim-blanco) 16%,transparent),inset 0 0 0 1px var(--anim-negro);display:grid;
   grid-template-columns:15% 1fr 15%;grid-template-rows:18% 1fr 20%;align-items:center;justify-items:center;padding:0 3%}
 .anim-k-radio .akr-ranura{grid-column:1/-1;grid-row:1;width:68%;height:5px;border-radius:3px;background:var(--anim-negro);
   box-shadow:inset 0 1px 2px var(--anim-negro),0 1px 0 color-mix(in oklab,var(--anim-blanco) 12%,transparent);position:relative;overflow:visible}
-.anim-k-radio .akr-ranura::after{content:"";position:absolute;inset:0;border-radius:3px;background:var(--anim-lcd);opacity:0;box-shadow:0 0 12px 2px var(--anim-lcd)}
+.anim-k-radio .akr-ranura::after{content:"";position:absolute;inset:0;border-radius:3px;background:var(--anim-k-lcd);opacity:0;box-shadow:0 0 12px 2px var(--anim-k-lcd)}
 .anim-k-radio .akr-mando{width:62%;aspect-ratio:1;border-radius:50%;grid-row:2;
   background:radial-gradient(circle at 40% 35%,var(--anim-gris-3),var(--anim-gris) 60%,var(--anim-negro));
   box-shadow:0 0 0 3px var(--anim-negro),0 0 0 4px var(--anim-gris-2);position:relative;transition:box-shadow .5s}
@@ -76,9 +77,9 @@
 .anim-k-radio .akr-mando.der{transform:rotate(40deg)}
 /* Pantalla de matriz de puntos */
 .anim-k-radio .akr-pantalla{grid-row:2;width:100%;height:78%;border-radius:6px;position:relative;overflow:hidden;
-  background:color-mix(in oklab,var(--anim-negro) 92%,var(--anim-lcd));box-shadow:inset 0 0 0 1px var(--anim-negro),inset 0 2px 8px var(--anim-negro);
+  background:color-mix(in oklab,var(--anim-negro) 92%,var(--anim-k-lcd));box-shadow:inset 0 0 0 1px var(--anim-negro),inset 0 2px 8px var(--anim-negro);
   display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto;align-items:center;column-gap:12px;padding:6px 14px;
-  color:var(--anim-lcd);font:700 clamp(15px,2.4vw,22px)/1 var(--f-titulo,var(--f));letter-spacing:.04em;transition:background .35s}
+  color:var(--anim-k-lcd);font:700 clamp(15px,2.4vw,22px)/1 var(--f-titulo,var(--f));letter-spacing:.04em;transition:background .35s}
 .anim-k-radio .akr-pantalla::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(circle,transparent 0 45%,color-mix(in oklab,var(--anim-negro) 55%,transparent) 55%) 0 0/3px 3px}
 .anim-k-radio .akr-pantalla > *{opacity:0;transition:opacity .25s}
@@ -90,11 +91,11 @@
 .anim-k-radio .akr-teclas{grid-column:2;grid-row:3;display:flex;gap:6%;width:84%;justify-content:center}
 .anim-k-radio .akr-teclas i{flex:1;height:7px;border-radius:2px;background:var(--anim-gris-2);transition:background .2s,box-shadow .2s}
 /* Encendida */
-.anim-k-radio.on .akr-pantalla{background:color-mix(in oklab,var(--anim-negro) 78%,var(--anim-lcd));text-shadow:0 0 8px color-mix(in oklab,var(--anim-lcd) 70%,transparent)}
+.anim-k-radio.on .akr-pantalla{background:color-mix(in oklab,var(--anim-negro) 78%,var(--anim-k-lcd));text-shadow:0 0 8px color-mix(in oklab,var(--anim-k-lcd) 70%,transparent)}
 .anim-k-radio.on .akr-pantalla > *{opacity:1}
-.anim-k-radio.on .akr-mando{box-shadow:0 0 0 3px var(--anim-negro),0 0 0 4px var(--anim-lcd),0 0 14px 2px color-mix(in oklab,var(--anim-lcd) 45%,transparent)}
-.anim-k-radio.on .akr-mando::after{background:var(--anim-lcd)}
-.anim-k-radio.on .akr-teclas i{background:color-mix(in oklab,var(--anim-lcd) 60%,var(--anim-gris));box-shadow:0 0 6px color-mix(in oklab,var(--anim-lcd) 55%,transparent)}
+.anim-k-radio.on .akr-mando{box-shadow:0 0 0 3px var(--anim-negro),0 0 0 4px var(--anim-k-lcd),0 0 14px 2px color-mix(in oklab,var(--anim-k-lcd) 45%,transparent)}
+.anim-k-radio.on .akr-mando::after{background:var(--anim-k-lcd)}
+.anim-k-radio.on .akr-teclas i{background:color-mix(in oklab,var(--anim-k-lcd) 60%,var(--anim-gris));box-shadow:0 0 6px color-mix(in oklab,var(--anim-k-lcd) 55%,transparent)}
 .anim-k-radio.on .akr-teclas i:nth-child(2){transition-delay:.05s}.anim-k-radio.on .akr-teclas i:nth-child(3){transition-delay:.1s}
 .anim-k-radio.on .akr-teclas i:nth-child(4){transition-delay:.15s}.anim-k-radio.on .akr-teclas i:nth-child(5){transition-delay:.2s}
 .anim-k-radio.on .akr-teclas i:nth-child(6){transition-delay:.25s}
@@ -129,20 +130,20 @@
 .anim-k-caja{position:fixed;z-index:40;pointer-events:none;display:grid;place-items:center;overflow:hidden;
   background:color-mix(in oklab,var(--fondo,var(--superficie)) 97%,transparent)}
 .anim-k-caja .akc-impresora{position:absolute;top:6%;left:50%;width:min(520px,86%);height:26px;transform:translateX(-50%);border-radius:8px 8px 4px 4px;
-  background:linear-gradient(180deg,var(--anim-gris-2),var(--anim-gris));box-shadow:0 6px 14px -8px var(--anim-negro);z-index:3}
+  background:linear-gradient(180deg,var(--anim-gris-2),var(--anim-gris));box-shadow:4px 4px 0 var(--sombra-suave);z-index:3}
 .anim-k-caja .akc-impresora::after{content:"";position:absolute;left:6%;right:6%;bottom:5px;height:3px;border-radius:2px;background:var(--anim-negro)}
-.anim-k-caja .akc-luz{position:absolute;right:10px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--anim-lcd);box-shadow:0 0 6px var(--anim-lcd)}
+.anim-k-caja .akc-luz{position:absolute;right:10px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--anim-k-lcd);box-shadow:0 0 6px var(--anim-k-lcd)}
 .anim-k-caja .akc-hojas{position:absolute;top:calc(6% + 21px);left:50%;transform:translateX(-50%);display:flex;gap:18px;width:min(500px,82%);z-index:2;
   height:52%;overflow:visible;clip-path:inset(0 -60% -400% -60%)}
-.anim-k-caja .akc-hoja{position:relative;flex:none;background:var(--superficie) center/cover no-repeat;box-shadow:0 10px 24px -14px var(--anim-negro);
+.anim-k-caja .akc-hoja{position:relative;flex:none;background:var(--superficie) center/cover no-repeat;box-shadow:5px 5px 0 var(--sombra-suave);
   transform:translateY(-102%)}
 .anim-k-caja .akc-hoja.del{width:44%;aspect-ratio:1;z-index:2}
 .anim-k-caja .akc-hoja.tra{width:52%;aspect-ratio:151/118;transform-style:preserve-3d;perspective:500px;background:none;box-shadow:none}
-.anim-k-caja .akc-tra-c{position:absolute;inset:0 6%;background:var(--superficie) center/cover no-repeat;box-shadow:0 10px 24px -14px var(--anim-negro)}
+.anim-k-caja .akc-tra-c{position:absolute;inset:0 6%;background:var(--superficie) center/cover no-repeat;box-shadow:5px 5px 0 var(--sombra-suave)}
 .anim-k-caja .akc-lomo{position:absolute;top:0;bottom:0;width:6%;background:var(--superficie) center/cover no-repeat;filter:brightness(.92)}
 .anim-k-caja .akc-lomo.i{left:0;transform-origin:100% 50%}
 .anim-k-caja .akc-lomo.d{right:0;transform-origin:0 50%}
-.anim-k-caja .akc-escaneo{position:absolute;left:-4%;right:-4%;height:3px;top:0;background:var(--anim-lcd);box-shadow:0 0 10px 3px color-mix(in oklab,var(--anim-lcd) 60%,transparent);opacity:0}
+.anim-k-caja .akc-escaneo{position:absolute;left:-4%;right:-4%;height:3px;top:0;background:var(--anim-k-lcd);box-shadow:0 0 10px 3px color-mix(in oklab,var(--anim-k-lcd) 60%,transparent);opacity:0}
 .anim-k-caja.imprime .akc-hoja{animation:akc-sale calc(.7s * var(--anim-dur)) cubic-bezier(.3,.1,.3,1) both}
 .anim-k-caja.imprime .akc-hoja.tra{animation-delay:calc(.28s * var(--anim-dur))}
 .anim-k-caja.imprime .akc-escaneo{animation:akc-escanea calc(.7s * var(--anim-dur)) linear both}
@@ -188,24 +189,22 @@
 
 /* ---- 12. Confeti de mini-CD: un lienzo que no estorba ---- */
 .anim-k-confeti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60}
-=======
 /* Animaciones firma de ListaCD. Solo variables de la marca (--acento, --texto, --superficie…): si cambia la
    marca, las animaciones la siguen. Cada agente tiene su bloque; lo decorativo lleva aria-hidden en el HTML. */
 
 /* L ===================================================================================================
    1–3 al cargar (anim/cargar.js), 4–5 reparto (anim/repartir.js), 6–7 preparando (anim/preparar.js),
    13–15 detalles (anim/detalles.js). */
-/* Rotulador: Caveat Brush (SIL OFL 1.1, fuentes/CaveatBrush-OFL.txt), solo latín, empaquetada en la app */
-@font-face{font-family:"ListaCD Rotulador";src:url("fuentes/CaveatBrush-latin.woff2") format("woff2");font-display:swap}
+/* Rotulador: el mismo Caveat Brush de la marca (var(--f-mano), listacd/web/fuentes/) */
 :root{
-  --anim-tinta:color-mix(in oklab,var(--texto) 88%,var(--acento));          /* rotulador sobre la etiqueta */
+  --anim-tinta:var(--rotulador);                                             /* rotulador azul, como en los discos */
   --anim-velo:color-mix(in srgb,var(--superficie) 72%,transparent);         /* fondo de la capa al cargar */
   --anim-lcd:color-mix(in oklab,var(--texto) 90%,var(--acento));            /* display de radio */
-  --anim-lcd-luz:color-mix(in oklab,var(--acento) 45%,var(--superficie));   /* segmentos encendidos */
+  --anim-lcd-luz:var(--amarillo);                                             /* segmentos encendidos: ámbar */
   --anim-brillo:color-mix(in srgb,var(--superficie) 85%,transparent);
   --anim-sombra:color-mix(in srgb,var(--texto) 30%,transparent);
   --anim-muelle:cubic-bezier(.3,1.7,.5,1);                                  /* rebote corto (botones) */
-  --anim-rotulador:"ListaCD Rotulador","Segoe Print","Comic Sans MS",cursive;
+  --anim-rotulador:var(--f-mano);
 }
 
 /* ---- Capa a pantalla completa (se salta con clic o Esc) ---- */
@@ -218,7 +217,7 @@
 @keyframes anim-velo-fuera{to{background:transparent}}
 .anim-carga-cd{--d:min(300px,46vmin);position:relative;width:var(--d);height:var(--d);border-radius:50%;
   background:radial-gradient(closest-side,var(--hundido) 0 28%,var(--superficie) 29% 96%,var(--linea-fuerte) 97% 100%);
-  box-shadow:0 2px 3px var(--anim-sombra),0 24px 60px -24px var(--anim-sombra);will-change:transform}
+  box-shadow:0 0 0 3px var(--texto),8px 8px 0 3px var(--sombra-suave);will-change:transform}
 .anim-cd-tinte{position:absolute;inset:0;border-radius:50%;opacity:.9;transition:background .2s;
   -webkit-mask:radial-gradient(closest-side,transparent 0 76%,black 77% 96%,transparent 97%);mask:radial-gradient(closest-side,transparent 0 76%,black 77% 96%,transparent 97%)}
 .anim-cd-brillo{position:absolute;inset:0;border-radius:50%;mix-blend-mode:soft-light;
@@ -231,23 +230,23 @@
 .anim-subrayado{fill:none;stroke:var(--acento);stroke-width:3;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
 .anim-subrayado.ya{transition:stroke-dashoffset .28s ease-out;stroke-dashoffset:0}
 .anim-portadas{position:absolute;left:50%;top:50%;width:0;height:0}
-.anim-portada{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:var(--r-s,4px);overflow:hidden;display:grid;place-items:center;
-  background:var(--c);box-shadow:0 8px 18px -8px var(--anim-sombra);will-change:transform,opacity}
+.anim-portada{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:2px 9px 2px 9px;corner-shape:bevel;overflow:hidden;display:grid;place-items:center;
+  background:var(--c);border:2px solid var(--texto);box-shadow:3px 3px 0 var(--sombra-suave);will-change:transform,opacity}
 .anim-portada img{width:100%;height:100%;object-fit:cover}
-.anim-portada b{font-size:30px;font-weight:800;color:var(--sobre-acento)}
+.anim-portada b{font:800 34px/1 var(--f-titulo);color:var(--sobre-acento)}
 
 /* ---- 3. El título sintoniza en un display de radio ---- */
 #titulo.anim-sintoniza{color:transparent;transition:color .3s}
 .anim-dial{position:fixed;z-index:30;display:flex;align-items:center;gap:14px;padding:4px 16px 4px 12px;pointer-events:none;
-  border-radius:var(--r-m,6px);background:var(--anim-lcd);color:var(--anim-lcd-luz);overflow:hidden;
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--anim-lcd-luz) 25%,transparent),inset 0 10px 24px -14px var(--anim-lcd-luz);
+  border-radius:3px 10px 3px 10px;corner-shape:bevel;background:var(--anim-lcd);color:var(--anim-lcd-luz);overflow:hidden;
+  box-shadow:4px 4px 0 var(--sombra-suave),inset 0 0 0 1px color-mix(in srgb,var(--anim-lcd-luz) 25%,transparent),inset 0 10px 24px -14px var(--anim-lcd-luz);
   animation:anim-dial-entra .18s ease-out both}
 .anim-dial::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:repeating-linear-gradient(0deg,transparent 0 2px,color-mix(in srgb,var(--anim-lcd) 55%,transparent) 2px 3px)}
-.anim-dial-fm{display:flex;flex-direction:column;align-items:flex-start;font:600 11px/1.1 var(--f);opacity:.85}
+.anim-dial-fm{display:flex;flex-direction:column;align-items:flex-start;font:700 12px/1.1 var(--f-titulo);opacity:.85}
 .anim-dial-fm b{font-weight:800;letter-spacing:.04em}
 .anim-dial-mhz{font-variant-numeric:tabular-nums;font-size:13px}
-.anim-dial-t{position:relative;font:700 26px/1.2 "Cascadia Mono","Consolas",ui-monospace,monospace;letter-spacing:.06em;white-space:pre;
+.anim-dial-t{position:relative;font:800 30px/1.1 var(--f-titulo);letter-spacing:.08em;font-variant-numeric:tabular-nums;white-space:pre;
   text-shadow:0 0 6px color-mix(in srgb,var(--anim-lcd-luz) 70%,transparent),0 0 1px var(--anim-lcd-luz)}
 .anim-dial-t::before{content:attr(data-fondo);position:absolute;inset:0;color:var(--anim-lcd-luz);opacity:.1;text-shadow:none}
 .anim-dial-aguja{position:absolute;left:calc(12px + var(--anim-p,0) * (100% - 24px));top:3px;bottom:3px;width:2px;border-radius:1px;background:var(--acento);
@@ -263,14 +262,14 @@
 .cd .pistas.anim-tetris{overflow:visible;background:color-mix(in srgb,var(--pista-vacia) 70%,transparent)}
 .cd .pistas.anim-tetris i{border-radius:2px;will-change:transform}
 .cd.anim-con-sello{position:relative}
-.anim-cabe{position:absolute;right:2px;top:-8px;padding:1px 8px;border:2px solid var(--acento);border-radius:var(--r-s,4px);
-  font-weight:800;font-size:12.5px;line-height:18px;color:var(--acento);background:var(--superficie);pointer-events:none;transform-origin:center}
+.anim-cabe{position:absolute;right:2px;top:-10px;padding:0 9px 0 8px;border:2.5px solid var(--acento);border-radius:3px 7px 3px 7px;corner-shape:bevel;
+  font:800 16px/20px var(--f-titulo);letter-spacing:.02em;color:var(--acento-pulsado);background:var(--superficie);pointer-events:none;transform-origin:center;rotate:-5deg}
 .anim-cabe.corto{border-color:var(--aviso);color:var(--aviso)}
 
 /* ---- 5. CD que sale de su caja + inclinación con brillo ---- */
 .anim-estuche{position:absolute;z-index:2;width:calc(var(--d,56px) * 1.14);height:calc(var(--d,56px) * 1.06);margin-left:calc(var(--d,56px) * -.07);
-  border-radius:3px;pointer-events:none;
-  background:linear-gradient(135deg,color-mix(in srgb,var(--superficie) 70%,transparent),color-mix(in srgb,var(--acento) 12%,transparent) 55%,color-mix(in srgb,var(--superficie) 40%,transparent));
+  border-radius:2px 8px 2px 8px;corner-shape:bevel;pointer-events:none;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--superficie) 70%,transparent),color-mix(in srgb,var(--cinta) 30%,transparent) 55%,color-mix(in srgb,var(--superficie) 40%,transparent));
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--texto) 22%,transparent),inset 6px 0 0 -3px color-mix(in srgb,var(--texto) 18%,transparent);
   backdrop-filter:blur(1px)}
 #d-cds .cd{position:relative}
@@ -284,11 +283,11 @@
 .anim-taller{position:relative;height:clamp(150px,22vh,196px);margin:4px 0 14px}
 .anim-taller[hidden]{display:none}
 .anim-taller-cv{display:block}
-.anim-meta{position:fixed;z-index:40;pointer-events:none;border-radius:var(--r-l,8px);background:var(--superficie);box-shadow:0 0 0 1px var(--linea),0 18px 40px -18px var(--anim-sombra);animation:anim-velo .2s ease-out both}
+.anim-meta{position:fixed;z-index:40;pointer-events:none;border-radius:3px 16px 3px 16px;corner-shape:bevel;background:var(--superficie);box-shadow:0 0 0 1.5px var(--linea-fuerte),5px 5px 0 var(--sombra-suave);animation:anim-velo .2s ease-out both}
 .anim-meta.fuera{transition:opacity .35s,transform .35s;opacity:0;transform:translateY(-10px)}
-.anim-meta-t{position:absolute;right:12px;top:4px;padding:3px 12px;border-radius:var(--r-m,6px);font-weight:800;font-size:15px;
-  color:var(--sobre-acento);background:var(--acento);animation:anim-sello .5s var(--anim-muelle) .2s both}
-@keyframes anim-sello{from{opacity:0;transform:scale(1.8) rotate(-8deg)}}
+.anim-meta-t{position:absolute;right:12px;top:4px;padding:2px 12px;border:2px solid var(--sombra-dura);border-radius:3px 8px 3px 8px;corner-shape:bevel;font:800 19px/1.1 var(--f-titulo);
+  color:var(--sobre-acento);background:var(--acento);box-shadow:3px 3px 0 var(--sombra-dura);rotate:-4deg;animation:anim-sello .5s var(--anim-muelle) .2s both}
+@keyframes anim-sello{from{opacity:0;transform:scale(2.2) rotate(-10deg)}}
 
 /* ---- 13. Cursor-disco (los fotogramas los pone detalles.js en --anim-cursor) ---- */
 html.anim-cursor body{cursor:var(--anim-cursor,default)}
@@ -298,12 +297,12 @@ html.anim-cursor :disabled{cursor:not-allowed}
 
 /* ---- 14. Botones con presión física: se hunden al pulsar y rebotan al soltar ---- */
 html[data-anim=si] :is(.btn,.btn-q,.tab,.segmentado button,.ex-hist-b){transition:transform .38s var(--anim-muelle),background-color .15s,border-color .15s,color .15s,box-shadow .2s}
-html[data-anim=si] .btn:not(.enlace){box-shadow:0 2px 0 -1px color-mix(in srgb,var(--texto) 22%,transparent)}
-html[data-anim=si] .btn.primario{box-shadow:0 3px 0 -1px var(--acento-pulsado,var(--acento))}
-html[data-anim=si] :is(.btn,.btn-q,.tab,.segmentado button,.ex-hist-b):not(:disabled):active{transform:translateY(2px) scale(.965);transition-duration:.06s;box-shadow:0 0 0 0 transparent}
-html[data-anim=si] .btn.grande:not(:disabled):active,html[data-anim=si] .btn.heroe:not(:disabled):active{transform:translateY(2px) scale(.98)}
+/* Las sombras duras son de marca.css: aquí solo el rebote al soltar */
+html[data-anim=si] :is(.btn-q,.tab,.segmentado button,.ex-hist-b):not(:disabled):active{transform:translateY(2px) scale(.965);transition-duration:.06s}
+html[data-anim=si] .btn:not(:disabled):active{transform:translate(2px,2px) scale(.985);transition-duration:.06s}
+html[data-anim=si] .btn.primario:not(:disabled):active{transform:translate(3px,3px) scale(.985)}
 html[data-anim=si] .anim-suelta:not(:active){animation:anim-muelle .4s var(--anim-muelle)}
-@keyframes anim-muelle{0%{transform:translateY(2px) scale(.965)}55%{transform:translateY(-1px) scale(1.025)}100%{transform:none}}
+@keyframes anim-muelle{0%{transform:translate(2px,2px) scale(.975)}55%{transform:translate(-1px,-1px) scale(1.02)}100%{transform:none}}
 
 /* ---- 15. Cambio de pestaña como cambio de pista ---- */
 .vista.anim-pista-sale{z-index:20;pointer-events:none;background:var(--fondo);transform-origin:calc(50% - var(--anim-dir) * 50%) 50%;
@@ -312,9 +311,9 @@ html[data-anim=si] .anim-suelta:not(:active){animation:anim-muelle .4s var(--ani
 @keyframes anim-pista-sale{to{transform:perspective(1400px) translateX(calc(var(--anim-dir) * -18%)) rotateY(calc(var(--anim-dir) * 28deg)) scale(.92);opacity:0;filter:brightness(.92)}}
 @keyframes anim-pista-entra{from{transform:perspective(1400px) translateX(calc(var(--anim-dir) * 22%)) rotateY(calc(var(--anim-dir) * -30deg)) scale(.94);opacity:0}}
 .anim-rotulo-pista{position:fixed;z-index:61;left:50%;top:52px;display:flex;align-items:center;gap:8px;padding:5px 14px 5px 10px;pointer-events:none;
-  border-radius:var(--r-m,6px);background:var(--anim-lcd);color:var(--anim-lcd-luz);font:600 13px/1.2 var(--f);transform:translateX(-50%);
+  border-radius:3px 9px 3px 9px;corner-shape:bevel;background:var(--anim-lcd);color:var(--anim-lcd-luz);font:700 14px/1.2 var(--f-titulo);box-shadow:4px 4px 0 var(--sombra-suave);transform:translateX(-50%);
   animation:anim-rotulo .9s ease-out both}
-.anim-rotulo-pista b{font:700 15px/1 "Cascadia Mono","Consolas",ui-monospace,monospace;text-shadow:0 0 6px var(--anim-lcd-luz)}
+.anim-rotulo-pista b{font:800 17px/1 var(--f-titulo);text-shadow:0 0 6px var(--anim-lcd-luz)}
 .anim-rotulo-pista span{opacity:.7;letter-spacing:-.1em}
 @keyframes anim-rotulo{0%{opacity:0;transform:translate(-50%,-6px)}15%,70%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
 

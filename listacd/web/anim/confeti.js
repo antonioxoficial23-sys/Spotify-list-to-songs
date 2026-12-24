@@ -71,18 +71,31 @@
       const rg = g.createRadialGradient(T / 2, T / 2, T * 0.1, T / 2, T / 2, T / 2);
       rg.addColorStop(0, "rgba(255,255,255,.95)"); rg.addColorStop(0.3, "rgba(255,255,255,.75)"); rg.addColorStop(0.32, "rgba(255,255,255,.1)"); rg.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = rg; g.fillRect(0, 0, T, T);
-      g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 1.5; g.beginPath(); g.arc(T / 2, T / 2, T / 2 - 1.5, 0, 7); g.stroke();
+      g.strokeStyle = css("--texto", "#1E1915"); g.lineWidth = 2.5; g.beginPath(); g.arc(T / 2, T / 2, T / 2 - 2.2, 0, 7); g.stroke();
       agujero(g);
     });
     const trasera = cara((g) => {
       const lg = g.createLinearGradient(0, 0, T, T);
       lg.addColorStop(0, css("--cdr-4", "#F3F5F7")); lg.addColorStop(0.5, css("--cdr-6", "#C9D0D7")); lg.addColorStop(1, css("--cdr-4", "#F3F5F7"));
       g.fillStyle = lg; g.beginPath(); g.arc(T / 2, T / 2, T / 2 - 1, 0, 7); g.fill();
-      g.fillStyle = css("--acento", "#0E6470"); g.globalAlpha = 0.85; g.beginPath(); g.arc(T / 2, T / 2, T * 0.34, 0, 7); g.fill(); g.globalAlpha = 1;
-      g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(T * 0.3, T * 0.63, T * 0.4, T * 0.05);
+      // Marca «Mixtape de guantera»: contorno de tinta y lo escrito a rotulador (azul) con un subrayado rojo
+      g.strokeStyle = css("--texto", "#1E1915"); g.lineWidth = 2.5; g.beginPath(); g.arc(T / 2, T / 2, T / 2 - 2.2, 0, 7); g.stroke();
+      g.lineCap = "round"; g.strokeStyle = css("--rotulador", "#1F3A93"); g.lineWidth = 3;
+      g.beginPath(); g.moveTo(T * 0.24, T * 0.3); g.bezierCurveTo(T * 0.36, T * 0.18, T * 0.5, T * 0.34, T * 0.62, T * 0.22); g.lineTo(T * 0.76, T * 0.28); g.stroke();
+      g.strokeStyle = css("--acento", "#C22E1A"); g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(T * 0.3, T * 0.74); g.quadraticCurveTo(T * 0.5, T * 0.8, T * 0.7, T * 0.72); g.stroke();
       agujero(g);
     });
-    return { delantera, trasera };
+    // Trozos de cinta de carrocero (el gesto de la marca) entre los discos
+    const cinta = cara((g) => {
+      const h = T * 0.34, y = (T - h) / 2, d = T * 0.05;
+      g.fillStyle = css("--cinta", "#EBDDB0"); g.beginPath(); g.moveTo(0, y);
+      for (let i = 0; i <= 4; i++) g.lineTo(i % 2 ? d : 0, y + (h * i) / 4);
+      for (let i = 4; i >= 0; i--) g.lineTo(T - (i % 2 ? d : 0), y + (h * i) / 4);
+      g.closePath(); g.fill();
+      g.fillStyle = css("--cinta-sombra", "#D9C68F"); g.fillRect(d, y, T - 2 * d, 2);
+    });
+    return { delantera, trasera, cinta };
   }
 
   let lienzo = null, vivo = null;
@@ -105,7 +118,7 @@
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.3, v = 7 + Math.random() * 10;
       return { x: ox + (Math.random() - 0.5) * 20, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, r: 6 + Math.random() * 9 + (i % 9 === 0 ? 6 : 0),
         rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3, giro: Math.random() * 6.28, vg: 0.12 + Math.random() * 0.22,
-        botes: 0, retraso: Math.random() * 120 };
+        botes: 0, retraso: Math.random() * 120, cinta: i % 6 === 5 };
     });
     let t0 = performance.now(), antes = t0, raf = 0, sonados = 0;
     K.confeti++;
@@ -132,6 +145,7 @@
         p.giro += p.vg * dt;
         const c = Math.cos(p.giro), ancho = Math.max(0.08, Math.abs(c));
         g.save(); g.globalAlpha = alfa; g.translate(p.x, p.y); g.rotate(p.rot); g.scale(ancho, 1);
+        if (p.cinta) { g.drawImage(caras.cinta, -p.r * 1.3, -p.r * 1.3, p.r * 2.6, p.r * 2.6); g.restore(); continue; }
         g.drawImage(c >= 0 ? caras.delantera : caras.trasera, -p.r, -p.r, p.r * 2, p.r * 2);
         // destello al ponerse de cara a la luz
         if (c > 0.92) { g.globalAlpha = alfa * (c - 0.92) * 9; g.fillStyle = "#fff"; g.beginPath(); g.arc(0, 0, p.r * 0.95, 0, 7); g.fill(); }

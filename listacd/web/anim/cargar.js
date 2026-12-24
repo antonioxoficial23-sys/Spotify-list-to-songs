@@ -46,7 +46,7 @@
     const ts = col.tracks.filter((t) => t.title).slice(0, 14);
     if (!ts.length) return;
     const lineas = col.tracks.slice(0, 3).map((t) => t.title).filter(Boolean), nombre = recorta(col.name || "", 24);
-    const fuente = document.fonts && document.fonts.load ? document.fonts.load('30px "ListaCD Rotulador"').catch(() => {}) : null;
+    const fuente = document.fonts && document.fonts.load ? document.fonts.load('30px "Caveat Brush"').catch(() => {}) : null;
     const capa = A.capa("anim-carga", () => { enCurso = null; if (A._trasSalir) A._trasSalir(); });
     enCurso = capa;
     capa.innerHTML = `<div class="anim-carga-cd">

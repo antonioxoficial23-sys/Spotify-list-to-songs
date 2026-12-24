@@ -593,9 +593,6 @@ class Api:
                 self._emit("cover_error", message=f"Algo falló al preparar las imágenes ({exc}). Vuelve a probar.")
             finally:
                 self._cover_busy = False
-        self._cover_prep = 0
-        self._prep_n = 0  # sube cada vez que se preparan los discos (la carátula usa sus canciones)
-
         self._thread(job)
         return {"ok": True}
 

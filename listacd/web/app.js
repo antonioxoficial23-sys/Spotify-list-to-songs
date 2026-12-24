@@ -185,8 +185,9 @@ function renderLista() {
   if (document.activeElement !== $("titulo")) $("titulo").textContent = col.name;
   $("titulo").contentEditable = S.busy ? "false" : "plaintext-only";
   const tipo = S.mode === "audio" ? "CD" : "CD MP3";
-  $("resumen").innerHTML = esc(`${marcadas.length} de ${col.tracks.length - nq} canciones marcadas, ${largo(seg)}, en ${n} ${tipo}.`)
+  const resumen = esc(`${marcadas.length} de ${col.tracks.length - nq} canciones marcadas, ${largo(seg)}, en ${n} ${tipo}.`)
     + (nq ? ` <a href="#rep" id="ir-rep">Se ${nq === 1 ? "ha quitado 1 repetida" : `han quitado ${nq} repetidas`}</a>.` : "");
+  if ($("resumen")._html !== resumen) { $("resumen").innerHTML = resumen; $("resumen")._html = resumen; }  // sin perder el foco del enlace
   const nota = [col.note, col.warning].filter(Boolean).join(" ");
   $("nota").hidden = !nota; $("nota").textContent = nota;
 

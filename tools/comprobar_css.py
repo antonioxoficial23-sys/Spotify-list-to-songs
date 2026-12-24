@@ -12,7 +12,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 WEB = RAIZ / "listacd" / "web"
-HOJAS = ["app.css", "extras.css"]
+HOJAS = ["app.css", "extras.css", "anim/anim.css"]
 HEX = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
 BOTON_VIEJO = re.compile(r"(?<![-\w])\.(b|ex-b|primario-sm)(?![-\w])")
 CLASE_VIEJA = re.compile(r'class="(?:[^"]* )?(b|ex-b|primario-sm)(?: [^"]*)?"')

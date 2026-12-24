@@ -1,0 +1,191 @@
+/* Animaciones firma de ListaCD. Dos bloques: «L» (1-7, 13-15) y «K» (8-12).
+   Solo variables de marca (--acento, --texto, --superficie…): cada bloque define sus --anim-* a partir de ellas.
+   Con «Animaciones» apagado (html[data-animaciones=no]) o prefers-reduced-motion no se crea nada de esto:
+   lo decide anim/*.js y, si algo llega a pintarse, es con un fundido (Web Animations API). */
+
+/* K ======================================================================================================
+   8 láser de grabación · 9 bandeja · 10 radio del coche · 11 montaje de la caja · 12 confeti de mini-CD */
+:root{
+  /* Arcoíris del disco grabado (lo que se ve al inclinar un CD a la luz) */
+  --anim-iris-1:#FF6FB5; --anim-iris-2:#FFC75A; --anim-iris-3:#8CF29B; --anim-iris-4:#5BD8FF; --anim-iris-5:#8C7BFF; --anim-iris-6:#E37BFF;
+  --anim-laser:#FF3B2F;        /* haz del láser (rojo de grabadora) */
+  --anim-chispa:#FFE7B0;       /* chispas en el borde de lo grabado */
+  --anim-lcd-luz:#B9FFF3;      /* luz de la pantalla de la radio, se mezcla con el acento */
+  --anim-negro:#14181D;        /* plástico negro de la radio y de la grabadora */
+  --anim-gris:#2A3038; --anim-gris-2:#3A424C; --anim-gris-3:#59636F;
+  --anim-blanco:#FFFFFF;
+  --anim-dur:1;                /* multiplicador global (las pruebas lo pueden subir o bajar) */
+}
+:root{
+  --anim-lcd:color-mix(in oklab,var(--acento) 30%,var(--anim-lcd-luz));
+  --anim-brillo:color-mix(in oklab,var(--acento) 55%,var(--anim-blanco));
+  --anim-iris:conic-gradient(from 200deg,var(--anim-iris-1),var(--anim-iris-2),var(--anim-iris-3),var(--anim-iris-4),var(--anim-iris-5),var(--anim-iris-6),var(--anim-iris-1));
+}
+
+/* ---- 8. Láser: el lienzo va encima del CD grande; el CD de CSS queda debajo, oculto ---- */
+#v-discos .heroe-grab.anim-k-laser{position:relative}
+#v-discos .heroe-grab.anim-k-laser #grab-cdr{visibility:hidden}
+.anim-k-lienzo{position:absolute;pointer-events:none;z-index:2}
+
+/* ---- 9. Bandeja de la grabadora (3D con perspectiva, vista desde arriba y delante) ---- */
+#v-discos .heroe-grab.anim-k-bandeja{position:relative}
+#v-discos .heroe-grab.anim-k-bandeja #grab-cdr{visibility:hidden}
+.anim-k-band{position:absolute;pointer-events:none;z-index:3;perspective:900px;perspective-origin:50% 0%}
+.anim-k-band .akb-plano{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(48deg) translateY(-22%)}
+.anim-k-band .akb-cuerpo{position:absolute;left:5%;right:5%;top:0;height:62%;transform:translateZ(22px);border-radius:6px;
+  background:linear-gradient(180deg,var(--anim-gris-2),var(--anim-gris));box-shadow:inset 0 0 0 1px var(--anim-gris-3)}
+.anim-k-band .akb-cuerpo::before{content:"";position:absolute;inset:14% 12%;border-radius:4px;
+  background:repeating-linear-gradient(90deg,transparent 0 10px,color-mix(in oklab,var(--anim-blanco) 5%,transparent) 10px 11px)}
+/* Frente de la grabadora: cara vertical en el borde de delante, con la luz y el botón */
+.anim-k-band .akb-frente{position:absolute;left:5%;right:5%;top:62%;height:22px;transform-origin:50% 0;transform:translateZ(22px) rotateX(-90deg);
+  background:linear-gradient(180deg,var(--anim-gris),var(--anim-negro));border-radius:0 0 4px 4px;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 6%}
+.anim-k-band .akb-luz{width:9px;height:4px;border-radius:2px;background:var(--anim-gris-3);transition:background .2s,box-shadow .2s}
+.anim-k-band.encendida .akb-luz{background:var(--anim-laser);box-shadow:0 0 8px 2px color-mix(in oklab,var(--anim-laser) 70%,transparent)}
+.anim-k-band .akb-boton{width:22px;height:6px;border-radius:2px;background:var(--anim-gris-2)}
+.anim-k-band .akb-bandeja{position:absolute;left:11%;right:11%;top:2%;height:58%;transform:translateZ(9px) translateY(0);border-radius:4px;
+  background:radial-gradient(circle at 50% 50%,var(--anim-negro) 0 7%,var(--anim-gris-2) 7.5% 9%,var(--anim-negro) 9.5% 47%,var(--anim-gris) 47.5% 100%);
+  box-shadow:inset 0 0 0 1px var(--anim-gris-3)}
+.anim-k-band .akb-disco{position:absolute;left:50%;top:50%;width:84%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%) translateZ(2px);
+  background:radial-gradient(closest-side,transparent 0 12%,var(--cdr-1,var(--anim-gris-3)) 12% 14%,var(--cdr-2,var(--anim-blanco)) 14% 25%,transparent 26%),
+    conic-gradient(from 30deg,color-mix(in oklab,var(--anim-blanco) 60%,transparent),transparent 12%,color-mix(in oklab,var(--anim-blanco) 45%,transparent) 26%,transparent 40%,color-mix(in oklab,var(--anim-blanco) 55%,transparent) 55%,transparent 70%,color-mix(in oklab,var(--anim-blanco) 40%,transparent) 84%,color-mix(in oklab,var(--anim-blanco) 60%,transparent)),
+    radial-gradient(closest-side,color-mix(in oklab,var(--acento) 22%,var(--cdr-5,var(--anim-blanco))) 0 70%,var(--cdr-6,var(--anim-gris-3)) 97%,var(--cdr-7,var(--anim-gris-3)) 97%);
+  -webkit-mask:radial-gradient(closest-side,transparent 0 11.5%,var(--anim-negro) 12%);mask:radial-gradient(closest-side,transparent 0 11.5%,var(--anim-negro) 12%)}
+.anim-k-band .akb-disco.grabado{background:
+    radial-gradient(closest-side,transparent 0 12%,var(--cdr-1,var(--anim-gris-3)) 12% 14%,var(--cdr-2,var(--anim-blanco)) 14% 25%,transparent 26%),
+    radial-gradient(closest-side,transparent 0 26%,color-mix(in oklab,var(--grabado,var(--anim-gris)) 55%,transparent) 26% 97%,transparent 97%),
+    var(--anim-iris)}
+.anim-k-band .akb-sombra{position:absolute;left:50%;top:50%;width:84%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%) translateZ(1px);
+  background:radial-gradient(closest-side,color-mix(in oklab,var(--anim-negro) 55%,transparent),transparent);opacity:0}
+
+/* ---- 10. Radio del coche: el CD vuela, entra por la ranura y se enciende la pantalla ---- */
+#v-discos .exito.anim-k-con-radio .exito-discos{display:none}
+.anim-k-radio{position:relative;width:min(560px,92%);margin:0 auto 26px;aspect-ratio:560/210;cursor:pointer}
+.anim-k-radio .akr-salp{position:absolute;inset:16% 0 0;border-radius:28px 28px 14px 14px;
+  background:linear-gradient(180deg,color-mix(in oklab,var(--texto) 88%,var(--superficie)),color-mix(in oklab,var(--texto) 96%,var(--superficie)));
+  box-shadow:0 20px 40px -24px color-mix(in oklab,var(--texto) 80%,transparent)}
+/* La radio (doble DIN) */
+.anim-k-radio .akr-radio{position:absolute;left:9%;right:9%;top:24%;bottom:10%;border-radius:12px;background:linear-gradient(180deg,var(--anim-gris),var(--anim-negro));
+  box-shadow:inset 0 1px 0 color-mix(in oklab,var(--anim-blanco) 16%,transparent),inset 0 0 0 1px var(--anim-negro);display:grid;
+  grid-template-columns:15% 1fr 15%;grid-template-rows:18% 1fr 20%;align-items:center;justify-items:center;padding:0 3%}
+.anim-k-radio .akr-ranura{grid-column:1/-1;grid-row:1;width:68%;height:5px;border-radius:3px;background:var(--anim-negro);
+  box-shadow:inset 0 1px 2px var(--anim-negro),0 1px 0 color-mix(in oklab,var(--anim-blanco) 12%,transparent);position:relative;overflow:visible}
+.anim-k-radio .akr-ranura::after{content:"";position:absolute;inset:0;border-radius:3px;background:var(--anim-lcd);opacity:0;box-shadow:0 0 12px 2px var(--anim-lcd)}
+.anim-k-radio .akr-mando{width:62%;aspect-ratio:1;border-radius:50%;grid-row:2;
+  background:radial-gradient(circle at 40% 35%,var(--anim-gris-3),var(--anim-gris) 60%,var(--anim-negro));
+  box-shadow:0 0 0 3px var(--anim-negro),0 0 0 4px var(--anim-gris-2);position:relative;transition:box-shadow .5s}
+.anim-k-radio .akr-mando::after{content:"";position:absolute;left:48%;top:12%;width:4%;height:22%;border-radius:2px;background:var(--anim-gris-3);transition:background .4s}
+.anim-k-radio .akr-mando.der{transform:rotate(40deg)}
+/* Pantalla de matriz de puntos */
+.anim-k-radio .akr-pantalla{grid-row:2;width:100%;height:78%;border-radius:6px;position:relative;overflow:hidden;
+  background:color-mix(in oklab,var(--anim-negro) 92%,var(--anim-lcd));box-shadow:inset 0 0 0 1px var(--anim-negro),inset 0 2px 8px var(--anim-negro);
+  display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto;align-items:center;column-gap:12px;padding:6px 14px;
+  color:var(--anim-lcd);font:700 clamp(15px,2.4vw,22px)/1 var(--f-titulo,var(--f));letter-spacing:.04em;transition:background .35s}
+.anim-k-radio .akr-pantalla::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle,transparent 0 45%,color-mix(in oklab,var(--anim-negro) 55%,transparent) 55%) 0 0/3px 3px}
+.anim-k-radio .akr-pantalla > *{opacity:0;transition:opacity .25s}
+.anim-k-radio .akr-num{font-size:.8em;padding:2px 6px;border:1.5px solid currentColor;border-radius:3px;grid-row:1}
+.anim-k-radio .akr-marq{overflow:hidden;white-space:nowrap;grid-row:1;mask:linear-gradient(90deg,transparent,var(--anim-negro) 6%,var(--anim-negro) 94%,transparent)}
+.anim-k-radio .akr-marq span{display:inline-block;padding-left:6%}
+.anim-k-radio .akr-eq{grid-column:1/-1;grid-row:2;display:flex;align-items:flex-end;gap:3px;height:12px;justify-content:flex-start}
+.anim-k-radio .akr-eq i{width:6px;height:100%;background:currentColor;transform-origin:bottom;transform:scaleY(.25)}
+.anim-k-radio .akr-teclas{grid-column:2;grid-row:3;display:flex;gap:6%;width:84%;justify-content:center}
+.anim-k-radio .akr-teclas i{flex:1;height:7px;border-radius:2px;background:var(--anim-gris-2);transition:background .2s,box-shadow .2s}
+/* Encendida */
+.anim-k-radio.on .akr-pantalla{background:color-mix(in oklab,var(--anim-negro) 78%,var(--anim-lcd));text-shadow:0 0 8px color-mix(in oklab,var(--anim-lcd) 70%,transparent)}
+.anim-k-radio.on .akr-pantalla > *{opacity:1}
+.anim-k-radio.on .akr-mando{box-shadow:0 0 0 3px var(--anim-negro),0 0 0 4px var(--anim-lcd),0 0 14px 2px color-mix(in oklab,var(--anim-lcd) 45%,transparent)}
+.anim-k-radio.on .akr-mando::after{background:var(--anim-lcd)}
+.anim-k-radio.on .akr-teclas i{background:color-mix(in oklab,var(--anim-lcd) 60%,var(--anim-gris));box-shadow:0 0 6px color-mix(in oklab,var(--anim-lcd) 55%,transparent)}
+.anim-k-radio.on .akr-teclas i:nth-child(2){transition-delay:.05s}.anim-k-radio.on .akr-teclas i:nth-child(3){transition-delay:.1s}
+.anim-k-radio.on .akr-teclas i:nth-child(4){transition-delay:.15s}.anim-k-radio.on .akr-teclas i:nth-child(5){transition-delay:.2s}
+.anim-k-radio.on .akr-teclas i:nth-child(6){transition-delay:.25s}
+.anim-k-radio.on .akr-marq span{animation:akr-marq calc(var(--akr-t,7s) * var(--anim-dur)) linear .5s 2 both}
+.anim-k-radio.on .akr-eq i{animation:akr-eq .9s ease-in-out 6 alternate}
+.anim-k-radio.on .akr-eq i:nth-child(2n){animation-duration:.7s}.anim-k-radio.on .akr-eq i:nth-child(3n){animation-duration:1.1s}
+.anim-k-radio.on .akr-eq i:nth-child(5n){animation-duration:.6s}
+.anim-k-radio .akr-cd-zona{position:absolute;left:0;right:0;top:-70%;bottom:70%;clip-path:inset(-400% -400% 0 -400%);pointer-events:none;perspective:700px}
+.anim-k-radio .akr-cd{position:absolute;left:50%;bottom:0;width:22%;aspect-ratio:1;margin-left:-11%;border-radius:50%;opacity:0;
+  background:radial-gradient(closest-side,transparent 0 12%,var(--cdr-1,var(--anim-gris-3)) 12% 14%,var(--cdr-2,var(--anim-blanco)) 14% 25%,transparent 26%),
+    radial-gradient(closest-side,transparent 0 26%,color-mix(in oklab,var(--grabado,var(--anim-gris)) 45%,transparent) 26% 97%,transparent 97%),var(--anim-iris);
+  -webkit-mask:radial-gradient(closest-side,transparent 0 11.5%,var(--anim-negro) 12%);mask:radial-gradient(closest-side,transparent 0 11.5%,var(--anim-negro) 12%);
+  box-shadow:0 8px 20px -8px var(--anim-negro)}
+.anim-k-radio.vuela .akr-cd{animation:akr-vuela calc(1.05s * var(--anim-dur)) cubic-bezier(.45,.05,.35,1) both}
+.anim-k-radio.dentro .akr-ranura::after{animation:akr-destello .5s ease-out both}
+/* Estado final (saltada, repetida o con menos movimiento): todo quieto y encendido */
+.anim-k-radio.fin .akr-cd{display:none}
+.anim-k-radio.fin *{animation:none!important;transition:none!important}
+.anim-k-radio.fin .akr-marq span{padding-left:0}
+@keyframes akr-vuela{
+  0%{opacity:0;transform:translate(-330%,20%) rotateX(0deg) rotate(-220deg) scale(1.25)}
+  10%{opacity:1}
+  50%{transform:translate(-120%,-48%) rotateX(0deg) rotate(60deg) scale(1.1)}
+  74%{transform:translate(0,-30%) rotateX(0deg) rotate(300deg) scale(1)}
+  86%{transform:translate(0,4%) rotateX(72deg) rotate(345deg) scale(1)}
+  100%{opacity:1;transform:translate(0,112%) rotateX(84deg) rotate(380deg) scale(1)}}
+@keyframes akr-destello{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+@keyframes akr-marq{0%{transform:translateX(0)}100%{transform:translateX(calc(-100% + var(--akr-ancho,0px)))}}
+@keyframes akr-eq{0%{transform:scaleY(.2)}100%{transform:scaleY(1)}}
+
+/* ---- 11. Montaje de la caja: se imprime, se pliega, entra, «clac» y gira ---- */
+.anim-k-caja{position:fixed;z-index:40;pointer-events:none;display:grid;place-items:center;overflow:hidden;
+  background:color-mix(in oklab,var(--fondo,var(--superficie)) 97%,transparent)}
+.anim-k-caja .akc-impresora{position:absolute;top:6%;left:50%;width:min(520px,86%);height:26px;transform:translateX(-50%);border-radius:8px 8px 4px 4px;
+  background:linear-gradient(180deg,var(--anim-gris-2),var(--anim-gris));box-shadow:0 6px 14px -8px var(--anim-negro);z-index:3}
+.anim-k-caja .akc-impresora::after{content:"";position:absolute;left:6%;right:6%;bottom:5px;height:3px;border-radius:2px;background:var(--anim-negro)}
+.anim-k-caja .akc-luz{position:absolute;right:10px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--anim-lcd);box-shadow:0 0 6px var(--anim-lcd)}
+.anim-k-caja .akc-hojas{position:absolute;top:calc(6% + 21px);left:50%;transform:translateX(-50%);display:flex;gap:18px;width:min(500px,82%);z-index:2;
+  height:52%;overflow:visible;clip-path:inset(0 -60% -400% -60%)}
+.anim-k-caja .akc-hoja{position:relative;flex:none;background:var(--superficie) center/cover no-repeat;box-shadow:0 10px 24px -14px var(--anim-negro);
+  transform:translateY(-102%)}
+.anim-k-caja .akc-hoja.del{width:44%;aspect-ratio:1;z-index:2}
+.anim-k-caja .akc-hoja.tra{width:52%;aspect-ratio:151/118;transform-style:preserve-3d;perspective:500px;background:none;box-shadow:none}
+.anim-k-caja .akc-tra-c{position:absolute;inset:0 6%;background:var(--superficie) center/cover no-repeat;box-shadow:0 10px 24px -14px var(--anim-negro)}
+.anim-k-caja .akc-lomo{position:absolute;top:0;bottom:0;width:6%;background:var(--superficie) center/cover no-repeat;filter:brightness(.92)}
+.anim-k-caja .akc-lomo.i{left:0;transform-origin:100% 50%}
+.anim-k-caja .akc-lomo.d{right:0;transform-origin:0 50%}
+.anim-k-caja .akc-escaneo{position:absolute;left:-4%;right:-4%;height:3px;top:0;background:var(--anim-lcd);box-shadow:0 0 10px 3px color-mix(in oklab,var(--anim-lcd) 60%,transparent);opacity:0}
+.anim-k-caja.imprime .akc-hoja{animation:akc-sale calc(.7s * var(--anim-dur)) cubic-bezier(.3,.1,.3,1) both}
+.anim-k-caja.imprime .akc-hoja.tra{animation-delay:calc(.28s * var(--anim-dur))}
+.anim-k-caja.imprime .akc-escaneo{animation:akc-escanea calc(.7s * var(--anim-dur)) linear both}
+.anim-k-caja.imprime .akc-hoja.tra .akc-escaneo{animation-delay:calc(.28s * var(--anim-dur))}
+.anim-k-caja.pliega .akc-lomo.i{transform:rotateY(80deg);transition:transform calc(.32s * var(--anim-dur)) cubic-bezier(.5,0,.4,1.4)}
+.anim-k-caja.pliega .akc-lomo.d{transform:rotateY(-80deg);transition:transform calc(.32s * var(--anim-dur)) cubic-bezier(.5,0,.4,1.4)}
+.anim-k-caja.entra .akc-hoja.del{animation:akc-entra-d calc(.45s * var(--anim-dur)) cubic-bezier(.5,0,.25,1) both}
+.anim-k-caja.entra .akc-hoja.tra{animation:akc-entra-t calc(.45s * var(--anim-dur)) cubic-bezier(.5,0,.25,1) both}
+/* La caja (jewel case) */
+.anim-k-caja .akc-escena{position:absolute;left:50%;top:58%;width:min(340px,56vmin);aspect-ratio:142/125;transform:translate(-50%,-50%);perspective:1100px;z-index:1}
+.anim-k-caja .akc-caja{position:absolute;inset:0;transform-style:preserve-3d;opacity:0}
+.anim-k-caja .akc-cara{position:absolute;inset:0;backface-visibility:hidden;border-radius:3px}
+.anim-k-caja .akc-base{transform:translateZ(-8px);background:color-mix(in oklab,var(--anim-negro) 85%,var(--anim-gris-3));
+  box-shadow:0 24px 40px -22px var(--anim-negro)}
+.anim-k-caja .akc-base::after{content:"";position:absolute;left:17%;top:6%;width:76%;aspect-ratio:1;border-radius:50%;background:var(--anim-iris);opacity:.85;
+  -webkit-mask:radial-gradient(closest-side,transparent 0 13%,var(--anim-negro) 14%);mask:radial-gradient(closest-side,transparent 0 13%,var(--anim-negro) 14%)}
+.anim-k-caja .akc-del{left:7%;top:2%;right:2%;bottom:2%;background:var(--superficie) center/cover no-repeat;transform:translateZ(1px);opacity:0}
+.anim-k-caja .akc-tapa{position:absolute;inset:0;transform-origin:0 50%;transform:translateZ(2px) rotateY(-128deg);transform-style:preserve-3d}
+.anim-k-caja .akc-plastico{position:absolute;inset:0;border-radius:3px;border:1px solid color-mix(in oklab,var(--anim-blanco) 60%,transparent);
+  background:linear-gradient(115deg,color-mix(in oklab,var(--anim-blanco) 0%,transparent) 30%,color-mix(in oklab,var(--anim-blanco) 55%,transparent) 42%,color-mix(in oklab,var(--anim-blanco) 0%,transparent) 54%),
+    color-mix(in oklab,var(--anim-blanco) 10%,transparent)}
+.anim-k-caja .akc-bisagra{position:absolute;left:0;top:0;bottom:0;width:7%;background:color-mix(in oklab,var(--anim-negro) 70%,transparent);border-radius:3px 0 0 3px}
+.anim-k-caja .akc-trasera{transform:rotateY(180deg) translateZ(10px);background:var(--superficie) center/cover no-repeat;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--anim-negro) 30%,transparent)}
+.anim-k-caja .akc-lado{position:absolute;top:0;bottom:0;width:18px;left:-9px;transform:rotateY(-90deg);background:var(--superficie) center/cover no-repeat;filter:brightness(.85)}
+.anim-k-caja .akc-lado.d{left:auto;right:-9px;transform:rotateY(90deg)}
+.anim-k-caja.entra .akc-caja{opacity:1;transition:opacity .25s}
+.anim-k-caja.cierra .akc-caja{opacity:1}
+.anim-k-caja.cierra .akc-del{opacity:1}
+.anim-k-caja.cierra .akc-hoja{visibility:hidden}
+.anim-k-caja.cierra .akc-tapa{transform:translateZ(2px) rotateY(0);transition:transform calc(.34s * var(--anim-dur)) cubic-bezier(.6,0,.9,.6)}
+.anim-k-caja.clac .akc-escena{animation:akc-clac .28s ease-out both}
+.anim-k-caja.gira .akc-caja{opacity:1;animation:akc-gira calc(1.5s * var(--anim-dur)) cubic-bezier(.55,0,.35,1) both}
+.anim-k-caja.gira .akc-impresora{opacity:0;transition:opacity .3s}
+.anim-k-caja.gira .akc-del,.anim-k-caja.clac .akc-del{opacity:1}
+.anim-k-caja.gira .akc-tapa{transform:translateZ(2px) rotateY(0)}
+.anim-k-caja.gira .akc-hoja{visibility:hidden}
+@keyframes akc-sale{0%{transform:translateY(-102%)}100%{transform:translateY(0)}}
+@keyframes akc-entra-d{0%{transform:translateY(0)}100%{transform:translate(var(--akc-dx,0),var(--akc-dy,0)) scale(var(--akc-s,1))}}
+@keyframes akc-entra-t{0%{transform:translateY(0);opacity:1}70%{opacity:1}100%{transform:translate(var(--akc-tx,0),var(--akc-ty,0)) scale(var(--akc-ts,1));opacity:0}}
+@keyframes akc-escanea{0%{top:100%;opacity:1}90%{opacity:1}100%{top:0;opacity:0}}
+@keyframes akc-clac{0%{transform:translate(-50%,-50%) scale(1)}35%{transform:translate(-50%,-50%) scale(1.04,.97)}100%{transform:translate(-50%,-50%) scale(1)}}
+@keyframes akc-gira{0%{transform:rotateX(0) rotateY(0)}45%{transform:rotateX(8deg) rotateY(180deg)}70%{transform:rotateX(8deg) rotateY(200deg)}100%{transform:rotateX(0) rotateY(360deg)}}
+
+/* ---- 12. Confeti de mini-CD: un lienzo que no estorba ---- */
+.anim-k-confeti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60}

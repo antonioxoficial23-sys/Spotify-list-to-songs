@@ -9,6 +9,8 @@
 //          mover (2. Discos con «Cambiar canciones de CD» abierto)
 //          escuchar (grabar con «Escucha antes de grabar» abierto y canciones para revisar),
 //          versiones (diálogo «Otra versión…»), ajustes-sonido (Ajustes con la parte de sonido a la vista)
+// Animaciones K (anim/grabar.js, final.js, confeti.js): anim-grabar (bandeja, láser y expulsión), anim-laser (láser
+//          quieto al 62 %), anim-final (último CD → radio del coche), anim-caja (montaje de la caja), anim-confeti
 // Extras (extras.js): logro (aviso con confeti), logros (vitrina), año (resumen; &carta=N), año-vacio,
 //          cerrar (cerrar mientras graba), luego (diálogo «Preparar más tarde»), programado
 // Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
@@ -16,7 +18,8 @@
   const params = new URLSearchParams(location.search);
   const pedido = params.get("estado") || "vacia";
   const EXTRA = { logro: "hecho", logros: "vacia", "año": "vacia", "año-vacio": "primera-vez", cerrar: "grabando", luego: "elegir", programado: "elegir" };
-  const state = EXTRA[pedido] || pedido;
+  const ANIM_K = { "anim-grabar": "grabar", "anim-laser": "grabar", "anim-final": "grabar", "anim-caja": "caratula", "anim-confeti": "hecho" };
+  const state = EXTRA[pedido] || ANIM_K[pedido] || pedido;
   // Lo que la página pide a los extras queda apuntado aquí (tools/probar_ui.js)
   const ex = window.__ex = { guardado: null, ajustes: { sonidos: true, logros: true, bandeja: true }, titulos: [], segundoPlano: 0, cerrar: 0, programa: { activo: false } };
   const LOGROS = [
@@ -276,10 +279,36 @@
     if (pedido === "luego") ir("#ex-luego");
     if (pedido === "programado") { ir("#ex-luego"); await sleep(50); ir("#ex-l-ok"); await sleep(50); ir("#ex-prog-chip"); }
   };
+  // Lucimiento de las animaciones 8-12 sobre su estado base (tools/probar_ui.js y los vídeos de muestra)
+  window.ANIM_DEMO_K = async (emit, S, render) => {
+    const grabarDisco = async (n, ms, more) => {
+      S.busy = S.burning = true; S.burnDisc = n; S.burnFrac = 0; S.burnT0 = Date.now(); S.burnText = "Preparando la grabación…"; render();
+      if (window.ANIM) window.ANIM.bandejaEntra();
+      const m = S.discos[n - 1].items.length, pasos = Math.round(ms / 100);
+      await sleep(1300);
+      for (let f = 0; f <= pasos; f++) {
+        emit({ type: "burn_progress", disc: n, text: `Grabando la pista ${Math.max(1, Math.ceil(m * f / pasos))} de ${m}…`, frac: f / pasos });
+        await sleep(100);
+      }
+      await sleep(500);
+      emit({ type: "burn_done", disc: n, more });
+    };
+    if (pedido === "anim-grabar") { S.burned.clear(); render(); await sleep(300); await grabarDisco(1, 5200, true); }
+    if (pedido === "anim-laser") { S.busy = S.burning = true; S.burnDisc = 2; S.burnT0 = Date.now() - 190000; render();
+      emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 7 de 11…", frac: 0.62 }); }
+    if (pedido === "anim-final") { await sleep(200); await grabarDisco(2, 1600, false); }
+    if (pedido === "anim-caja") {
+      await sleep(300);
+      const c = S.cov; S.cov = { ...c, version: (c.version || 0) + 1 };
+      window.montarCaja();
+    }
+    if (pedido === "anim-confeti") { if (window.ANIM && window.ANIM.saltarFinal) window.ANIM.saltarFinal(); await sleep(200); window.ANIM.confeti(document.getElementById("h-hecho")); }
+  };
   const pulsar = (sel) => document.querySelector(sel).click();
   window.LISTACD_DEMO = async (emit, S, render) => {
     emitir = emit;
     if (EXTRA[pedido]) setTimeout(() => window.EXTRAS_DEMO(emit, S), 380);
+    if (ANIM_K[pedido]) setTimeout(() => window.ANIM_DEMO_K(emit, S, render), 700);
     const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
     if (state === "vacia" || state === "primera-vez") return;
     if (state.startsWith("caratula")) {

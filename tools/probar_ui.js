@@ -788,6 +788,73 @@ caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajuste
   return aviso && (await p.evaluate(() => window.__aj && window.__aj.iaKey === "sk-prueba" && window.__aj.iaProvider === "openai"));
 });
 
+// ---- Animaciones K (anim/grabar.js, final.js, confeti.js): 8 láser, 9 bandeja, 10 radio, 11 caja, 12 confeti
+const grabarCon = async (p, n) => {  // pulsa «Grabar CD n» por el camino de verdad (comprobar + confirmar)
+  await p.evaluate((k) => { window.burn(k); }, n); await sleep(150);
+  await p.click("#m-ok"); await sleep(100);
+};
+caso("Animaciones: al grabar entra la bandeja y luego el láser sigue el % real", "grabar", async (p) => {
+  await sleep(300);
+  await grabarCon(p, 2);
+  const bandeja = await p.evaluate(() => !!document.querySelector("#v-discos .anim-k-band") && ANIM._k.bandeja.includes("entra"));
+  await p.evaluate(() => onEvent({ type: "burn_progress", disc: 2, text: "Grabando la pista 2 de 5…", frac: 0.4 }));
+  await sleep(1900);
+  return bandeja && (await p.evaluate(() => !!document.querySelector("#v-discos .anim-k-lienzo") && ANIM._k.laserCuadros > 10
+    && !document.querySelector("#v-discos .anim-k-band") && getComputedStyle(document.getElementById("grab-cdr")).visibility === "hidden"));
+});
+caso("Animaciones: al acabar un CD la bandeja sale expulsada y el aviso llega después", "grabando", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => { S.burned.clear(); onEvent({ type: "burn_done", disc: 2, more: true }); });
+  await sleep(100);
+  const antes = await p.evaluate(() => ANIM._k.bandeja.includes("sale") && !!document.querySelector(".anim-k-band") && !document.getElementById("dlg-msg").open
+    && !document.querySelector(".anim-k-lienzo"));
+  await sleep(1300);
+  return antes && (await p.evaluate(() => document.getElementById("dlg-msg").open && /CD 2 grabado/.test(document.getElementById("m-title").textContent)));
+});
+caso("Animaciones: el último CD entra en la radio, que enseña la 1.ª canción; Esc la deja quieta", "hecho", async (p) => {
+  await sleep(300);
+  const radio = await p.evaluate(() => { const r = document.querySelector("#v-discos .anim-k-radio"), t = pista(S.discos[0].items[0]).title;
+    return !!r && r.getAttribute("aria-hidden") === "true" && r.textContent.includes(t) && document.getElementById("exito-discos").offsetParent === null; });
+  await sleep(1500);
+  const on = await p.evaluate(() => document.querySelector(".anim-k-radio").classList.contains("on") && ANIM._k.confeti >= 1);
+  await p.evaluate(() => { render(); render(); });
+  const una = await p.evaluate(() => document.querySelectorAll(".anim-k-radio").length === 1 && ANIM._k.radio === 1);
+  await p.keyboard.press("Escape");
+  const fin = await p.evaluate(() => document.querySelector(".anim-k-radio").classList.contains("fin"));
+  return radio && on && una && fin;
+});
+caso("Animaciones: la carátula nueva se monta en su caja y un clic la salta", "caratula", async (p) => {
+  await sleep(700);
+  const hay = await p.evaluate(() => ANIM._k.caja === 1 && !!document.querySelector(".anim-k-caja")
+    && document.querySelector(".anim-k-caja .akc-del").style.backgroundImage.startsWith("url("));
+  await p.mouse.click(300, 400); await sleep(400);
+  return hay && (await p.evaluate(() => !document.querySelector(".anim-k-caja")));
+});
+caso("Animaciones: los logros sueltan confeti de mini-CD", "vacia", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => onEvent({ type: "logros", nuevos: [{ id: "buho", titulo: "Búho", texto: "x", sello: "☾" }] })); await sleep(120);
+  return p.evaluate(() => ANIM._k.confeti === 1 && EXTRAS.X.confeti && !document.querySelector(".anim-k-confeti").hidden);
+});
+caso("Animaciones: con menos movimiento no hay bandeja, láser, caja ni confeti; la radio sale quieta", "grabar", async (p) => {
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await sleep(300);
+  await grabarCon(p, 2);
+  await p.evaluate(() => onEvent({ type: "burn_progress", disc: 2, text: "x", frac: 0.5 })); await sleep(200);
+  const nada = await p.evaluate(() => !document.querySelector(".anim-k-band,.anim-k-lienzo") && ANIM._k.laserCuadros === 0);
+  await p.evaluate(() => { S.burned.clear(); onEvent({ type: "burn_done", disc: 2, more: true }); }); await sleep(80);
+  const aviso = await p.evaluate(() => document.getElementById("dlg-msg").open);
+  await p.click("#m-ok");
+  await p.evaluate(() => { S.burned.add(1); S.burned.add(2); render(); }); await sleep(100);
+  const radio = await p.evaluate(() => document.querySelector(".anim-k-radio").classList.contains("fin"));
+  await p.evaluate(() => { ANIM.confeti(); onEvent({ type: "logros", nuevos: [{ id: "buho", titulo: "Búho", texto: "x", sello: "☾" }] }); });
+  return nada && aviso && radio && (await p.evaluate(() => ANIM._k.confeti === 0 && ANIM._k.bandeja.length === 0 && ANIM.caja({ version: 9 }) === false));
+});
+caso("Animaciones: con el ajuste «Animaciones» apagado no se crea ninguna", "grabando", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => { document.documentElement.dataset.animaciones = "no"; renderGrabar(); });
+  return p.evaluate(() => !document.querySelector(".anim-k-lienzo") && ANIM.bandejaEntra() === false && ANIM.confeti() === false);
+});
+
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;

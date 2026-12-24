@@ -526,6 +526,8 @@ function renderGrabar() {
     const pct = Math.round(S.burnFrac * 100);
     $("grab-cdr").outerHTML = cdr(llenoDe(actual), S.burning ? S.burnFrac * llenoDe(actual) : 0, "grande" + (S.burning ? " vivo" : ""))
       .replace('<span class="cdr', '<span id="grab-cdr" class="cdr');
+    if (window.ANIM && ANIM.laser) ANIM.laser(S.burning ? { frac: S.burnFrac, lleno: llenoDe(actual), disco: actual.number,
+      pistas: actual.items.map((i) => (pista(i) || {}).seconds || 0) } : null);  // anim/grabar.js
     $("h-grab").textContent = S.burning ? `Grabando el CD ${actual.number}${n > 1 ? ` de ${n}` : ""}`
       : !S.canBurn ? (n === 1 ? "Tu CD está preparado" : `Tus ${n} CD están preparados`)
       : sinGrab && S.drivesLeidas ? "Conecta una grabadora"
@@ -623,6 +625,8 @@ function renderHecho() {
     + `<span class="exito-ok">${TICK16}</span>`;
   $("h-hecho").textContent = n === 1 ? "Tu CD está listo para el coche" : `Tus ${n} CD están listos para el coche`;
   $("exito-sub").textContent = `${S.col.name}: ${canc(nc)}, ${largo(seg)}.`;
+  const t1 = S.discos[0] && pista(S.discos[0].items[0]);
+  if (window.ANIM && ANIM.final && t1) ANIM.final({ clave: `${S.col.name}|${S.prepN || 0}|${n}`, titulo: t1.title, artista: t1.artist, discos: n });  // anim/final.js
   const nf = S.failed.length;
   $("exito-falta").hidden = !nf;
   if (nf) {
@@ -853,6 +857,7 @@ async function burn(n) {
   if (await S.api.burn(n, drive, erase, $("expulsar").checked, S.burnSpeed)) {
     S.busy = S.burning = true; S.burnDisc = n; S.burnFrac = 0; S.burnT0 = Date.now(); S.burnText = "Preparando la grabación…";
     render();
+    if (window.ANIM && ANIM.bandejaEntra) ANIM.bandejaEntra();  // anim/grabar.js
   }
 }
 
@@ -1136,15 +1141,19 @@ function onEvent(e) {
     case "burn_done":
       S.busy = S.burning = false; S.burned.add(e.disc); S.discoEstado = null; render(); cargarHistorial();
       if (todosGrabados()) { $("h-hecho").focus(); break; }  // la pantalla de éxito ya lo dice
-      tell(`CD ${e.disc} grabado`, e.more ? `Saca el disco, mete otro CD-R virgen y pulsa «Grabar CD ${e.disc + 1}».` : "Ya puedes llevártelo al coche.");
+      {  // la bandeja sale expulsada (anim/grabar.js) y luego llega el aviso
+        const aviso = () => ($("dlg-msg").open ? $("dlg-msg").addEventListener("close", () => setTimeout(aviso), { once: true })
+          : tell(`CD ${e.disc} grabado`, e.more ? `Saca el disco, mete otro CD-R virgen y pulsa «Grabar CD ${e.disc + 1}».` : "Ya puedes llevártelo al coche."));
+        if (window.ANIM && ANIM.bandejaSale && ANIM.bandejaSale(e.disc)) setTimeout(aviso, 1100); else aviso();
+      }
       break;
     case "cover_ready":
       Object.assign(S.cov, { estado: "lista", fronts: e.fronts, backs: e.backs, warnings: e.warnings, fi: 0, bi: 0,
         oficial: e.oficial !== false, iaOcupada: false, version: (S.cov.version || 0) + 1 });
-      render(); break;
+      render(); montarCaja(); break;
     case "cover_ai_ready":  // la portada con IA llega como primera delantera
       Object.assign(S.cov, { fronts: e.fronts, fi: 0, iaOcupada: false, version: (S.cov.version || 0) + 1 });
-      render(); break;
+      render(); montarCaja(); break;
     case "cover_ai_error":
       S.cov.iaOcupada = false; render(); tell("No se pudo hacer la portada con IA", e.message); break;
     case "cover_error":
@@ -1154,6 +1163,12 @@ function onEvent(e) {
       tell(`No se pudo grabar el CD ${e.disc}`, e.message); break;
   }
   if (window.EXTRAS) window.EXTRAS.evento(e);  // sonidos, logros, bandeja (extras.js)
+}
+// La carátula nueva se «monta» en su caja (anim/final.js), solo si se está mirando la pestaña
+function montarCaja() {
+  if (!window.ANIM || !ANIM.caja || S.pestaña !== "caratula" || S.cov.estado !== "lista") return;
+  const f = S.cov.fronts[S.cov.fi], b = (S.cov.backs || [])[S.cov.bi];
+  ANIM.caja({ delantera: f && f.img, trasera: b && b.img, version: `${claveCov()}|${S.cov.version}` });
 }
 async function pump() {
   try { for (const e of await S.api.poll()) onEvent(e); } catch (err) { console.error(err); }

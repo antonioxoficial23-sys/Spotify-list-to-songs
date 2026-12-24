@@ -80,6 +80,10 @@
   }
   function confeti(origen) {
     if (!movimiento() || !X.ajustes.logros) return;
+    if (window.ANIM && ANIM.confeti) {  // confeti de mini-CD (anim/confeti.js)
+      X.confeti = true; if (!ANIM.confeti(origen, () => { X.confeti = false; })) X.confeti = false;
+      return;
+    }
     const cv = $("ex-confeti"), g = cv.getContext("2d");
     cv.width = innerWidth; cv.height = innerHeight; X.confeti = true;
     const r = origen ? origen.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0 };

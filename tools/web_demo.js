@@ -246,8 +246,8 @@
     choose_version: async (i, v) => { window.DEMO_ELEGIDA = [i, v]; return { ok: true, index: i, message: "" }; },
     // extras (listacd/extras_api.py)
     extras_info: async () => ({ ajustes: { ...ex.ajustes }, bandeja: true, años: state === "primera-vez" ? [] : [RESUMEN.año, RESUMEN.año - 1],
-      logros: { hechos: LOGROS.filter((l) => l.desbloqueado).length, total: 20 }, programa: ex.programa }),
-    extras_guardar: async (d) => { Object.assign(ex.ajustes, d); return { ajustes: { ...ex.ajustes }, bandeja: true, años: [RESUMEN.año], logros: { hechos: 5, total: 20 }, programa: ex.programa }; },
+      logros: { hechos: LOGROS.filter((l) => l.desbloqueado).length, total: LOGROS.length }, programa: ex.programa }),
+    extras_guardar: async (d) => { Object.assign(ex.ajustes, d); return { ajustes: { ...ex.ajustes }, bandeja: true, años: [RESUMEN.año], logros: { hechos: LOGROS.filter((l) => l.desbloqueado).length, total: LOGROS.length }, programa: ex.programa }; },
     logros_vitrina: async () => (state === "primera-vez" ? LOGROS.map((l) => ({ ...l, desbloqueado: false, fecha: "", progreso: [0, l.progreso[1]] })) : LOGROS),
     logros_comprobar: async () => [],
     resumen_anual: async (año) => (state === "primera-vez" ? { año: año || RESUMEN.año, discos: 0 } : { ...RESUMEN, año: año || RESUMEN.año }),
@@ -295,7 +295,7 @@
     }
     if (state === "ajustes") { setTimeout(() => pulsar("#open-settings"), 100); return; }
     if (state === "ajustes-sonido") {
-      setTimeout(() => { pulsar("#open-settings"); setTimeout(() => document.getElementById("s-sonido").scrollIntoView(), 150); }, 100);
+      setTimeout(() => { pulsar("#open-settings"); setTimeout(() => ajustesIr("sonido"), 150); }, 100);
       return;
     }
     if (state === "cargando" || state === "error") {

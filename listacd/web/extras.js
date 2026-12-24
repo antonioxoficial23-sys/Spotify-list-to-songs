@@ -340,7 +340,8 @@
     $("ex-hist-año").hidden = !tiene;
     $("ex-hist-año-t").textContent = `Ver tu ${año || añoActual()} en CD`;
     $("ex-hist-logros").hidden = !X.ajustes.logros;
-    $("ex-hist-logros-t").textContent = `Tus logros: ${X.logros.hechos} de ${X.logros.total || 20}`;
+    // La cifra la da Python (extras_info); hasta que llega no se inventa ninguna
+    $("ex-hist-logros-t").textContent = X.logros.total ? `Tus logros: ${X.logros.hechos} de ${X.logros.total}` : "Tus logros";
     X.añoElegido = año;
   }
   async function refrescar() {
@@ -441,8 +442,8 @@
     $("hist").insertAdjacentHTML("afterend", `<div class="ex-hist">
       <button type="button" class="ex-hist-b" id="ex-hist-año" hidden>${ICONO_AÑO}<span id="ex-hist-año-t"></span></button>
       <button type="button" class="ex-hist-b" id="ex-hist-logros"><span class="ex-sello mini" style="--c:var(--acento);--giro:-5deg" aria-hidden="true"><span>1</span></span><span id="ex-hist-logros-t"></span></button></div>`);
-    // Ajustes: interruptores de los extras (antes de «Avanzado»)
-    $("s-avanzado").insertAdjacentHTML("beforebegin", `<h3 class="ex-aj-h">Extras</h3>
+    // Ajustes: interruptores de los extras (su propia sección)
+    $("aj-extras").insertAdjacentHTML("beforeend", `<h3 class="ex-aj-h">Extras</h3>
       <label class="casilla"><input type="checkbox" id="ex-s-sonidos">Sonidos</label>
       <p class="ayuda">Un acorde al grabar cada CD y avisos suaves. Útil si te vas a otra habitación mientras graba.</p>
       <label class="casilla"><input type="checkbox" id="ex-s-logros">Logros y celebraciones</label>

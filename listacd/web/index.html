@@ -414,6 +414,8 @@
           </div>
         </div>
         <p class="ayuda">Para hojas de pegatinas de CD de 2 por A4 (117 mm, tipo Avery o Apli).</p>
+        <p class="cov-et-aviso" id="cov-et-aviso"><b>En el coche:</b> con calor, las pegatinas de papel pueden despegarse y atascar las radios de ranura.
+          Si dudas, marca «Guía para escribir a rotulador» y copia el título en el CD a mano.</p>
       </section>
       <p class="cov-ayuda-propia">¿La has encontrado tú en internet? En el navegador, botón derecho sobre la imagen y «Copiar imagen». Aquí, «Pegar imagen», <kbd>Ctrl</kbd>+<kbd>V</kbd> o arrástrala encima.</p>
     </aside>
@@ -431,7 +433,15 @@
 <dialog id="dlg-settings" aria-labelledby="s-h">
   <form method="dialog" class="dlg dlg-ajustes">
     <h2 id="s-h">Ajustes</h2>
+    <div class="aj-marco">
+    <div class="aj-nav" role="tablist" aria-label="Secciones de los ajustes" aria-orientation="vertical">
+      <button type="button" role="tab" id="aj-t-basico" aria-controls="aj-basico" aria-selected="true">Básico</button>
+      <button type="button" role="tab" id="aj-t-sonido" aria-controls="aj-sonido" aria-selected="false" tabindex="-1">Sonido</button>
+      <button type="button" role="tab" id="aj-t-caratula" aria-controls="aj-caratula" aria-selected="false" tabindex="-1">Carátula e IA</button>
+      <button type="button" role="tab" id="aj-t-extras" aria-controls="aj-extras" aria-selected="false" tabindex="-1">Extras</button>
+    </div>
     <div class="dlg-cuerpo">
+      <section class="aj-sec" role="tabpanel" id="aj-basico" aria-labelledby="aj-t-basico">
       <label class="f">Carpeta donde se guardan los discos
         <span class="fila"><input id="s-out" type="text"><button type="button" class="btn" id="s-pick">Elegir</button></span>
       </label>
@@ -441,8 +451,24 @@
       <p class="ayuda">Elige el navegador en el que entras en YouTube. Así YouTube deja descargar las canciones.</p>
       <p class="fila"><button type="button" class="btn" id="s-cookies-check">Comprobar la sesión</button>
         <span class="ayuda" id="s-cookies-r" role="status"></span></p>
-      <label class="casilla" id="s-cover-web-l"><input type="checkbox" id="s-cover-web">Buscar carátulas en internet</label>
-      <p class="ayuda">Si no aparece la carátula original del disco, se buscan también imágenes en la web (DuckDuckGo y Bing).</p>
+      <details class="avanzado" id="s-avanzado">
+        <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>Avanzado</summary>
+        <h3>Claves de Spotify (opcional)</h3>
+        <p class="ayuda">No hacen falta: para listas largas basta con copiar sus canciones en Spotify
+          (Ctrl+A y Ctrl+C) y pulsar Pegar. Con claves, además, se leen el álbum y el año de cada canción
+          para las etiquetas. Se consiguen gratis creando una app con «Web API» en el panel de desarrolladores.</p>
+        <p><button type="button" class="btn enlace" id="s-dash">Abrir el panel de desarrolladores de Spotify</button></p>
+        <label class="f">Identificador de la app (Client ID)<input id="s-id" type="text" autocomplete="off"></label>
+        <label class="f">Clave secreta de la app (Client secret)<input id="s-secret" type="password" autocomplete="off" placeholder="Sin cambios"></label>
+        <h3>Descargas</h3>
+        <label class="f">Conversiones a la vez
+          <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
+        </label>
+        <p class="ayuda" id="s-ytdlp"></p>
+        <p class="ayuda fila"><span id="s-cache"></span><button type="button" class="btn enlace" id="s-clear">Vaciar</button></p>
+      </details>
+      </section>
+      <section class="aj-sec" role="tabpanel" id="aj-sonido" aria-labelledby="aj-t-sonido" hidden>
       <fieldset class="sonido" id="s-sonido">
         <legend>Sonido para el coche</legend>
         <label class="f">Volumen al igualar
@@ -457,15 +483,10 @@
         <label class="casilla"><input type="checkbox" id="s-intros">Quitar las intros de los videoclips</label>
         <p class="ayuda">Si la canción sale de un videoclip, corta la parte de película del principio o del final (datos de SponsorBlock). Sin internet, se graba entera.</p>
       </fieldset>
-      <details class="avanzado" id="s-avanzado">
-        <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>Avanzado</summary>
-        <h3>Claves de Spotify (opcional)</h3>
-        <p class="ayuda">No hacen falta: para listas largas basta con copiar sus canciones en Spotify
-          (Ctrl+A y Ctrl+C) y pulsar Pegar. Con claves, además, se leen el álbum y el año de cada canción
-          para las etiquetas. Se consiguen gratis creando una app con «Web API» en el panel de desarrolladores.</p>
-        <p><button type="button" class="btn enlace" id="s-dash">Abrir el panel de desarrolladores de Spotify</button></p>
-        <label class="f">Identificador de la app (Client ID)<input id="s-id" type="text" autocomplete="off"></label>
-        <label class="f">Clave secreta de la app (Client secret)<input id="s-secret" type="password" autocomplete="off" placeholder="Sin cambios"></label>
+      </section>
+      <section class="aj-sec" role="tabpanel" id="aj-caratula" aria-labelledby="aj-t-caratula" hidden>
+      <label class="casilla" id="s-cover-web-l"><input type="checkbox" id="s-cover-web">Buscar carátulas en internet</label>
+      <p class="ayuda">Si no aparece la carátula original del disco, se buscan también imágenes en la web (DuckDuckGo y Bing).</p>
         <h3>Carátulas: clave de Discogs (opcional)</h3>
         <p class="ayuda">No hace falta. Con ella, si MusicBrainz no tiene la contraportada, se busca también en Discogs.
           Se consigue gratis en Discogs: Ajustes, Desarrolladores, «Generar token».</p>
@@ -480,13 +501,9 @@
         <p><button type="button" class="btn enlace" id="s-ia-web">Conseguir una clave</button></p>
         <label class="f">Clave del servicio<input id="s-ia" type="password" autocomplete="off"></label>
         <label class="quitar" id="s-ia-quitar-l" hidden><input type="checkbox" id="s-ia-quitar">Quitar la clave guardada</label>
-        <h3>Descargas</h3>
-        <label class="f">Conversiones a la vez
-          <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
-        </label>
-        <p class="ayuda" id="s-ytdlp"></p>
-        <p class="ayuda fila"><span id="s-cache"></span><button type="button" class="btn enlace" id="s-clear">Vaciar</button></p>
-      </details>
+      </section>
+      <section class="aj-sec" role="tabpanel" id="aj-extras" aria-labelledby="aj-t-extras" hidden></section>
+    </div>
     </div>
     <div class="acciones">
       <button value="cancel" class="btn">Cancelar</button>

@@ -559,3 +559,14 @@ h1{font-family:var(--f-titulo)}
 #v-discos .exito-falta{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 10px;margin:14px auto 0;padding:8px 14px;
   border:1px solid var(--aviso-linea);border-radius:var(--r-m);background:var(--aviso-fondo);color:var(--aviso-hondo);font-size:14px;width:fit-content;max-width:100%}
 #v-discos .exito-falta .btn.enlace{color:var(--aviso-hondo);font-weight:600}
+/* Ajustes por secciones: navegación lateral + un panel cada vez */
+.dlg.dlg-ajustes{width:min(760px,94vw)}
+.aj-marco{display:grid;grid-template-columns:180px minmax(0,1fr);min-height:0;flex:1;border-top:1px solid var(--linea)}
+.aj-nav{display:flex;flex-direction:column;gap:2px;padding:12px 10px;background:var(--lateral);border-right:1px solid var(--linea)}
+.aj-nav [role=tab]{height:36px;padding:0 12px;border:0;border-radius:var(--r-m);background:none;color:var(--texto-2);font:inherit;font-weight:500;text-align:left;cursor:pointer}
+.aj-nav [role=tab]:hover{background:var(--hundido);color:var(--texto)}
+.aj-nav [role=tab][aria-selected=true]{background:var(--acento-suave);color:var(--acento-pulsado);font-weight:600;box-shadow:inset 3px 0 0 var(--acento)}
+.aj-sec{display:flex;flex-direction:column;gap:12px}
+.aj-sec > .ex-aj-h:first-child{margin-top:0}
+.dlg-ajustes .dlg-cuerpo{min-height:420px;padding-top:16px}
+#v-caratula .cov-et-aviso{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--aviso-marca);background:var(--aviso-fondo);color:var(--aviso-hondo);font-size:12.5px}

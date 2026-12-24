@@ -146,6 +146,7 @@ caso("Los archivos propios no se ven en la pantalla de éxito", "hecho", async (
 caso("Ajustes: «Buscar carátulas en internet» se guarda", "ajustes", async (p) => {
   await sleep(300);
   await p.evaluate(() => { window.__aj = null; const g = S.api.save_settings; S.api.save_settings = async (d) => { window.__aj = d; return g(d); }; });
+  await p.click("#aj-t-caratula");
   const marcada = await p.isChecked("#s-cover-web");
   await p.click("#s-cover-web"); await p.click('#dlg-settings button[value="save"]'); await sleep(150);
   return marcada && p.evaluate(() => window.__aj && window.__aj.coverWeb === false);
@@ -465,6 +466,33 @@ caso("Éxito con una canción que falta: dice cuál y deja buscarla otra vez sin
   return r.ver && /^Falta «.+», que no se pudo preparar\.$/.test(r.t) && r.pie && (await p.evaluate(() => Array.isArray(window.__start) && window.__start.length === 2));
 });
 
+caso("Ajustes por secciones: Básico, Sonido, Carátula e IA y Extras, con flechas", "ajustes", async (p) => {
+  await sleep(400);
+  const nombres = await p.$$eval(".aj-nav [role=tab]", (l) => l.map((t) => t.textContent));
+  const basico = await p.evaluate(() => !document.getElementById("aj-basico").hidden && document.getElementById("aj-sonido").hidden
+    && document.getElementById("s-out").checkVisibility());
+  await p.focus("#aj-t-basico"); await p.keyboard.press("ArrowDown"); await sleep(80);
+  const sonido = await p.evaluate(() => document.activeElement.id === "aj-t-sonido" && document.getElementById("s-volumen").checkVisibility());
+  await p.keyboard.press("End"); await sleep(80);
+  const extras = await p.evaluate(() => document.getElementById("ex-s-sonidos").checkVisibility() && document.getElementById("aj-t-extras").getAttribute("aria-selected") === "true");
+  return nombres.join() === "Básico,Sonido,Carátula e IA,Extras" && basico && sonido && extras;
+});
+caso("«Cambiar el sonido» abre Ajustes en la sección Sonido", "elegir", async (p) => {
+  await sleep(300);
+  await p.click("#sonido-cambiar"); await sleep(300);
+  return p.evaluate(() => document.getElementById("dlg-settings").open && !document.getElementById("aj-sonido").hidden && document.activeElement.id === "s-volumen");
+});
+
+caso("Logros: la portada y la vitrina dan la misma cifra, sin número inventado al arrancar", "vacia", async (p) => {
+  const t0 = await p.evaluate(() => document.getElementById("ex-hist-logros-t").textContent);
+  await sleep(400);
+  const t = await p.evaluate(() => document.getElementById("ex-hist-logros-t").textContent);
+  await p.click("#ex-hist-logros"); await sleep(300);
+  const m = t.match(/(\d+) de (\d+)/);
+  const vitrina = await p.evaluate(() => document.querySelector("dialog[open]").textContent);
+  return !/de 20\b/.test(t0 + t) && !!m && new RegExp(`${m[1]} de ${m[2]}`).test(vitrina);
+});
+
 // ------------------------------------------------------------ listas inteligentes
 caso("Portapapeles: ofrece cargar la lista copiada sin cargarla sola", "portapapeles", async (p) => {
   await sleep(200);
@@ -621,6 +649,7 @@ caso("Extras: suena al grabar y se calla al apagar «Sonidos» en Ajustes", "hec
   const antes = await p.evaluate(() => EXTRAS.X.sonidos.slice());
   await p.evaluate(() => { S.burned.clear(); });
   await p.click("#open-settings"); await sleep(400);
+  await p.click("#aj-t-extras");
   const marcado = await p.isChecked("#ex-s-sonidos");
   await p.uncheck("#ex-s-sonidos"); await p.click("#s-save"); await sleep(250);
   await p.evaluate(() => { EXTRAS.X.sonidos.length = 0; onEvent({ type: "burn_done", disc: 1, more: true }); onEvent({ type: "load_error", message: "x" }); });
@@ -736,7 +765,7 @@ caso("Etiqueta: la guía a rotulador desactiva las opciones de texto", "caratula
 caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajustes", async (p) => {
   await sleep(300);
   await p.evaluate(() => { window.__aj = null; const g = S.api.save_settings; S.api.save_settings = async (d) => { window.__aj = d; return g(d); }; });
-  await p.evaluate(() => { document.getElementById("s-avanzado").open = true; });
+  await p.click("#aj-t-caratula");
   const aviso = await p.evaluate(() => /nombre de la lista y los nombres de sus artistas/.test(document.querySelector(".dlg-ajustes").textContent)
     && document.getElementById("s-ia-prov").options.length >= 1 && document.getElementById("s-ia").type === "password");
   await p.fill("#s-ia", "sk-prueba"); await p.click('#dlg-settings button[value="save"]'); await sleep(150);

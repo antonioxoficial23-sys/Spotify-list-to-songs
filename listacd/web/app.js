@@ -1155,7 +1155,30 @@ async function pump() {
 }
 
 // ------------------------------------------------------------------- ajustes
-async function openSettings() {
+// Ajustes por secciones (navegación lateral): Básico, Sonido, Carátula e IA, Extras
+const AJ_SECCIONES = ["basico", "sonido", "caratula", "extras"];
+function ajustesIr(sec, foco = false) {
+  for (const k of AJ_SECCIONES) {
+    const t = $(`aj-t-${k}`), on = k === sec;
+    t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
+    $(`aj-${k}`).hidden = !on;
+  }
+  if (foco) $(`aj-t-${sec}`).focus();
+}
+function enlazarAjustes() {
+  const nav = document.querySelector(".aj-nav");
+  nav.addEventListener("click", (ev) => { const t = ev.target.closest("[role=tab]"); if (t) ajustesIr(t.id.slice(5)); });
+  nav.addEventListener("keydown", (ev) => {
+    const k = AJ_SECCIONES.indexOf(ev.target.id.slice(5));
+    const paso = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+    if (k < 0 || (!paso && !["Home", "End"].includes(ev.key))) return;
+    ev.preventDefault();
+    const n = ev.key === "Home" ? 0 : ev.key === "End" ? AJ_SECCIONES.length - 1 : (k + paso + AJ_SECCIONES.length) % AJ_SECCIONES.length;
+    ajustesIr(AJ_SECCIONES[n], true);
+  });
+}
+async function openSettings(sec) {
+  ajustesIr(AJ_SECCIONES.includes(sec) ? sec : "basico");  // con el ratón llega el evento del clic
   const info = await S.api.init(); const s = info.settings;
   $("s-out").value = s.outputDir; $("s-id").value = s.clientId; $("s-secret").value = "";
   $("s-secret").placeholder = s.hasSecret ? "Guardado (déjalo vacío para no cambiarlo)" : "";
@@ -1309,7 +1332,7 @@ function enlazarSonido() {
   a.addEventListener("timeupdate", () => { if (a.currentTime >= +(a.dataset.hasta || 20)) pararOir(); });
   a.addEventListener("ended", pararOir);
   $("s-volumen").addEventListener("change", ayudaNivel);
-  $("sonido-cambiar").addEventListener("click", async () => { await openSettings(); rellenarSonido(); $("s-volumen").focus(); });
+  $("sonido-cambiar").addEventListener("click", async () => { await openSettings("sonido"); rellenarSonido(); $("s-volumen").focus(); });
   // Ajustes: la parte de sonido se rellena al abrir y se guarda con «Guardar»
   $("open-settings").addEventListener("click", rellenarSonido);
   $("dlg-settings").addEventListener("close", async () => {
@@ -1367,7 +1390,7 @@ async function start() {
     const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
     irA(libres[(k + paso + libres.length) % libres.length], true);
   });
-  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarListas(); enlazarSonido(); enlazarEtiqueta();
+  enlazarAjustes(); enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarListas(); enlazarSonido(); enlazarEtiqueta();
   $("s-ia-web").addEventListener("click", () => {
     const p = (S.iaProviders || []).find((x) => x.value === $("s-ia-prov").value);
     if (p) S.api.open_url(p.web);

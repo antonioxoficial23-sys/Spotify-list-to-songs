@@ -8,7 +8,7 @@
     ajustes: { sonidos: true, logros: true, bandeja: true }, bandeja: false, años: [], logros: { hechos: 0, total: 0 },
     programa: { activo: false }, ctx: null, salida: null, ultimoTick: 0, sonidos: [], resumen: null, carta: 0, confeti: false,
   };
-  const COLORES = ["#0E6470", "#3B2F5C", "#8A3B12", "#2E5E3A", "#1F4E79", "#9E2B4B", "#7A5200"];
+  const COLORES = ["#1F3A93", "#1E1915", "#A32513", "#2C6B2F", "#3E2A4F", "#9E2B4B", "#7A4F00"];
   const api = (n, ...a) => (S.api && typeof S.api[n] === "function" ? S.api[n](...a) : Promise.resolve(null));
   const movimiento = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const añoActual = () => new Date().getFullYear();
@@ -91,7 +91,7 @@
     const piezas = Array.from({ length: 110 }, (_, i) => {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.1, v = 5 + Math.random() * 9;
       return { x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: 0.22 + Math.random() * 0.12, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.35,
-        w: 5 + Math.random() * 6, h: 3 + Math.random() * 4, c: i % 5 === 0 ? "#C9D0D7" : COLORES[i % COLORES.length], disco: i % 7 === 0 };
+        w: 5 + Math.random() * 6, h: 3 + Math.random() * 4, c: i % 5 === 0 ? "#EBDDB0" : COLORES[i % COLORES.length], disco: i % 7 === 0 };
     });
     const t0 = performance.now();
     const paso = (t) => {
@@ -154,20 +154,20 @@
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
   function horasDe(seg) { const h = seg / 3600; return h >= 10 ? Math.round(h) : Math.round(h * 10) / 10; }
   function cartas(r) {
-    if (!r || !r.discos) return [{ c: "#3B2F5C", vacia: true }];
+    if (!r || !r.discos) return [{ c: "#1E1915", vacia: true }];
     const h = horasDe(r.segundos), km = Math.round((r.segundos / 3600) * 100);
     const listas = r.listas === 1 ? "de una sola lista" : `de ${r.listas} listas distintas`;
     return [
-      { c: "#3B2F5C", intro: true },
-      { c: "#0E6470", pre: `En ${r.año} grabaste`, num: r.discos, unidad: "CD para el coche", nota: `${cap(listas)}.${r.primero ? ` El primero fue «${r.primero.name}», el ${fechaDia(r.primero.fecha)}.` : ""}` },
+      { c: "#1E1915", intro: true },
+      { c: "#1F3A93", pre: `En ${r.año} grabaste`, num: r.discos, unidad: "CD para el coche", nota: `${cap(listas)}.${r.primero ? ` El primero fue «${r.primero.name}», el ${fechaDia(r.primero.fecha)}.` : ""}` },
       r.segundos >= 3600
-        ? { c: "#8A3B12", pre: "Eso son", num: h, unidad: h === 1 ? "hora de música" : "horas de música", nota: `A 100 km/h, música para ${km.toLocaleString("es-ES")} km de carretera.` }
-        : { c: "#8A3B12", pre: "Eso son", num: Math.round(r.segundos / 60), unidad: "minutos de música", nota: "Suficiente para un buen trayecto." },
-      { c: "#2E5E3A", pre: "Con", num: r.canciones, unidad: r.canciones === 1 ? "canción" : "canciones", nota: `De ${r.artistas} ${r.artistas === 1 ? "artista" : "artistas distintos"}.` },
-      r.artista && { c: "#1F4E79", pre: "Tu artista del año", nombre: r.artista.nombre, nota: `${canc(r.artista.canciones)} ${r.artista.canciones === 1 ? "suya" : "suyas"} en tus CD.` },
+        ? { c: "#A32513", pre: "Eso son", num: h, unidad: h === 1 ? "hora de música" : "horas de música", nota: `A 100 km/h, música para ${km.toLocaleString("es-ES")} km de carretera.` }
+        : { c: "#A32513", pre: "Eso son", num: Math.round(r.segundos / 60), unidad: "minutos de música", nota: "Suficiente para un buen trayecto." },
+      { c: "#2C6B2F", pre: "Con", num: r.canciones, unidad: r.canciones === 1 ? "canción" : "canciones", nota: `De ${r.artistas} ${r.artistas === 1 ? "artista" : "artistas distintos"}.` },
+      r.artista && { c: "#3E2A4F", pre: "Tu artista del año", nombre: r.artista.nombre, nota: `${canc(r.artista.canciones)} ${r.artista.canciones === 1 ? "suya" : "suyas"} en tus CD.` },
       r.cancion && r.cancion.veces > 1 && { c: "#9E2B4B", pre: "La canción que más repites", nombre: r.cancion.titulo, sub: r.cancion.artista, nota: `Está en ${r.cancion.veces} de tus CD.` },
-      r.mes && { c: "#7A5200", pre: "Tu mes con más CD", nombre: cap(r.mes.nombre), nota: `${r.mes.discos} CD en ${r.mes.nombre}. Sueles grabar ${r.dia} ${r.franja}.` },
-      { c: "#3B2F5C", final: true },
+      r.mes && { c: "#7A4F00", pre: "Tu mes con más CD", nombre: cap(r.mes.nombre), nota: `${r.mes.discos} CD en ${r.mes.nombre}. Sueles grabar ${r.dia} ${r.franja}.` },
+      { c: "#1E1915", final: true },
     ].filter(Boolean);
   }
   function htmlCarta(k, r) {
@@ -245,8 +245,8 @@
   }
   function pintarPoster(cv, r) {
     if (!cv) return;
-    const g = cv.getContext("2d"), W = cv.width, H = cv.height, F = '"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif';
-    g.fillStyle = "#3B2F5C"; g.fillRect(0, 0, W, H);
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, F = '"Barlow Condensed","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif';
+    g.fillStyle = "#1E1915"; g.fillRect(0, 0, W, H);
     // el CD-R, medio fuera de la imagen: plata, zona grabada y agujero
     const cx = W - 120, cy = 250, R = 330;
     const plata = g.createRadialGradient(cx, cy, 40, cx, cy, R);
@@ -255,7 +255,7 @@
     g.fillStyle = "#2A2145"; g.beginPath(); g.arc(cx, cy, R * 0.93, 0, 7); g.fill();
     for (let k = 0; k < 6; k++) { g.strokeStyle = `rgba(255,255,255,${0.05 + k * 0.012})`; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, R * (0.4 + k * 0.09), 0, 7); g.stroke(); }
     g.fillStyle = "#E6EAEE"; g.beginPath(); g.arc(cx, cy, R * 0.25, 0, 7); g.fill();
-    g.fillStyle = "#3B2F5C"; g.beginPath(); g.arc(cx, cy, R * 0.12, 0, 7); g.fill();
+    g.fillStyle = "#1E1915"; g.beginPath(); g.arc(cx, cy, R * 0.12, 0, 7); g.fill();
     g.fillStyle = "#fff"; g.textBaseline = "alphabetic";
     g.font = `700 132px ${F}`; g.fillText(`Mi ${r.año}`, 80, 300); g.fillText("en CD", 80, 430);
     const datos = [[String(r.discos), "CD grabados"], [String(horasDe(r.segundos)).replace(".", ","), "horas de música"],
@@ -263,17 +263,17 @@
     datos.forEach(([n, t], i) => {
       const x = 80 + (i % 2) * 470, y = 640 + Math.floor(i / 2) * 230;
       g.font = `700 120px ${F}`; g.fillText(n, x, y);
-      g.font = `400 40px ${F}`; g.fillStyle = "#E8DFF5"; g.fillText(t, x + 4, y + 56); g.fillStyle = "#fff";
+      g.font = `400 40px ${F}`; g.fillStyle = "#EBDDB0"; g.fillText(t, x + 4, y + 56); g.fillStyle = "#fff";
     });
     g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(80, 1010, W - 160, 2); g.fillStyle = "#fff";
     const filas = [r.artista && ["Artista del año", r.artista.nombre], r.cancion && r.cancion.veces > 1 && ["La que más repites", r.cancion.titulo],
       r.mes && ["Mes con más CD", cap(r.mes.nombre)]].filter(Boolean);
     filas.forEach(([k, v], i) => {
       const y = 1080 + i * 70;
-      g.font = `400 36px ${F}`; g.fillStyle = "#E8DFF5"; g.fillText(k, 80, y);
+      g.font = `400 36px ${F}`; g.fillStyle = "#EBDDB0"; g.fillText(k, 80, y);
       g.font = `600 40px ${F}`; g.fillStyle = "#fff"; g.fillText(recorta(g, v, W - 560), 480, y);
     });
-    g.font = `400 30px ${F}`; g.fillStyle = "#E8DFF5"; g.fillText("Hecho con ListaCD", 80, H - 50);
+    g.font = `400 30px ${F}`; g.fillStyle = "#EBDDB0"; g.fillText("Hecho con ListaCD", 80, H - 50);
   }
   async function guardarPoster() {
     const b = $("ex-guardar"), cv = $("ex-poster");

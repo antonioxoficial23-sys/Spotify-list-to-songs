@@ -1,0 +1,301 @@
+/* =====================================================================================
+   MARCA ListaCD: «Mixtape de guantera» (guía: docs/marca.md)
+   El CD grabado a mano para el coche: rotulador sobre CD-R, cinta de carrocero, etiqueta
+   de papel y sello de goma. Esta capa va la última (tools/fusionar_css.py la añade tras
+   extra.css): fuentes, tokens de color y las formas propias de cada componente.
+   Ningún color fuera de :root (tools/comprobar_css.py).
+   ===================================================================================== */
+
+/* ---------- Fuentes (OFL, empaquetadas en web/fuentes; nada se descarga) ---------- */
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/barlow-condensed-latin-700-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(fuentes/barlow-condensed-latin-ext-700-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:800;font-display:swap;src:url(fuentes/barlow-condensed-latin-800-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:800;font-display:swap;src:url(fuentes/barlow-condensed-latin-ext-800-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Figtree";font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/figtree-latin-400-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Figtree";font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/figtree-latin-ext-400-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Figtree";font-style:normal;font-weight:500 600;font-display:swap;src:url(fuentes/figtree-latin-600-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Figtree";font-style:normal;font-weight:500 600;font-display:swap;src:url(fuentes/figtree-latin-ext-600-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Figtree";font-style:normal;font-weight:700 900;font-display:swap;src:url(fuentes/figtree-latin-700-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Figtree";font-style:normal;font-weight:700 900;font-display:swap;src:url(fuentes/figtree-latin-ext-700-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Caveat Brush";font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/caveat-brush-latin-400-normal.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Caveat Brush";font-style:normal;font-weight:400;font-display:swap;src:url(fuentes/caveat-brush-latin-ext-400-normal.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+/* ---------- Tokens de marca (sustituyen a los de los bocetos y de extra.css) ----------
+   Contrastes comprobados (tools/contraste.py): tinta/cartón 14,8:1 · texto-2 7,3:1 · texto-3 5,4:1
+   crema sobre señal 5,5:1 · rotulador (foco) sobre cartón 6,9:1 · amarillo (foco en la barra) sobre tinta 10:1 */
+:root{
+  /* Papel y cartón */
+  --fondo:#F3ECDF;        /* cartón claro de la guantera */
+  --superficie:#FFFCF5;   /* papel de etiqueta */
+  --hundido:#F8F1E4; --lateral:#EFE6D6;
+  --linea:#E2D6C2; --linea-fuerte:#CDBDA4; --borde:#8A7A66; --borde-fuerte:#3D342D;
+  /* Tinta */
+  --texto:#1E1915; --texto-2:#554A40; --texto-3:#6A5D51; --tab-off:#6A5D51;
+  /* Rojo señal: la acción */
+  --acento:#C22E1A; --acento-hover:#A32513; --acento-pulsado:#831D0E;
+  --acento-suave:#FADFD6; --acento-linea:#EBA594; --sobre-acento:#FFFCF5;
+  /* Cinta de carrocero, rotulador y amarillo de obras */
+  --cinta:#EBDDB0; --cinta-sombra:#D9C68F; --rotulador:#1F3A93; --amarillo:#F4B400;
+  --foco:#1F45B5;
+  /* Barra superior (salpicadero) */
+  --barra:#1E1915; --barra-texto:#F6EEDC; --barra-2:#CFC3AE; --barra-off:#A89A85; --barra-hover:#332B25;
+  /* Pistas del mapa de discos: tinta y señal, como las rayas de una etiqueta */
+  --pista-a:#2B2420; --pista-b:#C22E1A; --pista-vacia:#E7DCCB;
+  --aviso:#7A4F00; --aviso-fondo:#FCEFC7; --aviso-linea:#E3C670; --aviso-suave:#FEF7E1; --aviso-marca:#D29A0E; --aviso-hondo:#4A3000; --aviso-2:#A87A1E; --aviso-fondo-hover:#F7E3A8;
+  --resaltado:#FFE9A8;
+  --mal:#A4262C; --mal-fondo:#FDE5E3; --mal-linea:#F0B7B2; --bien:#2C6B2F;
+  --grabado:#3E2A4F;      /* tinte de la zona ya grabada del CD-R */
+  --cdr-1:#968C7E; --cdr-2:#ECE6DB; --cdr-3:#BDB3A4; --cdr-4:#F7F3EC; --cdr-5:#E3DCD0; --cdr-6:#CEC5B7; --cdr-7:#9F9586;
+  --orden-1:#C22E1A; --orden-2:#1F3A93; --orden-3:#3E2A4F; --orden-4:#7A4F00; --orden-5:#2C6B2F; --orden-6:#9B2D5A;
+  --carta-suave:#EBDDB0;   /* texto secundario sobre las tarjetas de «Tu año» */
+  --sombra-dura:#1E1915; --sombra-suave:#1E191524; --velo:#1E191566;
+  /* Tipos */
+  --f:"Figtree","Segoe UI",system-ui,sans-serif;
+  --f-titulo:"Barlow Condensed","Arial Narrow","Segoe UI",sans-serif;
+  --f-mano:"Caveat Brush","Segoe Print",cursive;
+  /* Formas: esquinas recortadas (corner-shape: bevel) */
+  --r-s:3px; --r-m:6px; --r-l:8px; --corte:7px; --corte-g:16px;
+}
+
+/* ---------- Base ---------- */
+body{font-size:14.5px;line-height:1.45;letter-spacing:.003em}
+h1,h2,.dlg h3{font-family:var(--f-titulo);font-weight:700;letter-spacing:.004em}
+h1{font-weight:800}
+.num{font-variant-numeric:tabular-nums}
+::selection{background:var(--cinta);color:var(--texto)}
+dialog{border:1.5px solid var(--borde-fuerte);border-radius:4px var(--corte-g) 4px var(--corte-g);corner-shape:bevel;box-shadow:6px 6px 0 var(--sombra-suave)}
+dialog::backdrop{background:var(--velo)}
+.dlg h2{font-size:26px;line-height:1.1}
+.dlg input,.dlg select,#v-discos #velocidad,#v-discos #nav,#v-discos .m-cd select,#v-lista .viaje-form .campo{corner-shape:bevel;border-radius:5px}
+kbd{font:700 13px var(--f-titulo);border-color:var(--borde-fuerte);background:var(--superficie);corner-shape:bevel;border-radius:3px}
+
+/* ---------- Barra superior: el salpicadero ---------- */
+.barra{--foco:var(--amarillo);height:58px;padding:0 18px 0 16px;gap:2px;background:var(--barra);border-bottom:0;color:var(--barra-texto);
+  box-shadow:inset 0 -3px 0 var(--acento)}
+.marca{margin-right:22px;color:var(--barra-texto)}
+.marca .logo{display:block;height:34px;width:auto;transform:translateY(1px)}
+.tab{isolation:isolate;padding:0 16px;color:var(--barra-2);font:700 19px/1 var(--f-titulo);letter-spacing:.01em}
+.tab:hover{color:var(--barra-texto);background:var(--barra-hover)}
+.tab[aria-selected=true]{color:var(--texto);font-weight:800}
+/* El gesto de marca: la pestaña activa es una tira de cinta de carrocero pegada un poco torcida */
+.tab[aria-selected=true]::after{left:6px;right:6px;top:12px;bottom:12px;height:auto;z-index:-1;border-radius:0;background:var(--cinta);
+  transform:rotate(-2deg);box-shadow:inset 0 2px 0 var(--cinta-sombra);
+  clip-path:polygon(0 0,100% 0,96% 20%,100% 40%,96% 60%,100% 80%,97% 100%,0 100%,4% 80%,0 60%,4% 40%,0 20%)}
+.tab[aria-selected=true]:hover{background:none}
+.tab:disabled{color:var(--barra-off)}
+.tab:disabled:hover{color:var(--barra-off)}
+.tab:focus-visible{outline-offset:-4px!important}
+.btn-q{color:var(--barra-2);font-weight:600;border-radius:5px;corner-shape:bevel}
+.btn-q:hover{background:var(--barra-hover);color:var(--barra-texto)}
+.btn-q svg{stroke-width:1.9}
+.btn-q kbd{background:none;color:var(--barra-texto);border-color:var(--barra-2)}
+
+/* ---------- Botones: etiquetas troqueladas con sombra de imprenta ----------
+   Microinteracción firma «el sello»: al pulsar, el botón baja y la sombra desaparece, como estampar un sello. */
+.btn{height:36px;padding:0 16px;border:1.5px solid var(--borde-fuerte);border-radius:var(--corte);corner-shape:bevel;
+  background:var(--superficie);color:var(--texto);font:700 17px/1 var(--f-titulo);letter-spacing:.015em;
+  box-shadow:2px 2px 0 var(--sombra-suave);transition:transform .08s ease-out,box-shadow .08s ease-out,background-color .12s}
+.btn:hover{background:var(--cinta);border-color:var(--borde-fuerte)}
+.btn:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--sombra-suave);background:var(--cinta-sombra)}
+.btn.sm{height:30px;padding:0 11px;font-size:15px}
+.btn.grande{height:42px;padding:0 22px;font-size:18.5px}
+.btn.heroe{height:52px;padding:0 30px;font-size:21px;border-radius:9px}
+.btn.primario{background:var(--acento);border-color:var(--sombra-dura);color:var(--sobre-acento);font-weight:800;box-shadow:3px 3px 0 var(--sombra-dura)}
+.btn.primario:hover{background:var(--acento-hover);border-color:var(--sombra-dura)}
+.btn.primario:active{background:var(--acento-pulsado);transform:translate(3px,3px);box-shadow:0 0 0 var(--sombra-dura)}
+.btn.enlace{font:inherit;font-weight:700;letter-spacing:0;box-shadow:none;color:var(--acento-pulsado);text-decoration-thickness:2px;text-decoration-color:var(--acento-linea)}
+.btn.enlace:hover{background:none;color:var(--acento);text-decoration-color:currentColor}
+.btn.enlace:active{transform:none}
+.btn:disabled,.btn:disabled:hover,.btn:disabled:active{background:var(--hundido);border:1.5px dashed var(--borde);color:var(--tab-off);box-shadow:none;transform:none}
+.btn.peligro{color:var(--mal);border-color:var(--mal)}
+.btn.peligro:hover{background:var(--mal-fondo)}
+#v-lista .pie .btn.coche{height:50px;padding:0 26px 0 20px;font-size:21px;border-radius:9px}
+#v-lista .pie .btn.coche:not(:disabled){box-shadow:4px 4px 0 var(--sombra-dura)}
+#v-lista .pie .btn.coche:not(:disabled):active{box-shadow:0 0 0 var(--sombra-dura);transform:translate(4px,4px)}
+#v-lista .pie .btn.coche svg{stroke-width:2}
+#v-discos .exito-acc .btn{height:52px;font-size:20px;border-radius:9px}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace .btn{height:54px;font-size:20px;border-radius:9px}
+
+/* Campos de texto: papel con borde de tinta */
+#v-lista .campo,#v-caratula .campo,#v-caratula select{border:1.5px solid var(--borde);border-radius:5px;corner-shape:bevel;background:var(--superficie);color:var(--texto)}
+#v-lista .campo:hover,#v-caratula .campo:hover{border-color:var(--borde-fuerte)}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace .campo{height:54px;border:2px solid var(--borde-fuerte);border-radius:9px;font-size:16.5px}
+#v-lista .enlace label,#v-caratula .busca label{font:700 17px/1.1 var(--f-titulo);letter-spacing:.01em}
+
+/* Casillas y opciones: cuadradas con el corte de la marca */
+#v-lista .chk{width:20px;height:20px;border:2px solid var(--borde-fuerte);border-radius:5px;corner-shape:bevel}
+#v-lista .chk:checked{background:var(--texto);border-color:var(--texto)}
+#v-lista .chk:checked::after{border-color:var(--sobre-acento);width:10px;height:5px;border-width:2.5px}
+#v-lista .op{border-radius:5px;corner-shape:bevel}
+#v-lista .op input{border:2px solid var(--borde-fuerte)}
+#v-lista .op:has(input:checked){background:var(--acento-suave);color:var(--acento-pulsado);font-weight:600}
+.dlg .casilla input,.dlg .ver input,.dlg .quitar input{accent-color:var(--acento)}
+
+/* Segmentado (orden): una tira de etiquetas, la elegida rellena de tinta */
+.segmentado{border:1.5px solid var(--borde-fuerte);border-radius:6px;corner-shape:bevel;box-shadow:2px 2px 0 var(--sombra-suave)}
+.segmentado button{height:30px;padding:0 13px;font:700 15.5px/1 var(--f-titulo);letter-spacing:.015em;border-left:1.5px solid var(--linea-fuerte)}
+.segmentado button:hover{background:var(--cinta)}
+.segmentado button[aria-pressed=true]{background:var(--texto);color:var(--barra-texto);font-weight:800;box-shadow:none}
+
+/* ---------- Tarjetas: hojas de papel con dos esquinas recortadas y un trozo de cinta ---------- */
+#v-lista .tarjeta,#v-caratula .tarjeta,#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .historial,#v-caratula .cov-error{
+  position:relative;border:1.5px solid var(--linea-fuerte);border-radius:3px var(--corte-g) 3px var(--corte-g);corner-shape:bevel;box-shadow:4px 4px 0 var(--sombra-suave)}
+#v-lista .tarjeta:not(.cargando,.porta)::before,#v-lista .historial::before{content:"";position:absolute;top:-11px;left:26px;width:86px;height:24px;background:var(--cinta);
+  opacity:.92;transform:rotate(-4deg);box-shadow:inset 0 2px 0 var(--cinta-sombra);
+  clip-path:polygon(0 0,100% 0,96% 25%,100% 50%,96% 75%,100% 100%,0 100%,4% 75%,0 50%,4% 25%)}
+#v-lista .historial::before{left:auto;right:30px;transform:rotate(3deg)}
+#v-lista .tarjeta h2,#v-lista .historial h2{font-size:24px;line-height:1.1;margin-bottom:4px}
+#v-lista .tarjeta.porta{border:2px solid var(--acento);background:var(--acento-suave)}
+#v-lista .tabla-caja,#v-discos .mover,#v-lista .duda-caja,#v-lista .rell-lista{border:1.5px solid var(--linea-fuerte);border-radius:3px 12px 3px 12px;corner-shape:bevel}
+#v-lista .duda-caja{border-color:var(--borde-fuerte);box-shadow:3px 3px 0 var(--sombra-suave)}
+#v-lista .error{border-radius:3px 12px 3px 12px;corner-shape:bevel;border-width:1.5px}
+#v-lista .aviso,#v-lista .panel div.sec-rellenar,#v-discos p.espera,#v-discos .exito-falta,#v-caratula .cov-avisos,#v-caratula .cov-et-ranura{border-radius:3px 12px 3px 12px;corner-shape:bevel}
+#v-lista .panel div.sec-rellenar{border:1.5px dashed var(--aviso-marca)}
+
+/* Pasos numerados (lista vacía): número escrito en una pegatina */
+#v-lista .pasos-vacia li::before{width:30px;height:30px;border:0;border-radius:6px;corner-shape:bevel;background:var(--texto);color:var(--barra-texto);
+  font:800 18px/1 var(--f-titulo);transform:rotate(-3deg)}
+#v-lista .pasos-vacia li:nth-child(2)::before{transform:rotate(2deg);background:var(--acento);color:var(--sobre-acento)}
+#v-lista .pasos-vacia li:nth-child(3)::before{transform:rotate(-1deg)}
+
+/* ---------- 1. Lista vacía: héroe con el CD-R rotulado ---------- */
+#v-lista .heroe h1{font-size:50px;line-height:.98;letter-spacing:0;max-width:15ch}
+#v-lista .heroe h1 em{font-style:normal;color:var(--acento);text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:6px;text-decoration-color:var(--cinta-sombra)}
+#v-lista .heroe p{font-size:16.5px}
+#v-lista .heroe-cdr{--d:150px}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace label{position:relative;font-size:19px}
+#v-lista[data-estado=vacia] .enlace label::after{content:"¡pégalo aquí!" / "";display:inline-block;margin-left:14px;white-space:nowrap;
+  font:400 24px/1 var(--f-mano);color:var(--acento);transform:rotate(-5deg) translateY(-3px)}
+#v-lista .hist li{border-top:1.5px dashed var(--linea-fuerte)}
+#v-lista .hist b{font:700 18px/1.15 var(--f-titulo)}
+@media (max-width:1180px){#v-lista .heroe h1{font-size:40px}#v-lista .heroe-cdr{--d:110px}}
+
+/* ---------- 1. Lista cargada ---------- */
+#v-lista .enlace{border-bottom:1.5px solid var(--linea-fuerte)}
+#v-lista h1#titulo{font-size:42px;line-height:1;letter-spacing:0}
+#v-lista .resumen{font-size:14.5px;margin-top:6px}
+#v-lista h2{font-size:21px;line-height:1.1}
+#v-lista details summary,#v-lista #viaje summary{font:700 19px/1.1 var(--f-titulo)}
+#v-lista .insignia{font:700 14px/22px var(--f-titulo);padding:0 9px;border-radius:4px;corner-shape:bevel;background:var(--amarillo);color:var(--texto);border:0;transform:rotate(-2deg);display:inline-block}
+#v-lista thead th{font:700 15.5px/1 var(--f-titulo);letter-spacing:.02em;color:var(--texto-2);border-bottom:2px solid var(--texto)}
+#v-lista td{height:36px;border-bottom:1px dashed var(--linea-fuerte)}
+#v-lista .c-n{font:700 16px/1 var(--f-titulo);color:var(--texto-3)}
+#v-lista tbody tr:hover td{background:var(--hundido)}
+#v-lista tr.grupo td{padding:16px 12px 6px;font:800 19px/1 var(--f-titulo);letter-spacing:.01em;border-bottom:2px solid var(--texto);color:var(--texto)}
+#v-lista tr.duda td{background:var(--aviso-suave)}
+#v-lista tr.duda td.c-chk{box-shadow:inset 4px 0 0 var(--amarillo)}
+#v-lista tr.duda .marca-duda{font:700 13.5px/19px var(--f-titulo);padding:0 7px;border:0;border-radius:3px;corner-shape:bevel;background:var(--amarillo);color:var(--texto)}
+#v-lista .orden-t{font:700 16px/1 var(--f-titulo);color:var(--texto)}
+#v-lista .etq-viaje{border-radius:5px;corner-shape:bevel}
+#v-lista .pie,#v-caratula .pie,#v-discos .pie{border-top:2px dashed var(--linea-fuerte)}
+#v-lista .panel{border-left:1.5px solid var(--linea-fuerte);background:var(--lateral)}
+#v-lista .duda-caja,#v-lista .decidida{background:var(--superficie)}
+#v-lista .duda-tit{font:700 19px/1.15 var(--f-titulo)}
+#v-lista .decidida{border-radius:3px 10px 3px 10px;corner-shape:bevel;border:1.5px solid var(--linea-fuerte)}
+
+/* Mapa de discos: rayas de etiqueta (tinta y señal) */
+.cd .cd-cab{font-size:14px}
+.cd .cd-cab strong{font:800 20px/1 var(--f-titulo);letter-spacing:.01em}
+.cd .pistas{height:12px;gap:2px;border-radius:0;background:var(--pista-vacia);box-shadow:inset 0 0 0 1px var(--linea-fuerte)}
+#v-lista tr.grupo td .mini{height:6px;border-radius:0}
+
+/* ---------- El CD-R: plata cálida, trazo de tinta y rotulado a mano ---------- */
+.cdr{position:relative;background:
+    radial-gradient(closest-side,var(--hueco) 0 12%,var(--texto) 12% 14.5%,var(--cdr-2) 14.5% 25%,var(--cdr-3) 25% 26%,transparent 26%),
+    radial-gradient(closest-side,transparent calc(26% + 72% * var(--lleno) - 2.4%),var(--acento) calc(26% + 72% * var(--lleno) - 2.4%) calc(26% + 72% * var(--lleno)),transparent calc(26% + 72% * var(--lleno))),
+    conic-gradient(from 25deg,color-mix(in srgb,var(--superficie) 60%,transparent),transparent 11%,color-mix(in srgb,var(--superficie) 45%,transparent) 24%,transparent 38%,color-mix(in srgb,var(--superficie) 55%,transparent) 53%,transparent 67%,color-mix(in srgb,var(--superficie) 40%,transparent) 82%,color-mix(in srgb,var(--superficie) 60%,transparent)),
+    radial-gradient(closest-side,transparent 0 26%,var(--grabado) 26% calc(26% + 72% * var(--grab)),transparent calc(26% + 72% * var(--grab))),
+    radial-gradient(closest-side,transparent 0 26%,color-mix(in srgb,var(--amarillo) 16%,transparent) 26% calc(26% + 72% * var(--lleno)),transparent calc(26% + 72% * var(--lleno))),
+    radial-gradient(closest-side,var(--cdr-4) 0 30%,var(--cdr-5) 70%,var(--cdr-6) 97%,var(--cdr-7) 97% 100%);
+  box-shadow:0 0 0 max(1.5px,calc(var(--d) * .012)) var(--texto),calc(var(--d) * .03 + 1px) calc(var(--d) * .03 + 1px) 0 max(1.5px,calc(var(--d) * .012)) var(--sombra-suave)}
+/* Lo escrito a rotulador en el disco (título arriba, número abajo); gira con el disco */
+.cdr .rot,.cdr .rot-n{position:absolute;left:17%;right:17%;text-align:center;font-family:var(--f-mano);color:var(--rotulador);line-height:.95;pointer-events:none;
+  overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.cdr .rot{top:8%;font-size:calc(var(--d) * .125);transform:rotate(-4deg)}
+.cdr .rot-n{bottom:7%;font-size:calc(var(--d) * .13);color:var(--acento);-webkit-line-clamp:1;transform:rotate(-3deg)}
+.cdr.mini .rot-n{bottom:auto;top:-2%;left:10%;right:10%;font-size:calc(var(--d) * .34);color:var(--rotulador)}
+.cdr.medio .rot-n{bottom:6%;font-size:calc(var(--d) * .19)}
+#v-discos .exito-discos .cdr .rot-n{bottom:auto;top:6%}
+/* Un trozo de cinta sujeta el disco del héroe */
+#v-lista .heroe-cdr::after,#v-caratula .caja-cd .cd-del::after{content:"";position:absolute;top:-8px;right:-14px;width:70px;height:22px;background:var(--cinta);
+  transform:rotate(38deg);box-shadow:inset 0 2px 0 var(--cinta-sombra);
+  clip-path:polygon(0 0,100% 0,95% 25%,100% 50%,95% 75%,100% 100%,0 100%,5% 75%,0 50%,5% 25%)}
+
+/* ---------- 2. Discos ---------- */
+.pasos{border-bottom:1.5px solid var(--linea-fuerte)}
+.paso{font-size:14px}
+.paso > span:not(.c){font:700 17px/1 var(--f-titulo);letter-spacing:.01em}
+.paso .d{font:400 13.5px var(--f)}
+#v-discos .paso .c{width:24px;height:24px;border-radius:5px;corner-shape:bevel;border:2px solid var(--borde-fuerte);font:800 15px/1 var(--f-titulo)}
+#v-discos .paso.hecho .c{background:var(--texto);border-color:var(--texto)}
+#v-discos .paso.actual .c{background:var(--acento);border-color:var(--sombra-dura);color:var(--sobre-acento)}
+#v-discos h1{font-size:38px;line-height:1.02;letter-spacing:0}
+#v-discos .heroe-t h1{font-size:46px}
+#v-discos .grab-cifras .pct{font:800 76px/.9 var(--f-titulo);color:var(--acento);letter-spacing:-.01em}
+#v-discos .grab-cifras .fin{font:700 21px/1 var(--f-titulo)}
+#v-discos .barra-p{height:14px;border-radius:0;background:var(--pista-vacia);box-shadow:inset 0 0 0 1.5px var(--texto)}
+#v-discos .barra-p b{background:repeating-linear-gradient(-45deg,var(--acento) 0 10px,var(--acento-hover) 10px 20px);box-shadow:inset 0 0 0 1.5px var(--texto)}
+#v-discos .heroe-grab{border-bottom:2px dashed var(--linea-fuerte)}
+#v-discos .disco .t b{font:800 19px/1.1 var(--f-titulo);letter-spacing:.01em}
+#v-discos .disco-estado.ok{color:var(--bien)}
+#v-discos .disco.vivo{background:var(--acento-suave);box-shadow:inset 5px 0 0 var(--acento)}
+#v-discos .disco.vivo .ahora{color:var(--acento-pulsado)}
+/* «Grabado»: un sello de goma estampado en rojo */
+#v-discos .disco .t .ok{margin-top:3px;padding:1px 8px 1px 6px;border:2px solid var(--acento);border-radius:4px;corner-shape:bevel;color:var(--acento-pulsado);
+  font:800 15px/1.2 var(--f-titulo);letter-spacing:.04em;transform:rotate(-4deg);transform-origin:left center;animation:estampa .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes estampa{from{opacity:0;transform:scale(1.9) rotate(-16deg)}to{opacity:1;transform:rotate(-4deg)}}
+#v-discos .exito h1{font-size:60px;line-height:.98}
+#v-discos .exito .sub{font-size:17px}
+#v-discos .exito-ok{width:64px;height:64px;border-radius:8px;corner-shape:bevel;background:var(--acento);border:3px solid var(--sombra-dura);box-shadow:3px 3px 0 var(--sombra-dura);
+  transform:rotate(-8deg);animation:estampa-ok .5s .25s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes estampa-ok{from{opacity:0;transform:scale(2.2) rotate(-24deg)}to{opacity:1;transform:rotate(-8deg)}}
+#v-discos .exito-ok svg{stroke:var(--sobre-acento);width:30px;height:30px;stroke-width:2.8}
+#v-discos .tipo-grab{border:1.5px solid var(--linea-fuerte);border-radius:3px 12px 3px 12px;corner-shape:bevel}
+#v-discos .play{border:2px solid var(--borde-fuerte);color:var(--texto)}
+#v-discos .play:hover{background:var(--cinta)}
+#v-discos .play[aria-pressed=true]{background:var(--acento);border-color:var(--sombra-dura)}
+#v-discos .revisa-n{font:700 14px/20px var(--f-titulo);border:0;border-radius:3px;corner-shape:bevel;background:var(--amarillo);color:var(--texto);padding:0 8px}
+#v-discos .oir summary,#v-discos .mover summary{font:700 19px/1.1 var(--f-titulo)}
+#v-discos .canc li.ahora{background:var(--hundido);box-shadow:inset 4px 0 0 var(--acento)}
+#v-discos .est.activa{color:var(--acento-pulsado)}
+#v-discos .oir-f.revisa{box-shadow:inset 4px 0 0 var(--amarillo)}
+
+/* ---------- 3. Carátula ---------- */
+#v-caratula .cov-vacia h1,#v-caratula .cov-error h1{font-size:44px;line-height:1}
+#v-caratula .cov-panel{background:var(--lateral);border-left:1.5px solid var(--linea-fuerte)}
+#v-caratula .cov-panel h2{font-size:21px}
+#v-caratula .caja-cd span{position:relative;border:2px dashed var(--borde-fuerte);border-radius:3px;font:700 17px/1.1 var(--f-titulo)}
+#v-caratula .cual{font:700 17px/1 var(--f-titulo)}
+#v-caratula .marco{border-radius:2px;box-shadow:0 0 0 1.5px var(--texto),6px 6px 0 var(--sombra-suave)}
+#v-caratula figcaption{font-size:13.5px}
+#v-caratula figcaption b{font:800 19px/1 var(--f-titulo)}
+#v-caratula .cov-estilo{border-radius:5px;corner-shape:bevel}
+#v-caratula .propia .btn{height:32px;padding:0 11px;font-size:15.5px}
+#v-caratula .cov-estilo[aria-checked=true]{border-color:var(--acento);background:var(--acento-suave);color:var(--acento-pulsado)}
+#v-caratula .cov-estilo:focus-visible{outline:3px solid var(--foco)}
+
+/* ---------- Ajustes ---------- */
+.aj-nav{background:var(--lateral)}
+.aj-nav [role=tab]{height:40px;font:700 18px/1 var(--f-titulo);letter-spacing:.01em;border-radius:5px;corner-shape:bevel}
+.aj-nav [role=tab][aria-selected=true]{background:var(--texto);color:var(--barra-texto);box-shadow:3px 0 0 var(--acento) inset}
+.dlg-ajustes .acciones{border-top:2px dashed var(--linea-fuerte)}
+.dlg .ver,.dlg .sonido{border-radius:3px 10px 3px 10px;corner-shape:bevel}
+.dlg .avanzado summary{font:700 18px/1.1 var(--f-titulo)}
+
+/* Iconos con el trazo de la marca: rotulador grueso de puntas redondas */
+.barra svg,.btn svg,.pie svg,summary svg,.nota svg,.etq-viaje svg,.decidida svg{stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+
+/* Con movimiento reducido, los sellos aparecen ya estampados */
+@media (prefers-reduced-motion:reduce){.btn:active,.btn.primario:active,#v-lista .pie .btn.coche:not(:disabled):active{transform:none}}

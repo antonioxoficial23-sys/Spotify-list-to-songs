@@ -332,8 +332,14 @@ def run_job(
     cancel: threading.Event | None = None,
     matcher: Matcher | None = None,
     include: set[int] | None = None,
+    order: list[int] | None = None,
+    fijas: dict[int, int] | None = None,
 ) -> JobResult:
-    """Procesa la lista. `include` = posiciones (1..N) a incluir; None = todas."""
+    """Procesa la lista. `include` = posiciones (1..N) a incluir; None = todas.
+
+    `order` = orden en el que van las canciones en los CD (posiciones; por defecto el de la lista) y
+    `fijas` = {posición: CD} de las que el usuario ha pasado a mano a otro CD.
+    """
     cancel = cancel or threading.Event()
     mode = settings.mode
     ffmpeg()  # falla pronto si no está
@@ -408,6 +414,8 @@ def run_job(
     items: dict[int, cd.Item] = {}
     result = JobResult(folder=folder, mode=mode)
     selected = [(i, t) for i, t in enumerate(col.tracks, 1) if include is None or i in include]
+    puesto = {int(i): k for k, i in enumerate(order or [])}
+    selected.sort(key=lambda p: (puesto.get(p[0], len(puesto)), p[0]))  # se prepara en el orden de los CD
     total = len(selected)
 
     def process(idx: int, t: spotify.Track) -> cd.Item:
@@ -614,8 +622,8 @@ def run_job(
     placed: list[tuple[Path, Path]] = []  # carpetas «Disco N» ya puestas en su sitio
     manifest: dict[str, str] = {}
     try:
-        ordered = [items[i] for i in sorted(items)]
-        result.discs = cd.plan(ordered, mode)
+        ordered = [items[i] for i in sorted(items, key=lambda i: (puesto.get(i, len(puesto)), i))]
+        result.discs = cd.plan(ordered, mode, fijas)
         for disc in result.discs:
             disc.folder = staging / f"Disco {disc.number}"
             disc.folder.mkdir()

@@ -59,7 +59,7 @@
       : { ok: true, message: "La sesión de Firefox funciona. Se usará para descargar." }),
     choose_file: async (i) => ({ ok: true, index: i, name: "Mi copia.mp3" }),
     use_file: async (i, p) => ({ ok: true, index: i, name: p ? p.split(/[\\/]/).pop() : "" }),
-    init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0 } }),
+    init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0, coverWeb: true } }),
     poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
     load: async () => (state === "error" ? { ok: false, error: "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, después Compartir y Copiar enlace." } : { ok: true }),
     start: async () => true, cancel: async () => {},
@@ -88,8 +88,8 @@
     },
     cover_paste: async () => ({ ok: false, message: "No hay ninguna imagen copiada." }),
     cover_google: async () => {},
-    cover_pdf: async () => ({ ok: true, path: "C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátula.pdf",
-      message: "Guardado en C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátula.pdf. Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»)." }),
+    cover_pdf: async () => ({ ok: true, path: "C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátulas\\Carátula.pdf",
+      message: "Guardado en C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátulas\\Carátula.pdf. Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»)." }),
     paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,
   } };
   const pulsar = (sel) => document.querySelector(sel).click();

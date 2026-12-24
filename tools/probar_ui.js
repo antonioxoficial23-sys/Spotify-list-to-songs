@@ -143,6 +143,15 @@ caso("Si la sesión elegida no se puede leer, se explica y no se reintenta", "gr
   await p.selectOption("#nav", "operagx"); await p.click("#usar-nav"); await sleep(150);
   return p.evaluate(() => !window.__reint && document.getElementById("dlg-msg").open && /Cierra Opera GX/.test(document.getElementById("m-text").textContent));
 });
+caso("Carátula: tras volver a preparar se busca otra vez con las canciones del CD nuevo", "grabar", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => { window.__cov = []; S.api.cover_search = async (...a) => { window.__cov.push(a); return { ok: true }; }; });
+  await p.evaluate(() => { S.cov.estado = "vacia"; return entrarCaratula(); }); await sleep(150);
+  await p.evaluate(() => { S.cov.estado = "lista"; onEvent({ type: "job_done", cancelled: false, folder: "", discs: S.discos, failed: [], prep: 7 }); });
+  await p.evaluate(() => entrarCaratula()); await sleep(150);
+  await p.evaluate(() => entrarCaratula()); await sleep(150);  // sin cambios: no repite
+  return p.evaluate(() => window.__cov.length === 2 && Array.isArray(window.__cov[0][3]) && S.prepN === 7);
+});
 caso("Las flechas del teclado recorren las tres pestañas", "lista", async (p) => {
   await p.focus("#tab-lista"); await p.keyboard.press("ArrowLeft"); await sleep(150);
   const a = await p.evaluate(() => S.pestaña);

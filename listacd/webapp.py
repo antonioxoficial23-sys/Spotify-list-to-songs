@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import __version__, burner, caratula, cd, downloader, disc_reader, duplicados, history, spotify
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
-from .core import JobResult, run_job
+from .core import JobResult, output_folder, run_job
 from .downloader import safe_name
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -61,6 +61,8 @@ class Api:
         self._cover: caratula.Opciones | None = None
         self._cover_disc = 0
         self._cover_busy = False
+        self._cover_prep = 0
+        self._prep_n = 0  # sube cada vez que se preparan los discos (la carátula usa sus canciones)
 
     # ---------------------------------------------------------------- utilidades
     def _emit(self, kind: str, **data):
@@ -85,7 +87,8 @@ class Api:
             "settings": {"mode": s.mode, "normalize": s.normalize, "outputDir": s.output_dir,
                          "clientId": s.client_id, "hasSecret": bool(s.client_secret),
                          "cookies": s.cookies_browser, "workers": s.workers,
-                         "burnSpeed": s.burn_speed, "hasDiscogs": bool(s.discogs_token)},
+                         "burnSpeed": s.burn_speed, "hasDiscogs": bool(s.discogs_token),
+                         "coverWeb": bool(s.cover_web)},
         }
 
     def set_options(self, mode: str, normalize: bool):
@@ -112,6 +115,8 @@ class Api:
         if "cookies" in data:
             s.cookies_browser = data.get("cookies") or ""
         s.workers = int(data.get("workers") or s.workers)
+        if "coverWeb" in data:
+            s.cover_web = bool(data["coverWeb"])
         s.save()
         return self.init()
 
@@ -297,7 +302,9 @@ class Api:
             try:
                 res = run_job(col, s, on_event, cancel=self._cancel, include=include)
                 self._result = None if res.cancelled else res
-                self._emit("job_done", cancelled=res.cancelled, folder=str(res.folder),
+                if not res.cancelled:
+                    self._prep_n += 1
+                self._emit("job_done", cancelled=res.cancelled, folder=str(res.folder), prep=self._prep_n,
                            discs=[_disc_dict(d) for d in res.discs],
                            failed=[{"index": i, "reason": why, "blocked": i in res.blocked} for i, _, why in res.failed])
             except Exception as exc:
@@ -384,8 +391,13 @@ class Api:
         if not info.present:
             return {"ok": False, "message": info.message or "No hay disco. Mete un CD-R virgen.", "speeds": []}
         speeds = burner.speed_options(burner.write_speeds(drive))
-        if info.rewritable and not info.blank:
-            msg, ok = f"{info.kind} con música. Se puede borrar y volver a grabar.", True
+        audio = (self._result.mode if self._result else self._settings.mode) == "audio"
+        if info.rewritable and not info.blank and audio and not info.writable_cd:
+            msg, ok = f"Hay un {info.kind} grabado; para un CD de audio usa un CD-R (o un CD-RW).", False
+        elif info.rewritable and not info.blank:
+            con = {"audio": "con música", "mp3": "con canciones MP3",
+                   "datos": "con datos grabados (archivos)"}.get(info.contenido, "ya grabado")
+            msg, ok = f"{info.kind} {con}. Se puede borrar y volver a grabar.", True
         elif not info.blank:
             msg, ok = "El disco ya tiene algo grabado. Mete un CD-R virgen.", False
         elif not info.writable_cd:
@@ -411,8 +423,16 @@ class Api:
         if not info.present:
             return {"ok": False, "message": info.message or "Mete un CD-R virgen en la grabadora."}
         if not info.blank and info.rewritable:
+            if audio and not info.writable_cd:  # p. ej. un DVD-RW: tras borrarlo tampoco serviría
+                return {"ok": False, "message": f"Hay un {info.kind}. Los CD de audio necesitan un CD-R "
+                                                "(o un CD-RW); no se ha borrado nada."}
+            aviso = (" Si lo borras, se perderán los archivos que tiene." if info.contenido in ("datos", "")
+                     else "")
+            if not info.writable_cd:
+                aviso += " Ojo: muchas radios de coche no leen DVD."
             return {"ok": False, "erasable": True,
-                    "message": f"El {info.kind} ya tiene música. Se puede borrar y grabar este disco en su lugar."}
+                    "message": f"{burner.que_tiene(info.kind, info.contenido)} Se puede borrar y grabar "
+                               f"este disco en su lugar.{aviso}"}
         if not info.blank:
             return {"ok": False, "message": "El disco ya está grabado y no se puede añadir nada más "
                                             "(si no, la radio no podría leerlo). Mete un CD-R virgen."}
@@ -440,6 +460,13 @@ class Api:
         def job():
             try:
                 if erase:
+                    # se vuelve a mirar justo antes de borrar: pueden haber cambiado el disco
+                    info = burner.media_info(drive)
+                    if not info.rewritable:
+                        raise burner.BurnError("El disco no es regrabable y no se puede borrar; no se ha tocado")
+                    if audio and not info.writable_cd:
+                        raise burner.BurnError(f"Hay un {info.kind}: los CD de audio necesitan un CD-R o un "
+                                               "CD-RW. No se ha borrado nada")
                     burner.erase(drive, prog)
                 if audio:
                     burner.burn_audio(drive, [it.path for it in disc.items], prog, eject=bool(eject), speed=vel)
@@ -453,7 +480,7 @@ class Api:
                                    [it.seconds for it in disc.items])
                 self._emit("burn_done", disc=number, more=number < len(self._result.discs))
             except Exception as exc:
-                hint = (" También puedes grabar el archivo «.cue» de la carpeta del disco con ImgBurn."
+                hint = (" También puedes grabar el archivo «.cue» de la carpeta del disco con ImgBurn (así la radio muestra los títulos)."
                         if audio else "")
                 self._emit("burn_error", disc=number, message=f"{exc}.{hint}")
             finally:
@@ -480,14 +507,28 @@ class Api:
                 title, kind = albums.pop(), "album"
         return {"loaded": True, "artist": artist, "title": title, "kind": kind, "discs": discs}
 
-    def _cover_tracks(self, disc_n: int):
-        col = self._col
-        if self._result and 0 < disc_n <= len(self._result.discs):
-            disc = self._result.discs[disc_n - 1]
-            return [col.tracks[it.index - 1] for it in disc.items], f"Disco {disc_n} de {len(self._result.discs)}"
-        return list(col.tracks), ""
+    def _cover_tracks(self, disc_n: int, excluded=None):
+        """Las canciones exactas del CD: (canciones, subtítulo, número de disco o 0 si no está preparado).
 
-    def cover_search(self, artist: str = "", title: str = "", disc_n: int = 0):
+        Preparado: las del reparto real (también con un solo CD). Sin preparar: las que se grabarían
+        (sin las excluidas ni las pistas sin identificar).
+        """
+        col, res = self._col, self._result
+        if res and res.discs:
+            n = disc_n if 0 < disc_n <= len(res.discs) else 1
+            disc = res.discs[n - 1]
+            sub = f"Disco {n} de {len(res.discs)}" if len(res.discs) > 1 else ""
+            return [col.tracks[it.index - 1] for it in disc.items], sub, n
+        fuera = {int(i) for i in excluded or []}
+        return [t for i, t in enumerate(col.tracks, 1) if i not in fuera and not t.unknown], "", 0
+
+    def _carpeta_caratulas(self) -> Path:
+        """<carpeta de la lista>/Carátulas: fuera de «Disco N», así no se borra al volver a preparar
+        ni se graba en el CD MP3."""
+        base = self._result.folder if self._result else output_folder(self._col, self._settings)
+        return base.parent / "Carátulas"
+
+    def cover_search(self, artist: str = "", title: str = "", disc_n: int = 0, excluded=None):
         """Busca las carátulas en segundo plano. Responde con el evento cover_ready o cover_error."""
         artist, title = (artist or "").strip(), (title or "").strip()
         col, info = self._col, self.cover_info()
@@ -503,14 +544,16 @@ class Api:
         def job():
             try:
                 if usar_lista:
-                    tracks, sub = self._cover_tracks(int(disc_n or 0))
+                    tracks, sub, n_disco = self._cover_tracks(int(disc_n or 0), excluded)
                     kind = "album" if info["kind"] == "album" else "playlist"
                     o = caratula.buscar(artist or col.owner, info["title"], tracks, kind=kind,
                                         upc=col.upc, spotify_cover=col.cover_url,
-                                        discogs_token=s.discogs_token, subtitulo=sub)
+                                        discogs_token=s.discogs_token, subtitulo=sub, web=bool(s.cover_web))
                 else:
-                    o = caratula.buscar(artist, title, [], kind="album", discogs_token=s.discogs_token)
-                self._cover, self._cover_disc = o, int(disc_n or 0) if usar_lista else 0
+                    o = caratula.buscar(artist, title, [], kind="album", discogs_token=s.discogs_token,
+                                        web=bool(s.cover_web))
+                self._cover, self._cover_disc = o, n_disco if usar_lista else 0
+                self._cover_prep = self._prep_n if usar_lista and self._result else -1
 
                 self._emit("cover_ready", artist=o.artist, title=o.title, subtitulo=o.subtitulo,
                            warnings=o.warnings, **self._cover_vistas(o))
@@ -518,6 +561,8 @@ class Api:
                 self._emit("cover_error", message=f"Algo falló al preparar las imágenes ({exc}). Vuelve a probar.")
             finally:
                 self._cover_busy = False
+        self._cover_prep = 0
+        self._prep_n = 0  # sube cada vez que se preparan los discos (la carátula usa sus canciones)
 
         self._thread(job)
         return {"ok": True}
@@ -584,12 +629,14 @@ class Api:
         if not o:
             return {"ok": False, "message": "Primero busca la carátula."}
         n = self._cover_disc
-        if n and self._result and self._result.discs[n - 1].folder:
-            path = self._result.discs[n - 1].folder / f"Carátula - Disco {n}.pdf"
-        elif self._col and o.title == self.cover_info()["title"]:  # la carpeta del disco, aunque aún no esté preparado
-            from .core import list_folder
-            folder = self._result.folder if self._result else list_folder(self._col, self._settings)
-            path = folder / "Carátula.pdf"
+        if self._col and o.title == self.cover_info()["title"] and (n or self._cover_prep == -1):
+            if n and self._result and self._cover_prep != self._prep_n:
+                # se ha vuelto a preparar desde la búsqueda: la trasera con las canciones de ahora
+                tracks, o.subtitulo, _ = self._cover_tracks(n)
+                o.tracks = [(t.title, t.duration_s) for t in tracks]
+                self._cover_prep = self._prep_n
+            varios = bool(self._result) and len(self._result.discs) > 1
+            path = self._carpeta_caratulas() / (f"Carátula - Disco {n}.pdf" if n and varios else "Carátula.pdf")
         else:
             nombre = " - ".join(x for x in (o.artist, o.title) if x)
             path = Path(self._settings.output_dir).expanduser() / f"Carátula - {safe_name(nombre, 80)}.pdf"

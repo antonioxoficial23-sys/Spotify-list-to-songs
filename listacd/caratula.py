@@ -52,7 +52,8 @@ def _descargar(arts: list[covers.Art], session=None) -> list[tuple[covers.Art, I
 
 
 def buscar(artist: str, title: str, tracks: list[Track], *, kind: str = "album", upc: str = "",
-           spotify_cover: str = "", discogs_token: str = "", subtitulo: str = "", session=None) -> Opciones:
+           spotify_cover: str = "", discogs_token: str = "", subtitulo: str = "", session=None,
+           web: bool = True) -> Opciones:
     """Prepara todas las opciones de delantera y trasera. Nunca lanza por fallos de red."""
     o = Opciones(artist=artist, title=title, subtitulo=subtitulo,
                  tracks=[(t.title, t.duration_s) for t in tracks])
@@ -60,7 +61,7 @@ def buscar(artist: str, title: str, tracks: list[Track], *, kind: str = "album",
         # sin portada de la colección (canciones pegadas, CD leído): la que trae cada canción
         spotify_cover = spotify_cover or next((t.cover_url for t in tracks if t.cover_url), "")
         res = covers.find_covers(artist, title, n_tracks=len(tracks), upc=upc, spotify_cover=spotify_cover,
-                                 discogs_token=discogs_token, session=session)
+                                 discogs_token=discogs_token, session=session, web=web)
         o.warnings += res.warnings
         for art, img in _descargar(res.fronts, session):
             o.fronts.append(Opcion(art.source, img, art.note, inlay.low_res_warning(img, inlay.FRONT_PX) or ""))

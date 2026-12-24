@@ -5,7 +5,9 @@ Fuentes, por orden:
 2. Discogs (solo con clave en Ajustes): su imagen principal como portada y las demás como posibles
    contraportadas (Discogs no dice cuál es la trasera).
 3. Apple Music (iTunes) y Deezer, sin clave: solo portadas, a 1200 y 1000 px.
-4. La portada de Spotify como último recurso.
+4. Búsqueda de imágenes en internet (DuckDuckGo y, si falla, Bing), sin clave y opcional (`web=True`):
+   «artista disco contraportada» y, si hay pocas portadas, «… portada». Fuente «Internet».
+5. La portada de Spotify como último recurso.
 
 Ninguna función lanza excepciones por fallos de red: se convierten en avisos.
 """
@@ -34,6 +36,14 @@ CAA = "https://coverartarchive.org/release/"
 DISCOGS = "https://api.discogs.com"
 ITUNES = "https://itunes.apple.com/search"
 DEEZER = "https://api.deezer.com/search/album"
+DDG = "https://duckduckgo.com/"
+DDG_IMAGES = "https://duckduckgo.com/i.js"
+BING_IMAGES = "https://www.bing.com/images/async"
+# Los buscadores no responden a programas que no parecen un navegador
+BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/131.0 Safari/537.36")
+WEB_MIN_PX = 300  # las miniaturas no sirven para imprimir
+MB_EDICIONES_TRASERA = 10  # ediciones en las que se busca la contraportada
 NO_BACK = "No se encontró contraportada original: se generará una."
 _EDICIONES = re.compile(r"deluxe|edicion especial|special edition|remaster|live|en directo|expanded|anniversary")
 
@@ -168,8 +178,14 @@ def _mb_releases(session, artist: str, title: str, upc: str) -> list[dict]:
     consultas = []
     if upc:
         consultas.append(f"barcode:{upc}")
-    for t in dict.fromkeys(x for x in (title, titulo_base(title)) if x):  # si no, sin «(Edición especial)»
+    titulos = list(dict.fromkeys(x for x in (title, titulo_base(title)) if x))
+    for t in titulos:  # si no, sin «(Edición especial)»
         consultas.append(f'release:"{t}"' + (f' AND artist:"{artist}"' if artist else ""))
+    # Sin comillas ni acentos: encuentra variantes («El Madrileño» / «El Madrileno», «Vol. 1» / «Vol 1»)
+    libre_a = _lucene_libre(artist)
+    for t in dict.fromkeys(_lucene_libre(x) for x in titulos):
+        if t:
+            consultas.append(f"release:({t})" + (f" AND artist:({libre_a})" if libre_a else ""))
     for q in consultas:
         url = MB_SEARCH + "?" + urlencode({"query": q, "fmt": "json", "limit": 10}, quote_via=quote)
         data = _get_json(session, url, mb=True) or {}
@@ -177,6 +193,16 @@ def _mb_releases(session, artist: str, title: str, upc: str) -> list[dict]:
         if rels:
             return rels
     return []
+
+
+_LUCENE = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
+
+
+def _lucene_libre(s: str) -> str:
+    """Texto para una consulta de MusicBrainz sin comillas: sin acentos ni signos especiales."""
+    s = unicodedata.normalize("NFKD", s or "")
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(_LUCENE.sub(" ", s).split())
 
 
 def _caa_images(session, rel: dict, artist: str, title: str) -> tuple[list[Art], list[Art]]:
@@ -254,6 +280,102 @@ def _deezer(session, artist: str, title: str) -> list[Art]:
     return _exacta_primero(out, title)[:2]
 
 
+# ------------------------------------------------------ imágenes de internet
+
+
+def _texto(r) -> str:
+    t = getattr(r, "text", None)
+    if isinstance(t, str):
+        return t
+    return (r.content or b"").decode("utf-8", "ignore")
+
+
+def _get_web(session, url: str, params: dict, headers: dict | None = None):
+    hdrs = {"User-Agent": BROWSER_UA, "Accept-Language": "es-ES,es;q=0.9", **(headers or {})}
+    try:
+        r = session.get(url, params=params, headers=hdrs, timeout=TIMEOUT)
+    except requests.RequestException as exc:
+        raise _NetError(str(exc)) from exc
+    if r.status_code != 200:
+        raise _NetError(f"respuesta {r.status_code}")
+    return r
+
+
+def _dominio(url: str) -> str:
+    from urllib.parse import urlsplit
+
+    host = urlsplit(url).hostname or ""
+    return host[4:] if host.startswith("www.") else host
+
+
+def _art_web(url: str, pagina: str = "", w: int = 0, h: int = 0) -> Art | None:
+    if not url.startswith(("http://", "https://")):
+        return None
+    if (w and w < WEB_MIN_PX) or (h and h < WEB_MIN_PX):
+        return None
+    sitio = _dominio(pagina or url)
+    return Art(url, "Internet", w, h, note=f"Encontrada en internet ({sitio}): comprueba que es la buena.")
+
+
+def _duckduckgo(session, query: str) -> list[Art]:
+    html = _texto(_get_web(session, DDG, {"q": query, "iax": "images", "ia": "images"}))
+    m = re.search(r"vqd=[\"']?([0-9A-Za-z_-]+)", html)
+    if not m:
+        raise _NetError("DuckDuckGo no dio la clave de búsqueda")
+    r = _get_web(session, DDG_IMAGES, {"l": "es-es", "o": "json", "q": query, "vqd": m.group(1),
+                                       "f": ",,,,,,", "p": "1"}, {"Referer": DDG})
+    try:
+        datos = r.json()
+    except ValueError as exc:
+        raise _NetError("respuesta no válida") from exc
+    out = []
+    for it in (datos or {}).get("results") or []:
+        art = _art_web(str(it.get("image") or ""), str(it.get("url") or ""),
+                       int(it.get("width") or 0), int(it.get("height") or 0))
+        if art:
+            out.append(art)
+    return out
+
+
+def _bing(session, query: str) -> list[Art]:
+    import html as html_mod
+
+    html = _texto(_get_web(session, BING_IMAGES, {"q": query, "first": "0", "count": "35", "mmasync": "1"}))
+    out = []
+    for m in re.finditer(r'\bm="(\{[^"]*\})"', html):
+        try:
+            d = json.loads(html_mod.unescape(m.group(1)))
+        except ValueError:
+            continue
+        art = _art_web(str(d.get("murl") or ""), str(d.get("purl") or ""))
+        if art:
+            out.append(art)
+    return out
+
+
+def web_images(query: str, n: int = 6, session=None) -> list[Art]:
+    """Imágenes de un buscador web (como «Imágenes» de Google), sin clave: DuckDuckGo y, si falla, Bing.
+
+    Lanza _NetError solo si no responde ninguno; sin resultados devuelve [].
+    """
+    s = _session(session)
+    error = None
+    for fuente in (_duckduckgo, _bing):
+        try:
+            arts = _sin_repetir(fuente(s, query))
+        except _NetError as exc:
+            error = exc
+            continue
+        except Exception as exc:  # respuesta con forma inesperada
+            error = _NetError(str(exc))
+            continue
+        if arts:
+            return arts[:n]
+    if error:
+        raise error
+    return []
+
+
 # ---------------------------------------------------------------------- caché
 
 
@@ -293,10 +415,13 @@ def _cache_put(key: str, res: CoverSearch) -> None:
 
 
 def find_covers(artist: str, title: str, *, n_tracks: int = 0, upc: str = "", spotify_cover: str = "",
-                discogs_token: str = "", session=None, use_cache: bool = True) -> CoverSearch:
-    """Busca portadas y contraportadas. Nunca lanza: los problemas van a `warnings`."""
+                discogs_token: str = "", session=None, use_cache: bool = True, web: bool = False) -> CoverSearch:
+    """Busca portadas y contraportadas. Nunca lanza: los problemas van a `warnings`.
+
+    web=True añade imágenes de un buscador de internet (fuente «Internet»).
+    """
     artist, title, upc = (artist or "").strip(), (title or "").strip(), (upc or "").strip()
-    key = _cache_key(artist, title, upc)
+    key = _cache_key(artist, title, upc) + ("|web" if web else "")
     if use_cache and (hit := _cache_get(key)):
         return _con_spotify(hit, spotify_cover)
     res = CoverSearch(artist=artist, title=title)
@@ -308,13 +433,16 @@ def find_covers(artist: str, title: str, *, n_tracks: int = 0, upc: str = "", sp
             rels = _mb_releases(s, artist, title, upc)
             rels.sort(key=lambda r: score_release(r, artist, title, n_tracks), reverse=True)
             caa_falla = False
-            for rel in rels[:3]:
+            for k, rel in enumerate(rels[:MB_EDICIONES_TRASERA]):
+                if k >= 3 and res.backs:
+                    break  # las 3 mejores ediciones dan las portadas; las demás solo se miran por la trasera
                 try:  # un fallo con una edición no tira las imágenes de las otras
                     f, b = _caa_images(s, rel, artist, title)
                 except _NetError:
                     caa_falla = fallo_red = True
                     continue
-                res.fronts += f
+                if k < 3:
+                    res.fronts += f
                 res.backs += b
             if caa_falla:
                 res.warnings.append("Cover Art Archive no respondió con alguna edición: puede que falten imágenes.")
@@ -347,6 +475,21 @@ def find_covers(artist: str, title: str, *, n_tracks: int = 0, upc: str = "", sp
                 pass
         if not res.fronts and fallo_red and not res.warnings:
             res.warnings.append("No se pudo buscar la portada en internet (sin conexión o no responde).")
+
+        if web and (artist or title):
+            nombre = " ".join(x for x in (artist, titulo_base(title) or title) if x)
+            pedidos = [("contraportada", "backs", 3 if _sin_repetir(res.backs) else 6)]
+            if len(_sin_repetir(res.fronts)) < 2:
+                pedidos.append(("portada", "fronts", 4))
+            web_falla = False
+            for palabra, lado, n in pedidos:
+                try:
+                    getattr(res, lado).extend(web_images(f"{nombre} {palabra} CD", n, session=s))
+                except _NetError:
+                    web_falla = fallo_red = True
+            if web_falla:
+                res.warnings.append("No se pudieron buscar imágenes en internet (el buscador no responde); "
+                                    "prueba «Buscar en Google» o pega tu imagen.")
 
     res.fronts = _sin_repetir(res.fronts)
     res.backs = _sin_repetir(res.backs)

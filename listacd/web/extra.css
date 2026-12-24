@@ -228,7 +228,7 @@ h1{font-family:var(--f-titulo)}
 
 /* Lista cargada: el mapa de discos (mismo componente que en «2. Discos») */
 #v-lista h1#titulo{font-size:28px;font-weight:700;letter-spacing:-.02em}
-#v-lista .cds,#v-discos .cds{grid-template-columns:repeat(auto-fit,minmax(280px,460px));gap:14px 32px}
+#v-lista .cds,#v-discos .cds{grid-template-columns:repeat(auto-fit,minmax(240px,460px));gap:14px 32px}
 #v-lista .cds .cdr{--d:52px}
 [tabindex="-1"]:focus{outline:none!important}
 .cd{display:flex;align-items:center;gap:12px;min-width:0}

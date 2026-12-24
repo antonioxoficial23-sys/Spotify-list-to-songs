@@ -93,6 +93,21 @@ def selftest(out: str) -> int:
         return f"PDF A4 a {inlay.DPI} ppp, fuente {inlay.load_font(20).getname()[0]}"
 
     check("carátulas", caratula_test)
+
+    def estilos_test():  # portadas en local, etiqueta del disco y fuentes de Windows que usan
+        import tempfile
+
+        from . import caratula, estilos
+        o = caratula.Opciones("Yo", "Lista", [(f"Canción {n}", 200.0) for n in range(1, 13)], oficial=False)
+        o.fronts += [caratula.Opcion(e.nombre, estilo=e.clave) for e in estilos.ESTILOS]
+        for i in range(len(o.fronts)):
+            caratula.delantera(o, i)
+        with tempfile.TemporaryDirectory() as d:
+            assert caratula.guardar_etiqueta_pdf(o, 1, "arco", 41, False, Path(d) / "E.pdf").read_bytes()[:4] == b"%PDF"
+        fuentes = ", ".join(f"{k}: {estilos.fuente(k, 20).getname()[0]}" for k in ("mano", "senal", "maquina"))
+        return f"{len(estilos.ESTILOS)} estilos y etiqueta; {fuentes}"
+
+    check("estilos de portada", estilos_test)
     if sys.platform == "win32":
         check("IMAPI2", burner.self_test)
     Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -284,9 +284,11 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
                 info = ydl.extract_info(match.url, download=True)
                 path = Path(ydl.prepare_filename(info))
             if path.exists() and path.stat().st_size > 0:
+                _anotar(True)
                 return path
             found = cached_original(match.video_id, cache)
             if found:
+                _anotar(True)
                 return found
             last = "yt-dlp no generó ningún archivo de audio"
         except Exception as exc:  # DownloadError, o no se pudo leer la sesión del navegador
@@ -306,7 +308,18 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
             if bloqueos >= BLOQUEOS_MAX:
                 break
         _clean_partial(cache, match.video_id)
+    if not (_no_es_bloqueo(last.lower().replace("’", "'")) or es_demasiadas(last)):
+        _anotar(False)  # edad/privado/429 no dicen nada de si el yt-dlp actualizado funciona
     raise DownloadFailed(explain_download_error(last), detail=last, bloqueo=es_bloqueo(last))
+
+
+def _anotar(ok: bool) -> None:
+    try:
+        from . import actualizar
+
+        actualizar.anotar_descarga(ok)
+    except Exception:
+        pass
 
 
 # Vídeo corto y estable para comprobar que la sesión del navegador sirve («Me at the zoo»)

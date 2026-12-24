@@ -37,3 +37,186 @@ def test_pasar_al_cd_2_con_el_cd_1_grabado(fake_env):
     res2 = core.run_job(col, s, matcher=_todas(FakeMatcher)(), include={2, 3}, fijas={3: 2}, frozen=[d1])
     donde = {it.index: d.number for d in res2.discs for it in d.items}
     assert donde == {1: 1, 2: 2, 3: 2}
+
+
+# ------------------------------------------------------------- 2. yt-dlp actualizado con red de seguridad
+import hashlib  # noqa: E402
+import io  # noqa: E402
+import json  # noqa: E402
+import sys  # noqa: E402
+import zipfile  # noqa: E402
+
+
+def _whl(archivos: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, c in archivos.items():
+            z.writestr(n, c)
+    return buf.getvalue()
+
+
+def _ytdlp(version, init="class YoutubeDL:\n    pass\n"):
+    return _whl({"yt_dlp/__init__.py": init, "yt_dlp/version.py": f"__version__ = '{version}'\n"})
+
+
+class _R:
+    def __init__(self, data=None, content=b"", status=200):
+        self._d, self.content, self.status_code = data, content, status
+
+    def json(self):
+        return self._d
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise OSError(f"HTTP {self.status_code}")
+
+
+def _pypi_json(nombre, version, wheel, requires=None, solo_binarios=False):
+    fn = f"{nombre.replace('-', '_')}-{version}-" + ("cp312-cp312-win_amd64.whl" if solo_binarios else "py3-none-any.whl")
+    return {"info": {"version": version, "requires_dist": requires},
+            "urls": [{"packagetype": "bdist_wheel", "filename": fn, "url": f"https://files/{fn}",
+                      "digests": {"sha256": hashlib.sha256(wheel).hexdigest()}}]}
+
+
+def _red(monkeypatch, actualizar, paginas: dict[str, dict], wheels: dict[str, bytes]):
+    pedidas = []
+
+    def get(url, timeout=None, **kw):
+        pedidas.append(url)
+        if url in paginas:
+            return _R(paginas[url])
+        for fn, w in wheels.items():
+            if url.endswith(fn):
+                return _R(content=w)
+        return _R(status=404)
+    monkeypatch.setattr(actualizar.requests, "get", get)
+    return pedidas
+
+
+@pytest.fixture
+def act(monkeypatch):
+    from listacd import actualizar
+    monkeypatch.setitem(actualizar._cargada, "origen", "incluido")
+    monkeypatch.setattr(actualizar, "_estado", {"texto": ""})
+    yield actualizar
+    for m in [m for m in sys.modules if m == "yt_dlp_falso" or m.startswith("yt_dlp_ejs_falso")]:
+        sys.modules.pop(m)
+
+
+def test_instala_tambien_las_dependencias_puras_que_pide(tmp_path, monkeypatch, act):
+    ejs = _whl({"yt_dlp_ejs_falso/__init__.py": "__version__ = '9.9.9'\n"})
+    yt = _ytdlp("2099.1.2")
+    paginas = {act.PYPI_JSON: _pypi_json("yt-dlp", "2099.1.2", yt, [
+        "yt-dlp-ejs-falso==9.9.9; extra == 'default'", "algo-raro>=1; extra == 'otra'",
+        "brotlicffi; (implementation_name != 'cpython') and extra == 'default'"]),
+        "https://pypi.org/pypi/yt-dlp-ejs-falso/9.9.9/json": _pypi_json("yt-dlp-ejs-falso", "9.9.9", ejs)}
+    _red(monkeypatch, act, paginas, {"yt_dlp-2099.1.2-py3-none-any.whl": yt,
+                                     "yt_dlp_ejs_falso-9.9.9-py3-none-any.whl": ejs})
+    r = act.comprobar(carpeta=tmp_path, actual="2025.11.12")
+    assert r["ok"] and r["nueva"], r
+    assert (tmp_path / "2099.1.2" / "yt_dlp_ejs_falso" / "__init__.py").is_file()
+    assert act.preparar(carpeta=tmp_path, forzar=True) == tmp_path / "2099.1.2"
+    sys.path.remove(str(tmp_path / "2099.1.2"))
+
+
+def test_no_actualiza_si_falta_algo_que_no_se_puede_anadir(tmp_path, monkeypatch, act):
+    yt = _ytdlp("2099.1.2")
+    nat = b"binario"
+    paginas = {act.PYPI_JSON: _pypi_json("yt-dlp", "2099.1.2", yt, ["pieza-nativa-falsa>=3; extra == 'default'"]),
+               "https://pypi.org/pypi/pieza-nativa-falsa/json": _pypi_json("pieza-nativa-falsa", "3.0", nat,
+                                                                          solo_binarios=True)}
+    _red(monkeypatch, act, paginas, {"yt_dlp-2099.1.2-py3-none-any.whl": yt})
+    r = act.comprobar(carpeta=tmp_path, actual="2025.11.12")
+    assert not r["nueva"] and "(" not in r["message"] and "ListaCD" in r["message"]
+    assert not (tmp_path / "actual.json").exists() and not (tmp_path / "2099.1.2").exists()
+
+
+def test_prueba_de_arranque_en_otro_proceso_antes_de_activarla(tmp_path, monkeypatch, act):
+    roto = _ytdlp("2099.1.2", init="raise ImportError('falta yt_dlp_ejs')\n")
+    paginas = {act.PYPI_JSON: _pypi_json("yt-dlp", "2099.1.2", roto, [])}
+    pedidas = _red(monkeypatch, act, paginas, {"yt_dlp-2099.1.2-py3-none-any.whl": roto})
+    r = act.comprobar(carpeta=tmp_path, actual="2025.11.12")
+    assert not r["nueva"] and "(" not in r["message"] and "no arranca" in r["message"]
+    assert not (tmp_path / "actual.json").exists()
+    # apuntada como mala: no se vuelve a descargar
+    n = len(pedidas)
+    r2 = act.comprobar(carpeta=tmp_path, actual="2025.11.12")
+    assert not r2["nueva"] and len(pedidas) == n + 1  # solo la consulta a PyPI
+
+
+def test_prueba_de_arranque_real_acepta_una_buena(tmp_path, act):
+    ruta = tmp_path / "v"
+    with zipfile.ZipFile(io.BytesIO(_ytdlp("2099.1.2"))) as z:
+        z.extractall(ruta)
+    assert act.probar_en_otro_proceso(ruta, "2099.1.2")
+    assert not act.probar_en_otro_proceso(ruta, "2000.1.1")  # no es la versión esperada
+
+
+def _instalada(tmp_path, act, version="2099.1.2", init="class YoutubeDL:\n    pass\n"):
+    from listacd import __version__
+    ruta = tmp_path / version
+    with zipfile.ZipFile(io.BytesIO(_ytdlp(version, init))) as z:
+        z.extractall(ruta)
+    (tmp_path / "actual.json").write_text(json.dumps({"version": version, "ruta": version, "app": __version__}))
+    return ruta
+
+
+def test_vuelve_a_la_incluida_tras_fallar_las_primeras_descargas(tmp_path, monkeypatch, act):
+    _instalada(tmp_path, act)
+    monkeypatch.setattr(act, "carpeta_por_defecto", lambda: tmp_path)
+    monkeypatch.setitem(act._cargada, "origen", "actualizado")
+    monkeypatch.setitem(act._cargada, "version", "2099.1.2")
+    for _ in range(act.FALLOS_PARA_VOLVER):
+        act.anotar_descarga(False)
+    assert "2099.1.2" in act.malas(tmp_path)
+    assert "incluida" in act._estado["texto"]
+    assert act.preparar(carpeta=tmp_path, forzar=True) is None
+
+
+def test_un_acierto_la_da_por_buena(tmp_path, monkeypatch, act):
+    _instalada(tmp_path, act)
+    monkeypatch.setattr(act, "carpeta_por_defecto", lambda: tmp_path)
+    monkeypatch.setitem(act._cargada, "origen", "actualizado")
+    monkeypatch.setitem(act._cargada, "version", "2099.1.2")
+    act.anotar_descarga(True)
+    for _ in range(act.FALLOS_PARA_VOLVER + 2):
+        act.anotar_descarga(False)
+    assert act.malas(tmp_path) == []
+
+
+def test_con_la_incluida_no_se_apunta_nada(tmp_path, monkeypatch, act):
+    monkeypatch.setattr(act, "carpeta_por_defecto", lambda: tmp_path)
+    for _ in range(10):
+        act.anotar_descarga(False)
+    assert act.malas(tmp_path) == []
+
+
+def test_mensaje_sin_red_en_espanol(tmp_path, monkeypatch, act):
+    monkeypatch.setattr(act.requests, "get", lambda *a, **k: (_ for _ in ()).throw(OSError("Connection refused")))
+    r = act.comprobar(carpeta=tmp_path, actual="2025.11.12")
+    assert not r["ok"] and "Connection" not in r["message"] and "(" not in r["message"]
+
+
+def test_descarga_fallida_se_anota(monkeypatch, tmp_path):
+    from listacd import actualizar, downloader
+    anotadas = []
+    monkeypatch.setattr(actualizar, "anotar_descarga", anotadas.append)
+
+    class Roto:
+        def __init__(self, opts):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, *a, **k):
+            raise RuntimeError("Unable to extract player response")
+    import yt_dlp
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", Roto)
+    m = Match("abcdefghijk", "t", ["a"], 1, 1.0)
+    with pytest.raises(downloader.DownloadFailed):
+        downloader.download_original(m, tmp_path)
+    assert anotadas == [False]

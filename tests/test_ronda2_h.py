@@ -280,7 +280,7 @@ def test_sin_imgburn_en_los_mensajes():
 def _wheel(version):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("yt_dlp/__init__.py", "")
+        z.writestr("yt_dlp/__init__.py", "class YoutubeDL:\n    pass\n")  # la prueba de arranque lo exige
         z.writestr("yt_dlp/version.py", f"__version__ = '{version}'\n")
     return buf.getvalue()
 

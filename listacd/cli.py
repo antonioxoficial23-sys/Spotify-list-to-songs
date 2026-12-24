@@ -146,6 +146,9 @@ def launch_gui() -> int:
 def main(argv: list[str] | None = None) -> int:
     from . import actualizar
 
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--probar-ytdlp"] and len(argv) >= 3:  # prueba de un yt-dlp descargado (actualizar.py)
+        return actualizar.probar_aqui(argv[1], argv[2], argv[3:])
     actualizar.preparar()  # antes de importar yt_dlp: en el .exe, el yt-dlp más nuevo descargado (si lo hay)
     p = argparse.ArgumentParser(prog="ListaCD", description="Listas de Spotify a CD para el coche.")
     p.add_argument("url", nargs="?", help="Enlace de Spotify (lista, álbum o canción)")

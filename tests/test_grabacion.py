@@ -317,3 +317,34 @@ def test_texto_estimado():
     assert "unos 3 min" in t and 0.4 < f < 0.6
     t, f = burner.texto_estimado(1000, 300)
     assert "Terminando" in t and f <= 0.95
+
+
+# ------------------------------------------------------------- 6. CD-Text en el .cue
+def _disco_cue(tmp_path, pistas):
+    from listacd import cd
+    items = [cd.Item(n, 200, path=tmp_path / f"{n:02d}.wav", title=t, artist=a) for n, (t, a) in enumerate(pistas, 1)]
+    return cd.Disc(1, items)
+
+
+def test_cue_cd_text_por_pista_y_del_disco(tmp_path):
+    from listacd import cd
+    disco = _disco_cue(tmp_path, [("Uno", "Rosalía"), ('Dos "en vivo"', "Bad Bunny")])
+    texto = cd.write_cue(disco, "Verano", tmp_path / "d.cue").read_text(encoding="cp1252")
+    lineas = texto.splitlines()
+    assert lineas[1:3] == ['PERFORMER "Varios artistas"', 'TITLE "Verano"']
+    assert 'TITLE "Uno"' in texto and 'PERFORMER "Rosalía"' in texto and "TITLE \"Dos 'en vivo'\"" in texto
+    assert texto.count("TRACK ") == 2 and b"\r\n" in (tmp_path / "d.cue").read_bytes()
+
+
+def test_cue_un_solo_artista_es_el_del_disco(tmp_path):
+    from listacd import cd
+    disco = _disco_cue(tmp_path, [("Uno", "Queen"), ("Dos", "Queen")])
+    texto = cd.write_cue(disco, "Lo mejor", tmp_path / "d.cue").read_text(encoding="cp1252")
+    assert texto.splitlines()[1] == 'PERFORMER "Queen"'
+
+
+def test_cue_letras_fuera_de_windows_1252_no_salen_como_interrogaciones(tmp_path):
+    from listacd import cd
+    disco = _disco_cue(tmp_path, [("Ćevapi ŁÓDŹ", "Dvořák")])
+    texto = cd.write_cue(disco, "Mezcla", tmp_path / "d.cue").read_text(encoding="cp1252")
+    assert 'TITLE "Cevapi LÓDZ"' in texto and 'PERFORMER "Dvorák"' in texto and "?" not in texto

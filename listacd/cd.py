@@ -93,16 +93,42 @@ def fmt_time(seconds: float) -> str:
 
 
 def _cue_text(s: str) -> str:
-    s = s.replace('"', "'").replace("\n", " ").strip()
-    # CD-Text: máximo 80 caracteres por campo en la práctica
-    return s[:80]
+    """Texto para el .cue (CD-Text): Windows-1252, sin comillas ni saltos, máx. 80 caracteres.
+
+    Las letras que Windows-1252 no tiene se cambian por la más parecida (Ć → C) en vez de «?».
+    """
+    import unicodedata
+
+    s = s.replace('"', "'").replace("\n", " ").replace("\r", " ").strip()
+    out = []
+    for ch in s:
+        try:
+            ch.encode("cp1252")
+            out.append(ch)
+        except UnicodeEncodeError:
+            plano = unicodedata.normalize("NFKD", ch)
+            base = "".join(c for c in plano if not unicodedata.combining(c))
+            base = {"Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "ı": "i"}.get(ch, base)
+            try:
+                base.encode("cp1252")
+                out.append(base)
+            except UnicodeEncodeError:
+                out.append("")
+    return " ".join("".join(out).split())[:80]
 
 
 def write_cue(disc: Disc, album: str, path: Path) -> Path:
-    """Hoja .cue con CD-Text (títulos y artistas) para ImgBurn u otros programas."""
+    """Hoja .cue con CD-Text (títulos y artistas del disco y de cada pista) para ImgBurn u otros.
+
+    IMAPI2 (el grabador de Windows que usa ListaCD) no puede grabar CD-Text: TAO no lo admite y
+    en IDiscFormat2RawCD / IRawCDImageCreator el generador de subcanal R-W no está implementado.
+    Quien quiera los títulos en la radio puede grabar este .cue con ImgBurn (Escribir imagen).
+    """
+    artistas = {it.artist for it in disc.items if it.artist}
+    interprete = artistas.pop() if len(artistas) == 1 else "Varios artistas"
     lines = [
         'REM Generado por ListaCD',
-        f'PERFORMER "{_cue_text("Varios artistas")}"',
+        f'PERFORMER "{_cue_text(interprete)}"',
         f'TITLE "{_cue_text(album)}"',
     ]
     for n, it in enumerate(disc.items, 1):

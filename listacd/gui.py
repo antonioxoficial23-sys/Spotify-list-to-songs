@@ -563,6 +563,11 @@ class App(ctk.CTk):
             elapsed = time.time() - self.t0
             eta = elapsed / e.done * (e.total - e.done) if e.done else 0
             self.status_lbl.configure(text=f"{e.done} de {e.total} canciones · quedan ~{cd.fmt_time(eta)}")
+        elif e.kind == "wait" and e.seconds:
+            self.status_lbl.configure(text=f"YouTube ha frenado las descargas: se reanudan solas en "
+                                           f"{cd.fmt_time(e.seconds)}.")
+        elif e.kind == "notice":
+            self.status_lbl.configure(text=e.text)
         elif e.kind == "log":
             pass
 

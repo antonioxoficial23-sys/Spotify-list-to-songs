@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import random
 import shutil
 import threading
 import time
@@ -12,29 +14,41 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import cd, spotify
+from . import cd, downloader, spotify
 from .config import Settings, cache_dir
 from .downloader import (
     DownloadFailed, car_friendly_cover, download_original, ffmpeg, fetch_image, gain_for, measure_loudness,
     safe_name, tag_mp3, tag_wav, to_cd_wav, to_mp3, wav_duration,
 )
-from .matcher import Match, Matcher
+from .matcher import Match, Matcher, SearchFailed
 
 # Estados que se envían a la interfaz para cada canción
 SEARCHING, DOWNLOADING, CONVERTING, DONE, FAILED, WAITING = (
     "Buscando", "Descargando", "Convirtiendo", "Lista", "Error", "Esperando")
 # Antes del segundo intento de las descargas que YouTube frenó (segundos)
 RETRY_PAUSE = 20
+# Cola de descargas «educada»: buscar y convertir van en paralelo, pero a YouTube se le piden como mucho
+# DOWNLOAD_SLOTS descargas a la vez, separadas por una pausa al azar (segundos). Muchas descargas seguidas
+# desde la misma casa es justo lo que hace que YouTube las frene.
+DOWNLOAD_SLOTS = 2
+DOWNLOAD_GAP = (1.5, 4.0)
+# Si YouTube frena (403/429/«no eres un robot»), se paran TODAS las descargas y se espera cada vez más
+BLOCK_WAITS = [30, 120, 300]
+# Ruta completa más larga que se crea (Windows falla por encima de 260 sin «rutas largas» activadas)
+MAX_PATH = 240
+# Archivos propios que se aceptan con «Usar un archivo mío…»
+LOCAL_EXTS = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".aif", ".webm"}
 
 
 @dataclass
 class Event:
-    kind: str  # "track" | "log" | "progress"
+    kind: str  # "track" | "log" | "progress" | "wait" (pausa por YouTube; seconds=0 al reanudar) | "notice"
     index: int = 0
     status: str = ""
     text: str = ""
     done: int = 0
     total: int = 0
+    seconds: float = 0
 
 
 @dataclass
@@ -69,15 +83,23 @@ class JsonCache:
     def get(self, key: str):
         return self.data.get(key)
 
+    def delete(self, key: str) -> None:
+        with self.lock:
+            if self.data.pop(key, None) is not None:
+                self._save()
+
     def put(self, key: str, value) -> None:
         with self.lock:
             self.data[key] = value
-            try:
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
-                tmp.replace(self.path)
-            except OSError:
-                pass  # p. ej. el antivirus tiene el archivo abierto: se sigue sin guardar la caché
+            self._save()
+
+    def _save(self) -> None:
+        try:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError:
+            pass  # p. ej. el antivirus tiene el archivo abierto: se sigue sin guardar la caché
 
 
 def track_key(t: spotify.Track) -> str:
@@ -105,17 +127,202 @@ def _load_reusable(folder: Path) -> dict[str, Path]:
     return out
 
 
-def output_folder(col: spotify.Collection, settings: Settings) -> Path:
+MARCA = ".lista.json"  # en la carpeta de cada lista: de qué lista es (para no pisar otra con el mismo nombre)
+
+
+def _dueño(folder: Path) -> str | None:
+    """None = la carpeta no existe; "" = existe sin marca (versión antigua o carpeta del usuario)."""
+    if not folder.is_dir():
+        return None
+    try:
+        return str(json.loads((folder / MARCA).read_text(encoding="utf-8")).get("id") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def list_folder(col: spotify.Collection, settings: Settings, claim: bool = False) -> Path:
+    """Carpeta de la lista: «Nombre», o «Nombre (2)»… si ya hay otra lista distinta con ese nombre.
+
+    Con claim=True se crea y se marca como suya.
+    """
+    out = Path(settings.output_dir).expanduser()
+    name = safe_name(col.name, 80)
+    sid = getattr(col, "source_id", "") or ""
+    chosen = None
+    for n in range(1, 1000):
+        cand = out / (name if n == 1 else f"{name} ({n})")
+        dueño = _dueño(cand)
+        # Sin marca: carpeta de una versión anterior de ListaCD; se adopta para reutilizar lo convertido
+        if dueño is None or dueño == sid or dueño == "":
+            chosen = cand
+            break
+    chosen = chosen or out / f"{name} ({uuid_corto()})"
+    if claim and sid and _dueño(chosen) != sid:
+        chosen.mkdir(parents=True, exist_ok=True)
+        try:
+            (chosen / MARCA).write_text(json.dumps({"id": sid, "nombre": col.name}, ensure_ascii=False),
+                                        encoding="utf-8")
+        except OSError:
+            pass
+    return chosen
+
+
+def uuid_corto() -> str:
+    return hashlib.sha1(str(time.time()).encode()).hexdigest()[:6]
+
+
+def output_folder(col: spotify.Collection, settings: Settings, claim: bool = False) -> Path:
     sub = "CD Audio" if settings.mode == "audio" else "CD MP3"
-    return Path(settings.output_dir).expanduser() / safe_name(col.name, 80) / sub
+    return list_folder(col, settings, claim) / sub
 
 
-def _file_stem(n: int, t: spotify.Track, mode: str) -> str:
+def _file_stem(n: int, t: spotify.Track, mode: str, max_len: int = 120) -> str:
+    """Nombre del archivo de una pista. `max_len` lo acorta para que la ruta completa no pase de MAX_PATH."""
     stem = f"{n:02d} - {t.artist} - {t.title}"
     if mode == "audio":
-        return safe_name(stem, 120, ascii_cd=True)
+        return safe_name(stem, max(20, min(120, max_len)), ascii_cd=True)
     # Joliet (el sistema de archivos de los CD de datos) admite 64 caracteres por nombre
-    return safe_name(stem, 59)
+    return safe_name(stem, max(20, min(59, max_len)))
+
+
+def stem_budget(disc_dir: Path, ext: str = ".wav") -> int:
+    """Caracteres que le quedan al nombre de un archivo dentro de `disc_dir` sin pasar de MAX_PATH."""
+    return MAX_PATH - len(str(disc_dir)) - 1 - len(ext)
+
+
+# ------------------------------------------------------------- archivos propios
+PROPIOS = "propios.json"  # en la caché: canción (track_key) → archivo de audio que eligió el usuario
+
+
+def local_original(t: spotify.Track, propios: "JsonCache | None" = None) -> Path | None:
+    """El archivo propio que el usuario eligió para esta canción, si sigue existiendo."""
+    for cand in (t.local_path, propios.get(track_key(t)) if propios else ""):
+        if cand and Path(cand).is_file() and Path(cand).stat().st_size > 0:
+            return Path(cand)
+    return None
+
+
+def local_id(path: Path) -> str:
+    """Identificador estable de un archivo propio (cambia si se cambia el archivo)."""
+    st = path.stat()
+    h = hashlib.sha1(f"{path.resolve()}|{st.st_size}|{int(st.st_mtime)}".encode("utf-8", "replace"))
+    return "local-" + h.hexdigest()[:16]
+
+
+# --------------------------------------------------------- cola de descargas
+class Freno:
+    """Turnos para pedirle descargas a YouTube y pausa general cuando frena.
+
+    Cuando una descarga falla por bloqueo se paran todas, se espera BLOCK_WAITS[nivel] (cada vez más) y se
+    vuelve a probar. Si se agotan las esperas, las descargas pendientes fallan sin molestar más a YouTube
+    y quedan para el segundo intento final.
+    """
+
+    def __init__(self, cancel: threading.Event, on_event: Callable[[Event], None]):
+        self.cancel, self.on_event = cancel, on_event
+        self.lock = threading.Lock()
+        self.slots = threading.Semaphore(max(1, DOWNLOAD_SLOTS))
+        self.until = 0.0
+        self.level = 0
+        self.epoch = 0
+        self.last_start = 0.0
+        self.anunciada = False
+        self.agotado: DownloadFailed | None = None
+
+    def reiniciar(self):
+        with self.lock:
+            self.level, self.agotado = 0, None
+
+    def esperar(self):
+        """Espera mientras haya una pausa general. Lanza Cancelled si se cancela."""
+        while True:
+            with self.lock:
+                rest = self.until - time.monotonic()
+                if rest <= 0:
+                    fin, self.anunciada = self.anunciada, False
+                    break
+            if self.cancel.wait(rest):
+                raise Cancelled()
+        if fin:
+            self.on_event(Event("wait", seconds=0, text="Se reanudan las descargas."))
+
+    def turno(self):
+        """Deja una pausa al azar entre el comienzo de una descarga y el de la siguiente."""
+        lo, hi = DOWNLOAD_GAP
+        with self.lock:
+            now = time.monotonic()
+            start = max(now, self.last_start + random.uniform(lo, hi)) if self.last_start else now
+            self.last_start = start
+        if start > now and self.cancel.wait(start - now):
+            raise Cancelled()
+
+    def bloqueo(self, epoch: int, exc: DownloadFailed) -> bool:
+        """YouTube ha frenado. True = esperar y volver a probar; False = no insistir más."""
+        with self.lock:
+            if self.epoch != epoch:
+                return True  # otra descarga ya ha parado todo después de empezar esta
+            if self.level >= len(BLOCK_WAITS):
+                self.agotado = exc
+                return False
+            secs = BLOCK_WAITS[self.level]
+            self.level += 1
+            self.epoch += 1
+            self.until = time.monotonic() + secs
+            self.anunciada = True
+        self.on_event(Event("wait", seconds=secs, text=f"YouTube ha frenado las descargas: {exc} "
+                                                        "Se reanudan solas en cuanto pase la espera."))
+        return True
+
+    def ok(self):
+        with self.lock:
+            if time.monotonic() >= self.until:
+                self.level = 0
+
+
+def _check_not_busy(folder: Path) -> None:
+    """Comprueba antes de empezar que las carpetas «Disco N» se pueden sustituir (en Windows, renombrar
+    una carpeta falla si hay un archivo suyo abierto). Así se avisa sin haber descargado nada."""
+    for d in sorted(p for p in folder.glob("Disco *") if p.is_dir()):
+        probe = d.with_name(d.name + ".comprobando")
+        try:
+            d.rename(probe)
+        except OSError:
+            raise FolderBusy(f"No se puede actualizar «{d.name}» porque hay un archivo suyo abierto "
+                             "(¿en un reproductor o en el Explorador?). Ciérralo y pulsa «Reintentar».") from None
+        try:
+            probe.rename(d)
+        except OSError:
+            pass
+
+
+def _deshacer_reparto(folder: Path, old_dir: Path, moves: list[tuple[Path, Path]],
+                      placed: list[tuple[Path, Path]]) -> None:
+    for staged, final in reversed(placed):
+        try:
+            final.rename(staged)
+        except OSError:
+            pass
+    for src, dst in reversed(moves):
+        try:
+            src.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(dst), src)
+        except OSError:
+            pass
+    for old in sorted(old_dir.glob("Disco *")):
+        if not (folder / old.name).exists():
+            try:
+                old.rename(folder / old.name)
+            except OSError:
+                pass
+
+
+def _mp3_seconds(path: Path) -> float:
+    try:
+        from mutagen import File
+
+        return float(File(path).info.length)
+    except Exception:
+        return 0.0
 
 
 def run_job(
@@ -134,8 +341,9 @@ def run_job(
     def log(text: str):
         on_event(Event("log", text=text))
 
-    folder = output_folder(col, settings)
+    folder = output_folder(col, settings, claim=True)
     folder.mkdir(parents=True, exist_ok=True)
+    _check_not_busy(folder)  # antes de descargar nada: si hay un archivo abierto, se avisa ya
     work = folder / ".trabajo"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(exist_ok=True)
@@ -143,6 +351,7 @@ def run_job(
     cache = cache_dir()
     matches = JsonCache(cache / "coincidencias.json")
     loudness = JsonCache(cache / "volumen.json")
+    propios = JsonCache(cache / PROPIOS)
     matcher = matcher or Matcher()
     covers: dict[int, bytes | None] = {}
     keys: dict[int, str] = {}
@@ -157,10 +366,45 @@ def run_job(
         with claim_lock:
             return video_locks.setdefault(video_id, threading.Lock())
 
+    freno = Freno(cancel, on_event)
+    aviso_sesion = threading.Event()
+    registro: list[str] = []  # error exacto de cada fallo (registro.txt)
+
+    def avisar_sesion():
+        msg = downloader.sesion_ilegible(settings.cookies_browser)
+        if msg and not aviso_sesion.is_set():
+            aviso_sesion.set()
+            detalle = downloader.SESION_ILEGIBLE.get(settings.cookies_browser, "")
+            registro.append(f"Sesión del navegador ({settings.cookies_browser}) no usada: {msg}\n   {detalle}")
+            log(f"⚠ {msg} Se sigue sin la sesión.")
+            on_event(Event("notice", text=msg + " Mientras tanto se descarga sin tu sesión."))
+
     def download(match: Match) -> Path:
         # Dos canciones de la lista pueden apuntar al mismo vídeo: se descarga una sola vez
         with video_lock(match.video_id):
-            return download_original(match, cache, settings.cookies_browser)
+            hit = downloader.cached_original(match.video_id, cache)
+            if hit:
+                return hit
+            tries = 0
+            while True:
+                freno.esperar()
+                if freno.agotado is not None:
+                    raise freno.agotado  # YouTube sigue frenando: no se le pide más hasta el segundo intento
+                with freno.slots:
+                    freno.esperar()
+                    freno.turno()
+                    epoch = freno.epoch
+                    try:
+                        path = download_original(match, cache, settings.cookies_browser)
+                    except DownloadFailed as exc:
+                        avisar_sesion()
+                        tries += 1
+                        if not exc.bloqueo or tries > len(BLOCK_WAITS) or not freno.bloqueo(epoch, exc):
+                            raise
+                        continue
+                freno.ok()
+                avisar_sesion()
+                return path
     items: dict[int, cd.Item] = {}
     result = JobResult(folder=folder, mode=mode)
     selected = [(i, t) for i, t in enumerate(col.tracks, 1) if include is None or i in include]
@@ -177,22 +421,35 @@ def run_job(
         if mode == "audio" and t.duration_s > cd.AUDIO_CD_SECONDS:
             raise ValueError(f"Dura {cd.fmt_time(t.duration_s)} y no cabe en un CD de audio (80 min). "
                              "Quítala o usa el modo CD MP3.")
-        step(SEARCHING)
-        cached = matches.get(track_key(t))
-        m = Match(**cached) if cached else None
-        if m is None:
-            m = matcher.find(t)
+        local = local_original(t, propios)
+        m: Match | None = None
+        if local is not None:
+            src_id = local_id(local)
+        else:
+            step(SEARCHING)
+            cached = matches.get(track_key(t))
+            try:
+                m = Match(**cached) if cached else None
+            except TypeError:  # coincidencia guardada por otra versión de ListaCD
+                m = None
             if m is None:
-                raise LookupError("No está en YouTube Music. Quítala o busca otra versión en Spotify.")
-            matches.put(track_key(t), m.__dict__)
+                m = matcher.find(t)  # SearchFailed si no hay conexión: se reintenta al final
+                if m is None:
+                    raise LookupError("No está en YouTube Music. Quítala, busca otra versión en Spotify "
+                                      "o usa un archivo tuyo.")
+                matches.put(track_key(t), m.__dict__)
+            src_id = m.video_id
 
         def gain_of(loud) -> float:
             return gain_for(tuple(loud) if loud else None) if settings.normalize else 0.0
 
+        def cover_of() -> bytes | None:
+            return car_friendly_cover(fetch_image(t.cover_url or (m.thumbnail if m else "")))
+
         # ¿Ya se convirtió en una ejecución anterior (p. ej. antes de «Reintentar»)? Se reutiliza.
-        known = loudness.get(m.video_id)
+        known = loudness.get(src_id)
         if not settings.normalize or known is not None:
-            key = _out_key(m.video_id, mode, gain_of(known))
+            key = _out_key(src_id, mode, gain_of(known))
             with claim_lock:
                 old = reusable.get(key) if key not in claimed else None
                 if old is not None:
@@ -202,39 +459,45 @@ def run_job(
                 if mode == "audio":
                     seconds = wav_duration(old)
                 else:
-                    covers[idx] = car_friendly_cover(fetch_image(t.cover_url or m.thumbnail))
-                    seconds = t.duration_s or m.duration_s
+                    covers[idx] = cover_of()
+                    seconds = t.duration_s or (m.duration_s if m else 0) or _mp3_seconds(old)
                 return cd.Item(idx, seconds, old.stat().st_size, old, t.title, t.artist)
 
-        step(DOWNLOADING)
-        try:
-            original = download(m)
-        except DownloadFailed as first:
-            # Otra versión de la misma canción (p. ej. la del vídeo oficial) suele descargarse bien
-            for alt in [c for c in matcher.ranked(t) if c.video_id != m.video_id][:3]:
-                if cancel.is_set():
-                    raise Cancelled()
-                try:
-                    original = download(alt)
-                    m = alt
-                    matches.put(track_key(t), m.__dict__)
-                    break
-                except DownloadFailed:
-                    continue
-            else:
-                raise first
+        if local is not None:
+            original = local  # el archivo del usuario hace de original: una sola conversión, sin YouTube
+        else:
+            step(DOWNLOADING)
+            try:
+                original = download(m)
+            except DownloadFailed as first:
+                if first.bloqueo:
+                    raise  # con YouTube frenando, probar otras versiones solo empeora el bloqueo
+                # Otra versión de la misma canción (p. ej. la del vídeo oficial) suele descargarse bien
+                for alt in [c for c in matcher.ranked(t) if c.video_id != m.video_id][:3]:
+                    if cancel.is_set():
+                        raise Cancelled()
+                    try:
+                        original = download(alt)
+                        m = alt
+                        matches.put(track_key(t), m.__dict__)
+                        break
+                    except DownloadFailed:
+                        continue
+                else:
+                    raise first
+            src_id = m.video_id
 
         step(CONVERTING)
         with cpu:
             if cancel.is_set():
                 raise Cancelled()
-            loud = loudness.get(m.video_id) if settings.normalize else None
+            loud = loudness.get(src_id) if settings.normalize else None
             if settings.normalize and loud is None:
                 loud = measure_loudness(original)
                 if loud is not None:
-                    loudness.put(m.video_id, list(loud))
+                    loudness.put(src_id, list(loud))
             gain = gain_of(loud)
-            keys[idx] = _out_key(m.video_id, mode, gain)
+            keys[idx] = _out_key(src_id, mode, gain)
             if mode == "audio":
                 out = to_cd_wav(original, work / f"{idx:04d}.wav", gain)
                 seconds = wav_duration(out)
@@ -245,13 +508,12 @@ def run_job(
             else:
                 out = to_mp3(original, work / f"{idx:04d}.mp3", gain)
         if mode == "mp3":
-            covers[idx] = car_friendly_cover(fetch_image(t.cover_url or m.thumbnail))
-            seconds = t.duration_s or m.duration_s
+            covers[idx] = cover_of()
+            seconds = t.duration_s or (m.duration_s if m else 0) or _mp3_seconds(out)
         return cd.Item(idx, seconds, out.stat().st_size, out, t.title, t.artist)
 
     log(f"Preparando «{col.name}» ({total} canciones) en {folder}")
     done = 0
-    registro: list[str] = []  # error exacto de cada fallo (registro.txt)
     otra_vez: list[tuple[int, spotify.Track]] = []
 
     def fallo(i: int, t: spotify.Track, exc: Exception):
@@ -273,11 +535,14 @@ def run_job(
                     on_event(Event("track", index=i, status=DONE))
                 except Cancelled:
                     pass
-                except DownloadFailed:
-                    # YouTube suele frenar tras muchas descargas seguidas: se reintenta al final, sin prisas
+                except (DownloadFailed, SearchFailed) as exc:
+                    # YouTube suele frenar tras muchas descargas seguidas (o se cortó internet un momento):
+                    # se reintenta al final, sin prisas
                     otra_vez.append((i, t))
-                    on_event(Event("track", index=i, status=WAITING,
-                                   text="YouTube ha frenado la descarga. Se volverá a intentar al final."))
+                    texto = ("Se cortó la conexión al buscarla. Se volverá a intentar al final."
+                             if isinstance(exc, SearchFailed) else
+                             "YouTube ha frenado la descarga. Se volverá a intentar al final.")
+                    on_event(Event("track", index=i, status=WAITING, text=texto))
                     continue
                 except Exception as exc:
                     fallo(i, t, exc)
@@ -288,8 +553,9 @@ def run_job(
                 pool.shutdown(cancel_futures=True)
 
     if otra_vez and not cancel.is_set():
-        log(f"Reintentando {len(otra_vez)} descargas que YouTube frenó, de una en una…")
+        log(f"Reintentando {len(otra_vez)} canciones que no se pudieron descargar, de una en una…")
         cancel.wait(RETRY_PAUSE)
+        freno.reiniciar()
         for i, t in sorted(otra_vez):
             if cancel.is_set():
                 break
@@ -315,7 +581,8 @@ def run_job(
     # Nombres nuevos en cada ejecución: si quedaron restos bloqueados de otra, no estorban.
     for stale in list(folder.glob(".viejo-*")) + list(folder.glob(".nuevo-*")):
         shutil.rmtree(stale, ignore_errors=True)
-    run_id = f"{os.getpid()}-{threading.get_ident()}-{int(time.time() * 1000)}"
+    # Corto a propósito: forma parte de la ruta de cada archivo mientras se monta el disco (rutas de Windows)
+    run_id = f"{int(time.time() * 1000) % 10**9:x}{os.getpid() % 256:02x}"
     old_dir = folder / f".viejo-{run_id}"
     old_dir.mkdir()
     moved: list[str] = []
@@ -329,10 +596,8 @@ def run_job(
                     (old_dir / name).rename(folder / name)
                 except OSError:
                     pass
-            shutil.rmtree(work, ignore_errors=True)
             raise FolderBusy(f"No se puede actualizar «{old.name}» porque hay un archivo suyo abierto "
-                             "(¿en un reproductor o en el Explorador?). Ciérralo y pulsa «Reintentar»; "
-                             "las canciones ya preparadas no se pierden.")
+                             "(¿en un reproductor o en el Explorador?). Ciérralo y pulsa «Reintentar».")
     for it in items.values():  # los reutilizados ahora están dentro de .viejo
         try:
             rel = it.path.relative_to(folder)
@@ -341,41 +606,54 @@ def run_job(
         if rel.parts and rel.parts[0].startswith("Disco "):
             it.path = old_dir / rel
 
-    # 2) Se montan los discos nuevos en .nuevo y se ponen en su sitio.
+    # 2) Se montan los discos nuevos en .nuevo y se ponen en su sitio. Si algo falla a mitad, se deshace
+    #    todo y los discos anteriores vuelven a su sitio (nada a medias).
     staging = folder / f".nuevo-{run_id}"
     staging.mkdir()
-    (folder / "canciones_no_encontradas.txt").unlink(missing_ok=True)
-
-    ordered = [items[i] for i in sorted(items)]
-    result.discs = cd.plan(ordered, mode)
+    moves: list[tuple[Path, Path]] = []  # (de dónde, a dónde) de cada archivo, para deshacer
+    placed: list[tuple[Path, Path]] = []  # carpetas «Disco N» ya puestas en su sitio
     manifest: dict[str, str] = {}
-    for disc in result.discs:
-        disc.folder = staging / f"Disco {disc.number}"
-        disc.folder.mkdir()
-        album = col.name if len(result.discs) == 1 else f"{col.name} (Disco {disc.number})"
-        for n, it in enumerate(disc.items, 1):
-            t = col.tracks[it.index - 1]
-            dst = disc.folder / (_file_stem(n, t, mode) + it.path.suffix)
-            shutil.move(str(it.path), dst)
-            it.path = dst
-            if it.index in keys:
-                manifest[keys[it.index]] = f"Disco {disc.number}/{dst.name}"
+    try:
+        ordered = [items[i] for i in sorted(items)]
+        result.discs = cd.plan(ordered, mode)
+        for disc in result.discs:
+            disc.folder = staging / f"Disco {disc.number}"
+            disc.folder.mkdir()
+            album = col.name if len(result.discs) == 1 else f"{col.name} (Disco {disc.number})"
+            for n, it in enumerate(disc.items, 1):
+                t = col.tracks[it.index - 1]
+                stem = _file_stem(n, t, mode, stem_budget(disc.folder, it.path.suffix))
+                dst = disc.folder / (stem + it.path.suffix)
+                shutil.move(str(it.path), dst)
+                moves.append((it.path, dst))
+                it.path = dst
+                if it.index in keys:
+                    manifest[keys[it.index]] = f"Disco {disc.number}/{dst.name}"
+                if mode == "audio":
+                    tag_wav(dst, t, n, album)
+                else:
+                    tag_mp3(dst, t, covers.get(it.index), n, t.album or col.name)
+                    it.size = dst.stat().st_size
             if mode == "audio":
-                tag_wav(dst, t, n, album)
-            else:
-                tag_mp3(dst, t, covers.get(it.index), n, t.album or col.name)
-                it.size = dst.stat().st_size
-        if mode == "audio":
-            disc.cue = cd.write_cue(disc, album, disc.folder / f"Disco {disc.number}.cue")
+                disc.cue = cd.write_cue(disc, album, disc.folder / f"Disco {disc.number}.cue")
 
-    for disc in result.discs:
-        final = folder / f"Disco {disc.number}"
-        disc.folder.rename(final)
-        disc.folder = final
-        for it in disc.items:
-            it.path = final / it.path.name
-        if disc.cue:
-            disc.cue = final / disc.cue.name
+        for disc in result.discs:
+            final = folder / f"Disco {disc.number}"
+            disc.folder.rename(final)
+            placed.append((disc.folder, final))
+            disc.folder = final
+            for it in disc.items:
+                it.path = final / it.path.name
+            if disc.cue:
+                disc.cue = final / disc.cue.name
+    except Exception as exc:
+        _deshacer_reparto(folder, old_dir, moves, placed)
+        shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(old_dir, ignore_errors=True)
+        result.discs = []
+        raise RuntimeError(f"No se pudieron montar los discos ({exc}). Los discos que ya había siguen como "
+                           "estaban; pulsa «Reintentar».") from exc
+    (folder / "canciones_no_encontradas.txt").unlink(missing_ok=True)
     shutil.rmtree(staging, ignore_errors=True)
     shutil.rmtree(work, ignore_errors=True)
     shutil.rmtree(old_dir, ignore_errors=True)  # lo que no se reutilizó

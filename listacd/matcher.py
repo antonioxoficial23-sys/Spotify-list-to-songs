@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -92,6 +93,21 @@ def _best_thumb(thumbs) -> str:
     return re.sub(r"=w\d+-h\d+.*$", "=w1200-h1200-l90-rj", url)
 
 
+class SearchFailed(RuntimeError):
+    """No se pudo preguntar a YouTube Music (sin internet, o no responde). No es lo mismo que «no está».
+
+    Tiene los mismos atributos que downloader.DownloadFailed para tratarla igual (segundo intento al final).
+    """
+
+    def __init__(self, message: str, detail: str = ""):
+        super().__init__(message)
+        self.detail, self.bloqueo = detail, False
+
+
+SEARCH_FAILED_MSG = ("No se pudo buscar en YouTube Music: parece que se cortó la conexión a internet "
+                     "(o YouTube Music no responde). Se volverá a intentar; si sigue, pulsa «Reintentar».")
+
+
 class Matcher:
     MIN_SCORE = 0.55
 
@@ -99,12 +115,18 @@ class Matcher:
         from ytmusicapi import YTMusic
 
         self.yt = YTMusic()
+        self._local = threading.local()  # búsquedas fallidas de la canción en curso (un hilo por canción)
 
     def _ytm_candidates(self, query: str, flt: str) -> list[Match]:
+        st = getattr(self, "_local", None)
         try:
             results = self.yt.search(query, filter=flt, limit=10)
-        except Exception:
+        except Exception as exc:
+            if st is not None:
+                st.errors = getattr(st, "errors", []) + [f"{type(exc).__name__}: {exc}"]
             return []
+        if st is not None:
+            st.ok = True
         out = []
         for r in results:
             vid = r.get("videoId")
@@ -135,6 +157,16 @@ class Matcher:
         return sorted(good, key=lambda c: c.score, reverse=True)[:limit]
 
     def find(self, track: Track) -> Match | None:
+        """La mejor versión, None si no está, o SearchFailed si no se pudo buscar."""
+        if getattr(self, "_local", None) is None:
+            self._local = threading.local()
+        self._local.errors, self._local.ok = [], False
+        found = self._find(track)
+        if found is None and self._local.errors and not self._local.ok:
+            raise SearchFailed(SEARCH_FAILED_MSG, detail="; ".join(self._local.errors)[:600])
+        return found
+
+    def _find(self, track: Track) -> Match | None:
         best: Match | None = None
 
         def consider(cands: list[Match], bonus: float = 0.0):

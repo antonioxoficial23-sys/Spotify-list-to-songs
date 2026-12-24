@@ -123,6 +123,60 @@ class Api:
         self._settings.save()
         return {"ok": True}
 
+    def check_browser(self, valor: str):
+        """«Comprobar»: lee la sesión de YouTube del navegador y hace una consulta de prueba. {ok, message}"""
+        if valor and valor not in {n[0] for n in downloader._NAVEGADORES}:
+            return {"ok": False, "message": "Ese navegador no se puede usar."}
+        try:
+            r = downloader.probar_sesion(valor or "")
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo comprobar la sesión: {exc}"}
+        return {"ok": bool(r.get("ok")), "message": r.get("message", "")}
+
+    # ------------------------------------------------------- archivos propios
+    def use_file(self, index: int, path: str):
+        """«Usar un archivo mío…»: esta canción sale de un archivo de audio del usuario, no de YouTube.
+
+        path vacío = volver a buscarla en YouTube. Se recuerda (también al volver a abrir la lista).
+        """
+        from . import core
+
+        if not self._col:
+            return {"ok": False, "message": "Primero carga una lista."}
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            index = 0
+        if not 1 <= index <= len(self._col.tracks):
+            return {"ok": False, "message": "Esa canción no está en la lista."}
+        t = self._col.tracks[index - 1]
+        propios = core.JsonCache(core.cache_dir() / core.PROPIOS)
+        key = core.track_key(t)
+        if not path:
+            t.local_path = ""
+            propios.delete(key)
+            self._result = None
+            return {"ok": True, "index": index, "name": ""}
+        p = Path(path)
+        if p.suffix.lower() not in core.LOCAL_EXTS:
+            return {"ok": False, "message": "Ese archivo no es de música. Elige un MP3, FLAC, WAV o M4A."}
+        if not p.is_file() or p.stat().st_size == 0:
+            return {"ok": False, "message": "No se encuentra ese archivo (o está vacío)."}
+        t.local_path = str(p)
+        propios.put(key, str(p))
+        self._result = None
+        return {"ok": True, "index": index, "name": p.name}
+
+    def choose_file(self, index: int):
+        """Abre el diálogo para elegir el archivo de audio de una canción y lo usa."""
+        import webview
+
+        tipos = ("Música (*.mp3;*.flac;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.wma)", "Todos los archivos (*.*)")
+        res = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False, file_types=tipos)
+        if not res:
+            return {"ok": False, "cancelled": True, "message": ""}
+        return self.use_file(index, res[0] if isinstance(res, (list, tuple)) else res)
+
     def cache_info(self):
         return {"bytes": cache_size()}
 
@@ -167,7 +221,8 @@ class Api:
                     merged, added = merge_tracks(self._col.tracks, col.tracks)
                     skipped = len(col.tracks) - added
                     col = spotify.Collection(name=self._col.name, kind=self._col.kind, owner=self._col.owner,
-                                             cover_url=self._col.cover_url or col.cover_url, tracks=merged)
+                                             cover_url=self._col.cover_url or col.cover_url, tracks=merged,
+                                             source_id=self._col.source_id)  # misma lista: misma carpeta
                     note = f"Se han añadido {added} canciones" + (
                         f" ({skipped} ya estaban)." if skipped else ".")
                 self._col, self._result = col, None
@@ -221,6 +276,10 @@ class Api:
                 self._emit("track", index=e.index, status=e.status, text=e.text)
             elif e.kind == "progress":
                 self._emit("progress", done=e.done, total=e.total)
+            elif e.kind == "wait":  # YouTube frena: cuenta atrás hasta que se reanudan las descargas
+                self._emit("wait", seconds=round(e.seconds), text=e.text)
+            elif e.kind == "notice":
+                self._emit("notice", text=e.text)
 
         def job():
             try:
@@ -516,8 +575,8 @@ class Api:
         if n and self._result and self._result.discs[n - 1].folder:
             path = self._result.discs[n - 1].folder / f"Carátula - Disco {n}.pdf"
         elif self._col and o.title == self.cover_info()["title"]:  # la carpeta del disco, aunque aún no esté preparado
-            folder = self._result.folder if self._result else \
-                Path(self._settings.output_dir).expanduser() / safe_name(self._col.name, 80)
+            from .core import list_folder
+            folder = self._result.folder if self._result else list_folder(self._col, self._settings)
             path = folder / "Carátula.pdf"
         else:
             nombre = " - ".join(x for x in (o.artist, o.title) if x)

@@ -142,17 +142,74 @@ def explain_download_error(text: str) -> str:
     return "No se pudo descargar de YouTube. Pulsa «Reintentar»."
 
 
-def download_original(match: Match, cache: Path, cookies_browser: str = "") -> Path:
-    """Descarga el mejor audio disponible tal cual (sin recodificar) a la caché.
+# Pausas de yt-dlp entre peticiones y antes de cada descarga (segundos). Moderadas: lo justo para no parecer
+# un robot sin alargar mucho la preparación. Las pruebas las ponen a 0.
+YTDLP_PAUSAS = {"sleep_interval_requests": 0.75, "sleep_interval": 1.0, "max_sleep_interval": 3.0}
 
-    Si YouTube rechaza la descarga, lo vuelve a intentar con otros clientes de YouTube.
-    """
-    for p in cache.glob(f"{match.video_id}.*"):
-        if p.suffix not in (".part", ".ytdl") and p.stat().st_size > 0:
-            return p
+# Navegadores cuya sesión no se pudo leer en esta ejecución: valor → error. Se deja de intentar (cada intento
+# fallido es lento) y la interfaz avisa con sesion_ilegible(). Se limpia al comprobar la sesión con éxito.
+SESION_ILEGIBLE: dict[str, str] = {}
+_NOMBRES = {v: n for v, n, _b, _p in _NAVEGADORES}
+_CHROMIUM = {"operagx", "opera", "edge", "chrome", "brave"}
+AUDIO_EXTS = {".m4a", ".webm", ".opus", ".mp3", ".mp4", ".ogg", ".aac", ".flac", ".wav", ".mka"}
 
+
+def nombre_navegador(valor: str) -> str:
+    return _NOMBRES.get(valor, valor or "el navegador")
+
+
+def mensaje_sesion(valor: str, error: str = "") -> str:
+    """Qué hacer cuando no se puede leer la sesión de un navegador (lo más habitual: está abierto)."""
+    nombre, e = nombre_navegador(valor), (error or "").lower()
+    if "could not find" in e or "no such" in e or "not found" in e or "profile" in e and "not" in e:
+        return (f"No se encuentra la sesión de {nombre} en este PC. Abre {nombre}, entra en youtube.com "
+                "y vuelve a probar, o elige otro navegador.")
+    if valor in _CHROMIUM:
+        return (f"No se puede leer la sesión de {nombre} mientras está abierto. Cierra {nombre} del todo "
+                "y vuelve a probar, o usa Firefox (es el que mejor funciona).")
+    return f"No se pudo leer la sesión de {nombre}. Ciérralo del todo y vuelve a probar."
+
+
+def sesion_ilegible(valor: str) -> str:
+    """Mensaje para el usuario si la sesión de `valor` no se pudo leer en esta ejecución ("" si va bien)."""
+    return mensaje_sesion(valor, SESION_ILEGIBLE[valor]) if valor and valor in SESION_ILEGIBLE else ""
+
+
+def _error_completo(exc: BaseException) -> str:
+    txt = str(exc) or type(exc).__name__
+    ctx = exc.__cause__ or exc.__context__
+    if ctx is not None and str(ctx) and str(ctx) not in txt:
+        txt += f" ({type(ctx).__name__}: {ctx})"
+    return txt
+
+
+def _es_error_sesion(exc: BaseException, text: str) -> bool:
     import yt_dlp
 
+    try:
+        from yt_dlp.cookies import CookieLoadError
+    except ImportError:  # yt-dlp antiguo
+        CookieLoadError = ()
+    if CookieLoadError and isinstance(exc, CookieLoadError):
+        return True
+    return "cookie" in text.lower() and not isinstance(exc, yt_dlp.utils.DownloadError)
+
+
+def es_demasiadas(text: str) -> bool:
+    t = text.lower()
+    return "429" in t or "too many requests" in t
+
+
+def cached_original(video_id: str, cache: Path) -> Path | None:
+    """El original ya descargado (sin restos a medias ni temporales de yt-dlp)."""
+    for p in cache.glob(f"{video_id}.*"):
+        if p.suffix.lower() in AUDIO_EXTS and ".temp" not in p.suffixes and ".part" not in p.suffixes \
+                and p.stat().st_size > 0:
+            return p
+    return None
+
+
+def _ydl_base(cache: Path, cookies_browser: str) -> dict:
     base = {
         "outtmpl": str(cache / "%(id)s.%(ext)s"),
         "quiet": True,
@@ -164,13 +221,30 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
         # Pedir el audio en trozos evita que YouTube frene la descarga a velocidad de reproducción
         "http_chunk_size": 10 * 1024 * 1024,
         "ffmpeg_location": ffmpeg(),
+        **{k: v for k, v in YTDLP_PAUSAS.items() if v},
     }
     deno = find_binary("deno")
     if deno:
         base["js_runtimes"] = {"deno": {"path": deno}}
-    if cookies_browser:
+    if cookies_browser and cookies_browser not in SESION_ILEGIBLE:
         base["cookiesfrombrowser"] = cookie_spec(cookies_browser)
+    return base
 
+
+def download_original(match: Match, cache: Path, cookies_browser: str = "") -> Path:
+    """Descarga el mejor audio disponible tal cual (sin recodificar) a la caché.
+
+    Si YouTube rechaza la descarga (403), lo vuelve a intentar con otros clientes de YouTube. Si dice que
+    van demasiadas seguidas (429), no: cambiar de cliente no lo arregla y solo empeora el bloqueo; quien
+    llama (core) espera y vuelve a probar.
+    """
+    found = cached_original(match.video_id, cache)
+    if found:
+        return found
+
+    import yt_dlp
+
+    base = _ydl_base(cache, cookies_browser)
     last = ""
     for n, clients in enumerate(CLIENT_ATTEMPTS):
         opts = dict(base)
@@ -186,21 +260,72 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
                 path = Path(ydl.prepare_filename(info))
             if path.exists() and path.stat().st_size > 0:
                 return path
-            found = [p for p in cache.glob(f"{match.video_id}.*")
-                     if p.suffix not in (".part", ".ytdl") and p.stat().st_size > 0]
+            found = cached_original(match.video_id, cache)
             if found:
-                return found[0]
+                return found
             last = "yt-dlp no generó ningún archivo de audio"
         except Exception as exc:  # DownloadError, o no se pudo leer la sesión del navegador
-            last = str(exc) or type(exc).__name__
-            if cookies_browser and "cookie" in last.lower() and not isinstance(exc, yt_dlp.utils.DownloadError):
-                base.pop("cookiesfrombrowser", None)  # sesión ilegible (navegador abierto…): se sigue sin ella
+            last = _error_completo(exc)
+            if "cookiesfrombrowser" in base and _es_error_sesion(exc, last):
+                # Sesión ilegible (navegador abierto…): se apunta, se avisa y se sigue sin ella
+                SESION_ILEGIBLE[cookies_browser] = last
+                base.pop("cookiesfrombrowser", None)
                 last = f"No se pudo leer la sesión del navegador: {last}"
+                _clean_partial(cache, match.video_id)
+                continue
             low = last.lower()
             if "unavailable" in low or "private video" in low or "removed" in low:
                 break  # no se arregla cambiando de cliente
+            if es_demasiadas(last):
+                break  # 429: hay que esperar, no insistir
         _clean_partial(cache, match.video_id)
     raise DownloadFailed(explain_download_error(last), detail=last, bloqueo=es_bloqueo(last))
+
+
+# Vídeo corto y estable para comprobar que la sesión del navegador sirve («Me at the zoo»)
+TEST_VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+
+
+def probar_sesion(valor: str) -> dict:
+    """Comprueba que yt-dlp puede leer la sesión de YouTube de `valor` y hace una consulta de prueba.
+
+    Devuelve {ok, message, cookies}. No descarga nada.
+    """
+    if not valor:
+        return {"ok": True, "message": "Sin sesión del navegador: se descarga como invitado.", "cookies": 0}
+    import yt_dlp
+
+    nombre = nombre_navegador(valor)
+    opts = {"quiet": True, "no_warnings": True, "noprogress": True, "skip_download": True,
+            "cookiesfrombrowser": cookie_spec(valor)}
+    deno = find_binary("deno")
+    if deno:
+        opts["js_runtimes"] = {"deno": {"path": deno}}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            jar = ydl.cookiejar
+            yt = [c for c in jar if "youtube.com" in (getattr(c, "domain", "") or "")]
+            if not yt:
+                SESION_ILEGIBLE.pop(valor, None)
+                return {"ok": False, "cookies": 0,
+                        "message": f"{nombre} no tiene abierta la sesión de YouTube. Entra en youtube.com con "
+                                   f"{nombre} (con tu cuenta), ciérralo y vuelve a probar."}
+            try:
+                ydl.extract_info(TEST_VIDEO, download=False)
+            except Exception as exc:
+                text = _error_completo(exc)
+                if _es_error_sesion(exc, text):
+                    raise
+                SESION_ILEGIBLE.pop(valor, None)
+                return {"ok": True, "cookies": len(yt),
+                        "message": f"La sesión de {nombre} se lee bien, pero ahora YouTube no responde: "
+                                   f"{explain_download_error(text)}"}
+    except Exception as exc:
+        text = _error_completo(exc)
+        SESION_ILEGIBLE[valor] = text
+        return {"ok": False, "cookies": 0, "message": mensaje_sesion(valor, text)}
+    SESION_ILEGIBLE.pop(valor, None)
+    return {"ok": True, "cookies": len(yt), "message": f"La sesión de {nombre} funciona. Se usará para descargar."}
 
 
 # --------------------------------------------------------------------------- audio

@@ -1,0 +1,15 @@
+"""Ajustes comunes de las pruebas: sin esperas reales en la cola de descargas."""
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _descargas_sin_esperas(monkeypatch):
+    from listacd import core, downloader
+
+    monkeypatch.setattr(core, "DOWNLOAD_GAP", (0, 0))
+    monkeypatch.setattr(core, "BLOCK_WAITS", [0, 0, 0])
+    monkeypatch.setattr(downloader, "YTDLP_PAUSAS", {k: 0 for k in downloader.YTDLP_PAUSAS})
+    downloader.SESION_ILEGIBLE.clear()
+    yield
+    downloader.SESION_ILEGIBLE.clear()

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from dataclasses import dataclass, field
 
 import requests
@@ -25,7 +26,7 @@ def pasted_name() -> str:
     """Nombre por defecto de una lista pegada. Con fecha y hora para que cada una tenga su carpeta."""
     from datetime import datetime
 
-    return datetime.now().strftime("Mi lista del %d-%m-%Y, %H.%M")
+    return datetime.now().strftime("Mi lista del %d-%m-%Y, %H.%M.%S")
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -47,6 +48,7 @@ class Track:
     cover_url: str = ""
     spotify_id: str = ""
     unknown: bool = False  # pista de un CD de audio sin identificar: no se sabe qué canción es
+    local_path: str = ""  # archivo de audio del usuario («Usar un archivo mío…»): se usa en vez de YouTube
 
     @property
     def artist(self) -> str:
@@ -67,6 +69,9 @@ class Collection:
     truncated: bool = False  # True si se usó el embed y puede faltar algo
     warning: str = ""
     upc: str = ""  # código de barras del álbum (solo con claves de Spotify); sirve para las carátulas
+    # Identifica la lista (no el nombre): su carpeta lleva esta marca para que dos listas con el mismo
+    # nombre no se pisen. Spotify: «spotify:playlist:<id>»; listas pegadas y CD leídos: uno al azar.
+    source_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property
     def duration_s(self) -> float:
@@ -96,6 +101,12 @@ def fetch(url: str, client_id: str = "", client_secret: str = "", progress=None)
     kind, sid = parse_input(url)
     if kind == "tracks":
         return fetch_tracks(sid, client_id, client_secret, progress)
+    col = _fetch_one(kind, sid, client_id, client_secret)
+    col.source_id = f"spotify:{kind}:{sid}"
+    return col
+
+
+def _fetch_one(kind: str, sid: str, client_id: str, client_secret: str) -> Collection:
     if client_id and client_secret:
         try:
             return _fetch_api(kind, sid, client_id, client_secret)

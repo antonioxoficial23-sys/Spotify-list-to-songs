@@ -29,7 +29,7 @@ def default_name() -> str:
     """Nombre con fecha y hora: cada CD leído tiene su propia carpeta (no se pisan entre sí)."""
     from datetime import datetime
 
-    return datetime.now().strftime("CD leído el %d-%m-%Y, %H.%M")
+    return datetime.now().strftime("CD leído el %d-%m-%Y, %H.%M.%S")
 
 
 @dataclass

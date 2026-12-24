@@ -151,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
         def on_event(e):
             if e.kind == "log":
                 print(e.text)
+            elif e.kind == "wait" and e.seconds:
+                print(f"\nYouTube ha frenado las descargas: se reanudan solas en {int(e.seconds)} s.")
             elif e.kind == "progress":
                 print(f"\r{e.done}/{total}", end="", flush=True)
 

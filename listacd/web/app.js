@@ -117,6 +117,7 @@ const PESTAÑAS = ["lista", "discos", "caratula"];
 // tiene; desde otro botón («Imprimir la carátula», «Personalizar») va al título de la vista, sin caja de foco.
 function irA(p, teclado = false) {
   if (p === "discos" && !puedeDiscos()) return;
+  if (window.ANIM && window.ANIM.pestaña) window.ANIM.pestaña(S.pestaña, p);  // cambio de pista (anim/detalles.js)
   S.pestaña = p;
   if (p === "caratula") entrarCaratula();
   render();
@@ -1163,6 +1164,7 @@ function onEvent(e) {
       tell(`No se pudo grabar el CD ${e.disc}`, e.message); break;
   }
   if (window.EXTRAS) window.EXTRAS.evento(e);  // sonidos, logros, bandeja (extras.js)
+  if (window.ANIM && window.ANIM.evento) window.ANIM.evento(e);  // animaciones (anim/*.js)
 }
 // La carátula nueva se «monta» en su caja (anim/final.js), solo si se está mirando la pestaña
 function montarCaja() {

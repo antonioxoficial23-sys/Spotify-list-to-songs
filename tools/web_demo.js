@@ -19,9 +19,15 @@
   const pedido = params.get("estado") || "vacia";
   const EXTRA = { logro: "hecho", logros: "vacia", "año": "vacia", "año-vacio": "primera-vez", cerrar: "grabando", luego: "elegir", programado: "elegir" };
   const ANIM_K = { "anim-grabar": "grabar", "anim-laser": "grabar", "anim-final": "grabar", "anim-caja": "caratula", "anim-confeti": "hecho" };
-  const state = EXTRA[pedido] || ANIM_K[pedido] || pedido;
+  // Animaciones (listacd/web/anim): apagadas en la demo salvo con &anim=1 o en los estados anim-*
+  //   anim-cargar (portadas en espiral, rotulador, dial y tetris), anim-discos (cambio de pista y CD que salen
+  //   de su caja), anim-preparar (ondas enrolladas en el disco, carretera y meta)
+  const ANIMS = { "anim-cargar": "vacia", "anim-discos": "lista", "anim-preparar": "elegir" };
+  window.ANIM_DEMO_APAGADAS = !params.has("anim") && !ANIMS[pedido] && !ANIM_K[pedido];
+  Object.assign(EXTRA, ANIMS, ANIM_K);
+  const state = EXTRA[pedido] || pedido;
   // Lo que la página pide a los extras queda apuntado aquí (tools/probar_ui.js)
-  const ex = window.__ex = { guardado: null, ajustes: { sonidos: true, logros: true, bandeja: true }, titulos: [], segundoPlano: 0, cerrar: 0, programa: { activo: false } };
+  const ex = window.__ex = { guardado: null, ajustes: { sonidos: true, logros: true, bandeja: true, animaciones: true }, titulos: [], segundoPlano: 0, cerrar: 0, programa: { activo: false } };
   const LOGROS = [
     ["primer-cd", "Primer CD", "Grabaste tu primer CD con ListaCD.", "1", 1, 1, "2026-03-02T19:10:00"],
     ["diez-cd", "10 CD grabados", "Ya tienes la guantera bien surtida.", "10", 4, 10, ""],
@@ -246,6 +252,9 @@
         { video_id: "vid3", title: `${t.title} (Live at Wembley)`, channel: t.artist, duration: t.seconds + 40, score: 0.58, current: false,
           aviso: "Este vídeo dura 0:40 más que la canción: puede tener intro o final de videoclip.", revisar: true }] };
     },
+    // Forma de onda (Api.waveform): real para las impares, «sin archivo» para las pares (onda inventada)
+    waveform: async (i, n = 200) => (i % 2 ? { ok: true, picos: Array.from({ length: n }, (_, k) => +(0.25 + 0.75 * Math.abs(Math.sin(k * 0.37 + i) * Math.sin(k * 0.05))).toFixed(3)) }
+      : { ok: false, picos: [] }),
     choose_version: async (i, v) => { window.DEMO_ELEGIDA = [i, v]; return { ok: true, index: i, message: "" }; },
     // extras (listacd/extras_api.py)
     extras_info: async () => ({ ajustes: { ...ex.ajustes }, bandeja: true, años: state === "primera-vez" ? [] : [RESUMEN.año, RESUMEN.año - 1],
@@ -267,7 +276,44 @@
     programa_info: async () => ex.programa,
     programa_cancelar: async () => { ex.programa = { activo: false }; return { ok: true }; },
   } };
+  // Portadas de muestra para las animaciones (degradado con formas, sin derechos de nadie)
+  const portadaDemo = (k) => {
+    const c = document.createElement("canvas"); c.width = c.height = 120;
+    const g = c.getContext("2d"), h = (k * 47) % 360, gr = g.createLinearGradient(0, 0, 120, 120);
+    gr.addColorStop(0, `hsl(${h} 70% 55%)`); gr.addColorStop(1, `hsl(${(h + 60) % 360} 65% 30%)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 120, 120);
+    g.fillStyle = `hsla(${(h + 180) % 360} 80% 70% / .7)`;
+    if (k % 3 === 0) { g.beginPath(); g.arc(60 + (k % 5) * 6, 56, 30, 0, 7); g.fill(); }
+    else if (k % 3 === 1) { for (let y = 10; y < 120; y += 22) g.fillRect(0, y, 120, 9); }
+    else { g.beginPath(); g.moveTo(10, 110); g.lineTo(60, 14); g.lineTo(110, 110); g.fill(); }
+    return c.toDataURL("image/jpeg", 0.8);
+  };
+  window.ANIM_DEMO = async (emit, S) => {
+    const sigue = (sel) => document.querySelector(sel).click();
+    if (pedido === "anim-cargar") {
+      const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
+      await sleep(500);
+      for (let k = 0; k <= url.length; k += 4) { document.getElementById("url").value = url.slice(0, k); await sleep(18); }
+      await sleep(250);
+      tracks = tracks.map((t, k) => ({ ...t, cover: k % 4 === 3 ? "" : portadaDemo(k) }));
+      emit({ type: "loaded", collection: col() });
+    }
+    if (pedido === "anim-discos") { await sleep(700); sigue("#tab-discos"); }
+    if (pedido === "anim-preparar") {
+      await sleep(600);
+      await window.prepare();
+      const items = plan([9, 16, 17]).flatMap((d) => d.items);
+      for (let k = 0; k < items.length; k++) {
+        emit({ type: "track", index: items[k], status: "Lista" });
+        emit({ type: "progress", done: k + 1, total: items.length });
+        await sleep(+(params.get("paso") || 230));
+      }
+      await sleep(600);
+      emit({ type: "job_done", cancelled: false, folder: "", discs: plan([9, 16, 17]), failed: [] });
+    }
+  };
   window.EXTRAS_DEMO = async (emit, S) => {  // lo propio de cada estado de los extras, sobre su estado base
+    if (ANIMS[pedido]) return window.ANIM_DEMO(emit, S);
     const ir = (sel) => document.querySelector(sel).click();
     if (pedido === "logro") emit({ type: "logros", nuevos: [LOGROS[0], LOGROS[3]].map((l) => ({ ...l, desbloqueado: true })) });
     if (pedido === "logros") ir("#ex-hist-logros");

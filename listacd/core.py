@@ -43,6 +43,12 @@ MAX_PATH = 240
 LOCAL_EXTS = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".aif", ".webm"}
 
 
+def _ruta(item) -> dict:
+    """Ruta del archivo ya convertido (la interfaz dibuja su forma de onda con Api.waveform)."""
+    p = getattr(item, "path", None)
+    return {"path": str(p)} if p else {}
+
+
 @dataclass
 class Event:
     kind: str  # "track" | "log" | "progress" | "wait" (pausa por YouTube; seconds=0 al reanudar) | "notice"
@@ -736,7 +742,7 @@ def run_job(
                 t = col.tracks[i - 1]
                 try:
                     items[i] = fut.result()
-                    on_event(Event("track", index=i, status=DONE))
+                    on_event(Event("track", index=i, status=DONE, data=_ruta(items.get(i))))
                 except Cancelled:
                     pass
                 except Exception as exc:
@@ -765,7 +771,7 @@ def run_job(
                     hecho = fut.result()
                     if hecho is not None:  # None = de un álbum: se convierte al final
                         items[i] = hecho
-                        on_event(Event("track", index=i, status=DONE))
+                        on_event(Event("track", index=i, status=DONE, data=_ruta(items.get(i))))
                 except Cancelled:
                     pass
                 except (DownloadFailed, SearchFailed) as exc:
@@ -799,7 +805,7 @@ def run_job(
                 hecho = process(i, t)
                 if hecho is not None:
                     items[i] = hecho
-                    on_event(Event("track", index=i, status=DONE))
+                    on_event(Event("track", index=i, status=DONE, data=_ruta(items.get(i))))
             except Cancelled:
                 break
             except Exception as exc:

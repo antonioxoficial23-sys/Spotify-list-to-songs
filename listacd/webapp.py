@@ -260,7 +260,7 @@ class Api(ExtrasMixin):
             "warning": warning, "note": note, "duplicados": duplicados.analizar(col.tracks),
             "tracks": [{"title": t.title, "artist": t.artist, "seconds": round(t.duration_s),
                         "unknown": t.unknown, "local": Path(t.local_path).name if t.local_path else "",
-                        "origen": t.origen}
+                        "origen": t.origen, "cover": t.cover_url}
                        for t in col.tracks],
             "origenes": list(dict.fromkeys(t.origen for t in col.tracks if t.origen))})
 
@@ -618,11 +618,14 @@ class Api(ExtrasMixin):
         self._burned = {d.number for d in frozen}
         if not frozen:
             self._trabajo = uuid.uuid4().hex[:12]  # agrupa en el historial los discos de este trabajo
+        self._rutas_onda = {}
         include = {i for i in range(1, len(col.tracks) + 1) if i not in set(excluded or [])}
         orden, fijas = self._orden(order), _fijas(fijas)
 
         def on_event(e):
             if e.kind == "track":
+                if e.data.get("path"):
+                    self._rutas_onda[e.index] = e.data["path"]
                 self._emit("track", index=e.index, status=e.status, text=e.text)
             elif e.kind == "progress":
                 self._emit("progress", done=e.done, total=e.total)
@@ -1061,6 +1064,43 @@ class Api(ExtrasMixin):
                 if it.index == index and Path(it.path).is_file():
                     return it
         return None
+
+    def waveform(self, index, picos=200):
+        """Forma de onda del archivo YA convertido para la animación de «Preparando»: ~200 picos (0–1).
+
+        Decodifica con ffmpeg a 8 kHz mono (rápido) y toma el máximo de cada tramo. Sin archivo: lista vacía
+        (la interfaz dibuja entonces una onda inventada, siempre la misma para cada canción).
+        """
+        import array
+        import subprocess
+
+        from .config import NO_WINDOW
+
+        try:
+            index, picos = int(index), max(16, min(1000, int(picos or 200)))
+        except (TypeError, ValueError):
+            return {"ok": False, "picos": []}
+        it = self._item(index)
+        ruta = Path(it.path) if it else Path(getattr(self, "_rutas_onda", {}).get(index, "") or ".")
+        if not ruta.is_file():
+            return {"ok": False, "picos": []}
+        try:
+            r = subprocess.run([downloader.ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", str(ruta),
+                                "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"],
+                               capture_output=True, timeout=60, **NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            return {"ok": False, "picos": []}
+        muestras = array.array("h")
+        muestras.frombytes(r.stdout[: len(r.stdout) // 2 * 2])
+        if r.returncode != 0 or len(muestras) < picos:
+            return {"ok": False, "picos": []}
+        paso = len(muestras) / picos
+        out = []
+        for k in range(picos):
+            tramo = muestras[int(k * paso): max(int(k * paso) + 1, int((k + 1) * paso))]
+            out.append(max(abs(min(tramo)), abs(max(tramo))) / 32768)
+        tope = max(out) or 1.0
+        return {"ok": True, "picos": [round(v / tope, 3) for v in out]}
 
     def preview(self, index, start=0, seconds=20):
         """▶ Escuchar: un trozo del archivo YA convertido (lo que irá al CD) como data URL de MP3 ligero.

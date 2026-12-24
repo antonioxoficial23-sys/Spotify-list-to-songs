@@ -291,8 +291,11 @@ caso("Si no se prepara ninguna canción no dice «todos grabados» y deja reinte
     && !/todos los CD están grabados|listos para el coche/i.test(document.body.innerText)
     && /ninguna canción/.test(document.getElementById("h-nada").textContent));
   await p.evaluate(() => { window.__reint = 0; S.api.start = async () => { window.__reint++; return true; }; });
-  await p.click("#reintentar"); await sleep(150);
-  return ok && (await p.evaluate(() => window.__reint === 1 && document.getElementById("v-discos").dataset.estado === "preparando"));
+  // la acción principal está en el pie, como en los demás pasos
+  const pie = await p.evaluate(() => document.getElementById("reintentar-pie").offsetParent !== null
+    && document.getElementById("reintentar-pie").classList.contains("primario") && document.getElementById("reintentar").hidden);
+  await p.click("#reintentar-pie"); await sleep(150);
+  return ok && pie && (await p.evaluate(() => window.__reint === 1 && document.getElementById("v-discos").dataset.estado === "preparando"));
 });
 caso("YouTube pide esperar: cuenta atrás y «Esperando a YouTube» en vez de «Falló»", "preparando", async (p) => {
   await sleep(200);
@@ -451,6 +454,15 @@ caso("«Hazme los CD»: orden para conducir, volumen igualado, sin CD casi vací
   return p.evaluate(() => !!window.__start && S.pestaña === "discos" && S.busy && S.normalize && LISTAS.ordenActivo === "conducir"
     && !S.discos.some((d) => discoCorto(d)) && Object.keys(window.__start.fijas).length > 0
     && Math.abs(S.discos[0].seconds - S.discos[S.discos.length - 1].seconds) < 8 * 60);
+});
+
+caso("Éxito con una canción que falta: dice cuál y deja buscarla otra vez sin tocar los grabados", "hecho", async (p) => {
+  await sleep(400);
+  await p.evaluate(() => { window.__start = null; S.api.start = async (ex, o, f, burned) => { window.__start = burned; return true; }; });
+  const r = await p.evaluate(() => ({ ver: !document.getElementById("exito-falta").hidden, t: document.getElementById("exito-falta-t").textContent,
+    pie: document.querySelector('#v-discos .pie[data-paso="hecho"]').offsetParent !== null }));
+  await p.click("#exito-reintentar"); await sleep(200);
+  return r.ver && /^Falta «.+», que no se pudo preparar\.$/.test(r.t) && r.pie && (await p.evaluate(() => Array.isArray(window.__start) && window.__start.length === 2));
 });
 
 // ------------------------------------------------------------ listas inteligentes

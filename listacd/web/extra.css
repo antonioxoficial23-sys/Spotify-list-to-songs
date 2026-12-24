@@ -554,4 +554,8 @@ h1{font-family:var(--f-titulo)}
 }
 
 /* Con la galería de estilos, la delantera se elige solo ahí (sin un segundo carrusel debajo) */
-#v-caratula:has(#cov-estilos:not([hidden])) #cov-front .flechas{visibility:hidden}
+#v-caratula:has(#cov-estilos:not([hidden])) #cov-front .flechas{visibility:hidden}/* «Nada» y «hecho» también tienen pie (la misma rejilla que los demás pasos) */
+#v-discos[data-estado=nada] .pie[data-paso~=nada],#v-discos[data-estado=hecho] .pie[data-paso~=hecho]{display:flex}
+#v-discos .exito-falta{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 10px;margin:14px auto 0;padding:8px 14px;
+  border:1px solid var(--aviso-linea);border-radius:var(--r-m);background:var(--aviso-fondo);color:var(--aviso-hondo);font-size:14px;width:fit-content;max-width:100%}
+#v-discos .exito-falta .btn.enlace{color:var(--aviso-hondo);font-weight:600}

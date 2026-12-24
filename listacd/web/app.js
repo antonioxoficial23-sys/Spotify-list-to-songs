@@ -606,8 +606,10 @@ function renderFaltan(est) {
   const grab = S.discos.filter((d) => S.burned.has(d.number)).map((d) => `CD ${d.number}`);
   if (grab.length) $("faltan").textContent += ` ${grab.length === 1 ? `El ${grab[0]} ya está grabado y no se tocará` : `Los ${grab.join(" y ")} ya están grabados y no se tocarán`}: lo que recuperes irá a los CD sin grabar o a uno nuevo.`;
   $("reintentar").textContent = nf === 1 ? "Reintentar" : `Reintentar las ${nf}`;
-  $("reintentar").className = est === "nada" ? "btn primario grande" : "btn";
-  $("reintentar").disabled = S.busy;
+  $("reintentar").className = "btn";
+  $("reintentar").hidden = est === "nada";  // en «nada» la acción principal va en el pie
+  $("reintentar").disabled = $("reintentar-pie").disabled = S.busy;
+  $("reintentar-pie").textContent = $("reintentar").textContent;
 }
 // Todos los CD grabados: el momento de éxito
 function renderHecho() {
@@ -618,7 +620,15 @@ function renderHecho() {
     + (portada ? `<span class="exito-caja"><img src="${esc(portada)}" alt=""></span>` : "")
     + `<span class="exito-ok">${TICK16}</span>`;
   $("h-hecho").textContent = n === 1 ? "Tu CD está listo para el coche" : `Tus ${n} CD están listos para el coche`;
-  $("exito-sub").textContent = `${S.col.name}: ${canc(nc)}, ${largo(seg)}${S.failed.length === 1 ? ". Falta 1 canción que no se pudo preparar" : S.failed.length ? `. Faltan ${S.failed.length} canciones que no se pudieron preparar` : ""}.`;
+  $("exito-sub").textContent = `${S.col.name}: ${canc(nc)}, ${largo(seg)}.`;
+  const nf = S.failed.length;
+  $("exito-falta").hidden = !nf;
+  if (nf) {
+    const t = pista(S.failed[0]);
+    $("exito-falta-t").textContent = nf === 1 ? `Falta «${t ? t.title : "1 canción"}», que no se pudo preparar.` : `Faltan ${nf} canciones que no se pudieron preparar.`;
+    $("exito-reintentar").textContent = nf === 1 ? "Buscarla otra vez" : "Buscarlas otra vez";
+    $("exito-reintentar").disabled = S.busy;
+  }
   $("exito-copia").innerHTML = `¿Necesitas otra copia? ${S.discos.map((d) =>
     `<button type="button" class="btn sm" data-grabar="${d.number}" ${S.busy || !S.drives.length ? "disabled" : ""}>Grabar otra del CD ${d.number}</button>`).join(" ")}`;
 }
@@ -635,6 +645,10 @@ function enlazarDiscos() {
   });
   $("prepare").addEventListener("click", prepare);
   $("reintentar").addEventListener("click", () => prepare(true));
+  $("reintentar-pie").addEventListener("click", () => prepare(true));
+  // Lo recuperado va a un CD nuevo: los grabados no se tocan
+  $("exito-reintentar").addEventListener("click", () => prepare(true));
+  $("exito-otra").addEventListener("click", () => { irA("lista"); $("url").select(); $("url").focus(); });
   $("usar-nav").addEventListener("click", async () => {
     const c = S.api.check_browser ? await S.api.check_browser($("nav").value) : { ok: true };
     if (!c.ok) return tell("No se puede usar esa sesión", c.message);

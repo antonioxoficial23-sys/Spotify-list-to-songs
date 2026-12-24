@@ -251,6 +251,8 @@
           <button type="button" class="btn primario heroe" id="exito-caratula">Imprimir la carátula</button>
           <button type="button" class="btn" id="exito-carpeta">Abrir la carpeta de los discos</button>
         </div>
+        <p class="exito-falta" id="exito-falta" role="status" hidden><span id="exito-falta-t"></span>
+          <button type="button" class="btn enlace" id="exito-reintentar">Buscarla otra vez</button></p>
         <p class="exito-copia" id="exito-copia"></p>
       </section>
     </div>
@@ -298,6 +300,14 @@
   <footer class="pie" data-paso="preparando">
     <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-prep"></span></p>
     <button type="button" class="btn" id="cancel">Cancelar</button>
+  </footer>
+  <footer class="pie" data-paso="nada">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span>Lo que ya se descargó no se pierde: se reintenta solo lo que falta.</span></p>
+    <button type="button" class="btn primario grande" id="reintentar-pie">Reintentar</button>
+  </footer>
+  <footer class="pie" data-paso="hecho">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span>Mete los CD en el coche. ¿Otra lista para el viaje de vuelta?</span></p>
+    <button type="button" class="btn grande" id="exito-otra">Hacer otra lista</button>
   </footer>
   <footer class="pie" data-paso="grabar">
     <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-grab"></span></p>

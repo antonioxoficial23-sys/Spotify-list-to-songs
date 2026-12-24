@@ -125,7 +125,8 @@ function irA(p, teclado = false) {
 }
 function enfocarVista(p) {
   const v = $(`v-${p}`), h = [...v.querySelectorAll("h1")].find((x) => x.offsetParent !== null && !x.isContentEditable);
-  const destino = h || v;
+  // La carátula cambia de estado sola (buscando → lista): su zona principal es un destino estable
+  const destino = p === "caratula" ? v.querySelector(".cov-cuerpo") : h || v;
   if (!destino.hasAttribute("tabindex")) destino.tabIndex = -1;
   destino.focus({ preventScroll: true });
 }

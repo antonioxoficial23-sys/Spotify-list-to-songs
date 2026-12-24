@@ -44,11 +44,12 @@ caso("Carátula: con un álbum cargado se rellena y busca sola", "caratula", asy
   return p.evaluate(() => document.getElementById("cov-artist").value === "Queen" && S.cov.estado === "lista"
     && !document.getElementById("cov-pdf").disabled && document.getElementById("cov-avisos").children.length === 1);
 });
-caso("Carátula: las flechas cambian de versión sin perder el foco", "caratula", async (p) => {
+caso("Carátula: la delantera se elige solo en la galería (sin carrusel doble), con flechas y sin perder el foco", "caratula", async (p) => {
   await sleep(500);
-  await p.focus("#cov-front-next"); await p.keyboard.press("Enter"); await sleep(100);
-  return p.evaluate(() => S.cov.fi === 1 && document.getElementById("cov-front-n").textContent.startsWith("2 de 2")
-    && document.activeElement.id === "cov-front-prev" && /borrosa/.test(document.getElementById("cov-front-src").textContent));
+  const sinCarrusel = await p.evaluate(() => !document.querySelector("#cov-front .flechas").checkVisibility({ visibilityProperty: true }));
+  await p.focus('#cov-estilos [data-fi="0"]'); await p.keyboard.press("ArrowRight"); await sleep(100);
+  return sinCarrusel && (await p.evaluate(() => S.cov.fi === 1 && document.getElementById("cov-front-n").textContent.startsWith("2 de 2")
+    && document.activeElement.dataset.fi === "1" && /borrosa/.test(document.getElementById("cov-front-src").textContent)));
 });
 caso("Carátula: sin lista no busca vacío y deja buscar a mano", "caratula-vacia", async (p) => {
   await sleep(200);
@@ -491,6 +492,15 @@ caso("Logros: la portada y la vitrina dan la misma cifra, sin número inventado 
   const m = t.match(/(\d+) de (\d+)/);
   const vitrina = await p.evaluate(() => document.querySelector("dialog[open]").textContent);
   return !/de 20\b/.test(t0 + t) && !!m && new RegExp(`${m[1]} de ${m[2]}`).test(vitrina);
+});
+
+caso("Entrar en «3. Carátula» desde otro botón no deja caja de foco en la pestaña", "hecho", async (p) => {
+  await sleep(400);
+  await p.click("#exito-caratula"); await sleep(400);
+  return p.evaluate(() => {
+    const a = document.activeElement;
+    return S.pestaña === "caratula" && a.id !== "tab-caratula" && a.closest("#v-caratula") !== null && getComputedStyle(a).outlineStyle === "none";
+  });
 });
 
 // ------------------------------------------------------------ listas inteligentes

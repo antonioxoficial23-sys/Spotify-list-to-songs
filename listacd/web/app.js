@@ -103,7 +103,8 @@ const enDuda = (i) => dudas().find((d) => d.versiones.includes(i));
 const pendientes = () => dudas().filter((d) => !S.decision.has(d.id));
 
 async function replan() {
-  S.discos = S.col ? await S.api.plan(excluidas()) : [];
+  S.discos = S.col ? await S.api.plan(excluidas(), LISTAS.orden, LISTAS.fijas) : [];
+  listasNormaliza();
   render();
 }
 // Cualquier cambio en la lista deshace lo preparado
@@ -163,7 +164,9 @@ function renderLista() {
   for (const id of ["load", "add", "paste"]) $(id).disabled = S.busy || !!S.cargando;
   $("read-disc").hidden = !S.canBurn; $("read-disc").disabled = S.busy || !!S.cargando;
   $("read-disc").lastChild.textContent = S.cargando === "read" ? "Leyendo el CD…" : "Leer un CD";
+  renderPortapapeles();
   if (est !== "lista") return;
+  renderListas();
 
   const fuera = new Set(excluidas()), col = S.col;
   const marcadas = col.tracks.map((_, k) => k + 1).filter((i) => !fuera.has(i));
@@ -210,11 +213,12 @@ function renderFilas(fuera) {
     for (const i of g.items) {
       const t = pista(i), on = !fuera.has(i), d = enDuda(i);
       const fija = t.unknown || (d && S.decision.has(d.id) && S.decision.get(d.id) !== "todas");
-      html += `<tr class="${on ? "" : "off"} ${d ? "duda" : ""}" id="t${i}">
+      const x = filaExtra(i);
+      html += `<tr class="${on ? "" : "off"} ${d ? "duda" : ""}" id="t${i}" ${x.attrs}>
         <td class="c-chk"><input class="chk" type="checkbox" data-i="${i}" ${on ? "checked" : ""} ${S.busy || fija ? "disabled" : ""}
           aria-label="Grabar ${esc(t.title)}"></td>
         <td class="c-n num">${i}</td>
-        <td class="c-tit"><span>${esc(t.title)}</span>${d ? '<span class="et">Duda</span>' : ""}${t.unknown ? '<span class="unk">Sin identificar</span>' : ""}</td>
+        <td class="c-tit">${x.origen}<span>${esc(t.title)}</span>${d ? '<span class="et">Duda</span>' : ""}${t.unknown ? '<span class="unk">Sin identificar</span>' : ""}</td>
         <td>${esc(t.artist)}</td>
         <td class="c-dur num">${fmt(t.seconds)}</td></tr>`;
     }
@@ -371,6 +375,7 @@ function renderDiscos() {
     <span><b>${t.nombre}${id === "audio" ? '<span class="rec">Recomendado</span>' : ""}</b><span>${t.ayuda}</span></span></label>`).join("");
   $("normalize").checked = S.normalize; $("normalize").disabled = S.busy; $("vol-e").textContent = S.normalize ? "Sí" : "No";
   $("d-cds").innerHTML = S.discos.map(tarjetaCD).join("");
+  renderMover();
   const seg = S.discos.reduce((a, d) => a + d.seconds, 0);
   $("total").textContent = `${canc(nCanc)}, ${largo(seg)}, en ${n} ${S.mode === "mp3" ? "CD MP3" : "CD de audio"}.`;
   $("pie-elegir").innerHTML = `<strong>Después:</strong> se buscan y preparan las ${nCanc} canciones. Tarda unos minutos.`;
@@ -725,7 +730,8 @@ function errorCarga(msg) {
 }
 async function load(ev, append = false, confirmado = false) {
   ev && ev.preventDefault();
-  const url = $("url").value.trim();
+  const escrito = $("url").value.trim();
+  const url = S.pegadoRaw && S.pegadoRaw.replace(/[\r\n]+/g, "") === escrito.replace(/[\r\n]+/g, "") ? S.pegadoRaw : escrito;
   if (S.busy || S.cargando) return;
   if (!url) { $("url").focus(); return; }
   if (S.col && !append && !confirmado && !(await ask("¿Cambiar de lista?", `Se perderán los cambios en «${S.col.name}».`, "Cambiar de lista"))) return;
@@ -738,11 +744,14 @@ async function load(ev, append = false, confirmado = false) {
   if (!r.ok) errorCarga(r.error);
 }
 // Algo pegado: sin lista, se carga; con lista, se pregunta si añadirlo o empezar otra
+// ¿Es algo que se puede cargar? Enlaces de Spotify o YouTube Music, o canciones escritas «Artista - Canción»
+const cargable = (t) => /spotify|music\.youtube|youtube\.com\/(playlist|browse)/i.test(t) || /\S\s[-–—]\s\S/.test(t);
 async function pegado(t) {
+  S.pegadoRaw = t.trim();  // con sus saltos de línea (el campo los quita): una canción por línea
   $("url").value = t.trim();
   if (S.busy || S.cargando) return;
   if (!S.col) return load();
-  const varias = (t.match(/track[/:]/g) || []).length > 1;
+  const varias = (t.match(/track[/:]/g) || []).length > 1 || /\n/.test(t.trim());
   const añadir = await ask(varias ? "Canciones pegadas" : "Enlace pegado",
     `¿Las añades a «${S.col.name}» o empiezas una lista nueva?`, "Añadir a esta lista", "Empezar una nueva");
   if (añadir) return load(null, true);
@@ -758,7 +767,7 @@ async function readDisc(paraCaratula = false) {
 }
 async function prepare() {
   const fuera = excluidas();
-  if (!(await S.api.start(fuera))) return;
+  if (!(await S.api.start(fuera, LISTAS.orden, LISTAS.fijas))) return;
   S.busy = true; S.prepared = false; S.status = {}; S.errors = {}; S.failed = []; S.burned.clear(); S.esperaHasta = 0;
   S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - fuera.length;
   S.avisoPrep = ""; S.esperaTxt = ""; renderEspera();
@@ -928,6 +937,7 @@ function onEvent(e) {
       S.prepared = false; S.burned.clear();
       if (nuevaLista) { S.desmarcadas.clear(); S.decision.clear(); S.recuperadas.clear(); S.dudaAbierta = null; }
       else $("url").value = "";
+      if (nuevaLista) listasNueva(S.col.tracks.length); else listasAñadidas(S.col.tracks.length);
       // Al añadir, las decisiones de dudas que ya no existen se olvidan
       const ids = new Set(dudas().map((d) => d.id));
       for (const k of [...S.decision.keys()]) if (!ids.has(k)) S.decision.delete(k);
@@ -1036,14 +1046,14 @@ async function start() {
   // Ctrl+V en el campo hace lo mismo que «Pegar» (y conserva los saltos de línea de las canciones copiadas)
   $("url").addEventListener("paste", (ev) => {
     const t = ev.clipboardData && ev.clipboardData.getData("text");
-    if (!t || !/spotify/i.test(t) || S.busy || S.cargando) return;
+    if (!t || !cargable(t) || S.busy || S.cargando) return;
     ev.preventDefault(); pegado(t);
   });
   // Ctrl+V en cualquier sitio de «1. Lista» (fuera de un campo) también pega el enlace
   document.addEventListener("paste", (ev) => {
     if (S.pestaña !== "lista" || ev.target.closest("input, textarea, [contenteditable=plaintext-only], [contenteditable=true], dialog")) return;
     const t = ev.clipboardData && ev.clipboardData.getData("text");
-    if (!t || !/spotify/i.test(t) || S.busy || S.cargando) return;
+    if (!t || !cargable(t) || S.busy || S.cargando) return;
     ev.preventDefault(); pegado(t);
   });
   // Ctrl+1/2/3: pestañas; «?»: atajos
@@ -1063,13 +1073,13 @@ async function start() {
     const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
     irA(libres[(k + paso + libres.length) % libres.length]);
   });
-  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez();
+  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarListas();
   $("open-settings").addEventListener("click", openSettings);
   $("s-pick").addEventListener("click", async () => { const p = await S.api.choose_folder(); if (p) $("s-out").value = p; });
   $("s-dash").addEventListener("click", () => S.api.open_url("https://developer.spotify.com/dashboard"));
   $("s-discogs-web").addEventListener("click", () => S.api.open_url("https://www.discogs.com/settings/developers"));
   $("s-clear").addEventListener("click", async () => { const r = await S.api.clear_cache(); if (r.ok) showCache(r.bytes); });
-  render(); pump(); cargarHistorial();
+  render(); pump(); cargarHistorial(); mirarPortapapeles();
   if (S.canBurn) loadDrives();
   if (window.LISTACD_DEMO) window.LISTACD_DEMO(onEvent, S, render);
 }

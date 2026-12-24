@@ -737,3 +737,73 @@ h1{font-family:var(--f-titulo)}
 .dlg .casilla{display:flex;align-items:center;gap:8px;min-height:24px;font-size:14px;font-weight:600;margin:6px 0 0}
 .dlg .casilla input{width:18px;height:18px;margin:0;accent-color:var(--acento)}
 .dlg .fila #s-cookies-r{margin:0}
+
+/* ---------- Listas inteligentes (listas.js) ---------- */
+/* ¿Cargar la lista copiada? */
+#v-lista .tarjeta.porta{display:flex;align-items:center;gap:14px;margin-bottom:14px;padding:14px 18px;border:2px solid var(--acento);background:var(--acento-suave)}
+#v-lista .tarjeta.porta p{flex:1;margin:0;font-size:15px;font-weight:600}
+#v-lista .tarjeta.porta .cdr.mini{width:40px;height:40px;flex:none}
+/* Barra de orden */
+#v-lista .orden-barra{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 20px 10px 0}
+#v-lista .orden-t{font-weight:600;font-size:13px;color:var(--texto-2)}
+#v-lista .orden-ayuda{font-size:12.5px;color:var(--texto-3);margin-left:4px}
+#v-lista .btn:disabled{color:var(--tab-off);border-style:dashed;background:var(--superficie);cursor:default}
+#v-lista .orden-nota{margin:-4px 20px 10px 0;padding:6px 10px;border-left:3px solid var(--acento);background:var(--acento-suave);font-size:13px;color:var(--texto)}
+/* Origen de cada canción (al mezclar listas): color y texto */
+#v-lista .origenes{display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none;margin:0 0 0 auto;padding:0;font-size:12.5px;color:var(--texto-2)}
+#v-lista .origenes li{display:flex;align-items:center;gap:5px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-lista .origenes i,#v-lista .origen i{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;background:var(--oc)}
+#v-lista .origen{display:inline-flex;margin-right:7px;vertical-align:0}
+#v-lista .o0{--oc:#0E6470} #v-lista .o1{--oc:#B4501E} #v-lista .o2{--oc:#3B2F5C}
+#v-lista .o3{--oc:#7A5200} #v-lista .o4{--oc:#1F6F3A} #v-lista .o5{--oc:#9B2D5A}
+#v-lista .origenes .o5 i,#v-lista .origen.o5 i{border-radius:2px} /* también por forma: */
+#v-lista .origenes .o1 i,#v-lista .origen.o1 i{border-radius:2px;transform:rotate(45deg) scale(.85)}
+#v-lista .origenes .o2 i,#v-lista .origen.o2 i{border-radius:0}
+/* Arrastrar filas */
+#v-lista tbody tr[draggable=true]{cursor:grab}
+#v-lista tbody tr.arrastrada td{opacity:.45}
+#v-lista tbody tr.soltar-antes td{box-shadow:inset 0 3px 0 var(--acento)}
+#v-lista tbody tr.soltar-despues td{box-shadow:inset 0 -3px 0 var(--acento)}
+/* Panel: rellenar el hueco y modo viaje (div.sec para no alterar el orden de las section) */
+#v-lista .panel div.sec{order:4;margin-top:16px;padding-top:16px;border-top:1px solid var(--linea)}
+#v-lista .panel h2#rell-t{margin:0 0 4px;font-size:15px}
+#v-lista .sec-rellenar{background:none}
+#v-lista .sec-rellenar .ayuda.mal,#v-lista #rell-cuenta.mal{color:#A4262C}
+#v-lista .rell-lista{list-style:none;margin:8px 0;padding:0;max-height:260px;overflow:auto;border:1px solid var(--linea);border-radius:var(--r-m);background:var(--superficie)}
+#v-lista .rell-lista li+li{border-top:1px solid var(--linea)}
+#v-lista .rell-lista .casilla{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:9px;min-height:40px;padding:4px 10px;cursor:pointer}
+#v-lista .rell-lista .casilla:hover{background:var(--hundido)}
+#v-lista .rell-lista .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+#v-lista .rell-lista .t em{display:block;font-style:normal;color:var(--texto-2);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+#v-lista .rell-lista .d{font-size:12.5px;color:var(--texto-2)}
+#v-lista .rell-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#v-lista .rell-pie p{flex-basis:100%;margin:0;font-size:13px}
+#v-lista .viaje-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;margin:8px 0}
+#v-lista .viaje-form label{grid-column:1/-1;font-size:13px;font-weight:600}
+#v-lista .viaje-form .campo{height:34px;padding:0 10px;border:1px solid var(--borde);border-radius:var(--r-m);font:inherit;min-width:0}
+#v-lista .viaje-otros{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+#v-lista .viaje-r{margin:10px 0 0;font-size:13.5px}
+#v-lista .viaje-r:empty{display:none}
+#v-lista .viaje-r.mal{color:#A4262C}
+#v-lista #viaje summary{font-size:14.5px}
+/* 2. Discos: cambiar canciones de CD */
+#v-discos .mover{margin-top:14px;border:1px solid var(--linea);border-radius:var(--r-l);background:var(--superficie)}
+#v-discos .mover summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 14px;font-weight:600;font-size:14px}
+#v-discos .mover summary::-webkit-details-marker{display:none}
+#v-discos .mover summary svg{width:14px;height:14px;stroke:var(--texto-2);fill:none;stroke-width:2;transition:transform .15s}
+#v-discos .mover[open] summary svg{transform:rotate(90deg)}
+#v-discos .mover summary:hover{background:var(--hundido)}
+#v-discos .mover .ayuda{margin:0 14px 8px;color:var(--texto-2);font-size:13px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#v-discos .mover .ayuda:empty{display:none}
+#v-discos .mover .btn{height:28px;padding:0 10px;border-radius:var(--r-m);border:1px solid var(--borde);background:var(--superficie);cursor:pointer;font:inherit;font-size:13px;color:var(--texto)}
+#v-discos .mover .btn:hover{background:var(--hundido)}
+#v-discos .mover-l{max-height:340px;overflow:auto;padding:0 14px 12px}
+#v-discos .m-cd h3{position:sticky;top:0;z-index:1;margin:8px 0 0;padding:6px 0;background:var(--superficie);font-size:13.5px;border-bottom:1px solid var(--linea-fuerte)}
+#v-discos .m-cd h3 span{font-weight:400;color:var(--texto-2);margin-left:6px}
+#v-discos .m-cd ol{list-style:none;margin:0;padding:0}
+#v-discos .m-cd li{display:grid;grid-template-columns:minmax(0,1fr) 48px 170px;align-items:center;gap:10px;min-height:38px;border-bottom:1px solid var(--linea)}
+#v-discos .m-cd .t{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13.5px}
+#v-discos .m-cd .t em{font-style:normal;color:var(--texto-2);margin-left:8px;font-size:12.5px}
+#v-discos .m-cd .d{text-align:right;font-size:12.5px;color:var(--texto-2)}
+#v-discos .m-cd select{height:30px;border:1px solid var(--borde);border-radius:var(--r-m);font:inherit;font-size:13px;padding:0 6px;background:var(--superficie);color:var(--texto);min-width:0}
+#v-discos .m-cd select:hover{border-color:var(--acento)}

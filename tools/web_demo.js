@@ -3,7 +3,10 @@
 //          elegir, preparando (con YouTube pidiendo esperar), grabar, grabando, sin-grabadora, hecho (todos grabados),
 //          nada (no se preparó ninguna canción), pelicula,
 //          caratula (álbum cargado), caratula-vacia (búsqueda a mano), caratula-error,
-//          esperando (preparando con YouTube frenando: cuenta atrás y aviso de la sesión del navegador)
+//          esperando (preparando con YouTube frenando: cuenta atrás y aviso de la sesión del navegador),
+//          portapapeles (vacía con un enlace copiado), mezcla (dos listas mezcladas, con su origen),
+//          viaje (modo viaje de 1 h 30 aplicado), rellenar (canciones parecidas para el último CD),
+//          mover (2. Discos con «Cambiar canciones de CD» abierto)
 // Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
 (() => {
   const state = new URLSearchParams(location.search).get("estado") || "vacia";
@@ -22,10 +25,23 @@
   const SIN_DUP = { quitadas: [], dudas: [] };
   let tracks = SONGS.map(([title, artist, seconds]) => ({ title, artist, seconds, unknown: false }));
   let mode = "audio";
-  const plan = (ex) => {
+  const cabe = (d, t) => (mode === "audio" ? d.seconds + 2 * d.items.length + t.seconds <= 4770 : d.size + t.seconds * 40000 <= 716800000);
+  const ordenDe = (order) => { const o = (order || []).filter((i) => i >= 1 && i <= tracks.length); return [...o, ...tracks.map((_, k) => k + 1).filter((i) => !o.includes(i))]; };
+  const plan = (ex, order, fijas) => {
+    const o = ordenDe(order).filter((i) => !ex.includes(i));
+    if (fijas && Object.keys(fijas).length) {  // como cd.plan con fijas (simplificado)
+      const discs = []; const nuevo = (n) => { while (discs.length < n) discs.push({ number: discs.length + 1, items: [], seconds: 0, size: 0 }); return discs[n - 1]; };
+      const poner = (d, i) => { d.items.push(i); d.seconds += tracks[i - 1].seconds; d.size += tracks[i - 1].seconds * 40000; };
+      o.forEach((i) => { if (fijas[i]) poner(nuevo(fijas[i]), i); });
+      let ptr = 1;
+      o.forEach((i) => { if (fijas[i]) return; while (!cabe(nuevo(ptr), tracks[i - 1]) && nuevo(ptr).items.length) ptr++; poner(nuevo(ptr), i); });
+      const out = discs.filter((d) => d.items.length);
+      out.forEach((d, k) => { d.number = k + 1; d.items.sort((a, b) => o.indexOf(a) - o.indexOf(b)); });
+      return out;
+    }
     const discs = []; let cur = null, used = 0;
-    tracks.forEach((t, k) => {
-      const i = k + 1; if (ex.includes(i)) return;
+    o.forEach((i) => {
+      const t = tracks[i - 1];
       const cost = t.seconds + (cur && cur.items.length ? 2 : 0);
       const capOk = mode === "audio" ? used + cost <= 4770 : used + t.seconds * 40000 <= 716800000;
       if (!cur || !capOk) { cur = { number: discs.length + 1, items: [], seconds: 0, size: 0 }; discs.push(cur); used = 0; }
@@ -61,7 +77,7 @@
     choose_file: async (i) => ({ ok: true, index: i, name: "Mi copia.mp3" }),
     use_file: async (i, p) => ({ ok: true, index: i, name: p ? p.split(/[\\/]/).pop() : "" }),
     init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0, coverWeb: true } }),
-    poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
+    poll: async () => [], plan: async (ex, order, fijas) => plan(ex, order, fijas), set_options: async (m) => { mode = m; return true; },
     load: async () => (state === "error" ? { ok: false, error: "Esa lista es privada o ya no existe. En Spotify, ábrela y comprueba que es pública (⋯, Hacer pública)." } : { ok: true }),
     history_list: async () => (state === "primera-vez" ? [] : [
       { id: 4, name: "Verano 2024", fecha: new Date(Date.now() - 2 * 864e5).toISOString(), mode: "audio", tracks: 17, seconds: 4690 },
@@ -97,6 +113,59 @@
     cover_google: async () => {},
     cover_pdf: async () => ({ ok: true, path: "C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátulas\\Carátula.pdf",
       message: "Guardado en C:\\Users\\Antonio\\Music\\ListaCD\\A Night at the Opera\\Carátulas\\Carátula.pdf. Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»)." }),
+    // Listas inteligentes (simplificadas; el de verdad está en listacd/listas.py)
+    reorder: async (kind, ex, order) => {
+      const o = ordenDe(order), van = o.filter((i) => !ex.includes(i)), fuera = o.filter((i) => ex.includes(i));
+      let nuevo = [...van].sort((a, b) => a - b), texto = "";
+      if (kind === "mezclar") { nuevo = [...van].sort((a, b) => ((a * 7919) % 31) - ((b * 7919) % 31)); texto = "Mezcladas al azar, sin dos seguidas del mismo artista."; }
+      if (kind === "conducir") { nuevo = [...van].sort((a, b) => Math.abs(tracks[a - 1].seconds - 230) - Math.abs(tracks[b - 1].seconds - 230));
+        texto = "Ordenadas para conducir: no se puede saber el ritmo de una canción antes de descargarla, así que se usa su duración. Las de 3 a 4 minutos van hacia la mitad; las más largas y lentas, al final. Sin repetir artista seguido."; }
+      if (kind === "intercalar") {
+        const g = {}; nuevo.forEach((i) => (g[tracks[i - 1].origen || ""] = g[tracks[i - 1].origen || ""] || []).push(i));
+        const colas = Object.values(g); nuevo = []; while (colas.some((c) => c.length)) colas.forEach((c) => c.length && nuevo.push(c.shift()));
+        texto = "Intercaladas: una canción de cada lista por turnos.";
+      }
+      return { order: [...nuevo, ...fuera], texto };
+    },
+    move_to_disc: async (i, disc, ex, order, fijas) => {
+      const actuales = plan(ex, order, fijas), f = {};
+      actuales.forEach((d) => d.items.forEach((x) => { f[x] = d.number; }));
+      if (disc <= 0 || disc > actuales.length) disc = actuales.length + 1;
+      else if (!cabe(actuales[disc - 1], tracks[i - 1]) && f[i] !== disc) {
+        const d = actuales[disc - 1], queda = Math.max(0, 4770 - d.seconds - 2 * (d.items.length - 1));
+        return { ok: false, message: `«${tracks[i - 1].title}» no cabe en el CD ${disc}: le quedan ${Math.floor(queda / 60)}:${String(queda % 60).padStart(2, "0")} libres y la canción dura ${Math.floor(tracks[i - 1].seconds / 60)}:${String(tracks[i - 1].seconds % 60).padStart(2, "0")}. Pasa antes alguna canción del CD ${disc} a otro CD.`, fijas, discs: actuales };
+      }
+      f[i] = disc;
+      const discs = plan(ex, order, f), n = {};
+      discs.forEach((d) => d.items.forEach((x) => { n[x] = d.number; }));
+      return { ok: true, message: "", fijas: n, discs };
+    },
+    trip: async (texto, ex, order) => {
+      const m = String(texto).match(/(\d+)\s*h(?:\s*(\d+))?|^(\d+)$/), objetivo = texto === "1cd" ? 4770 : m ? (m[3] ? +m[3] * 60 : +m[1] * 3600 + (+m[2] || 0) * 60) : 0;
+      if (!objetivo) return { ok: false, message: "No se entiende cuánto dura el viaje. Escríbelo así: «3 h 40» o «2:15»." };
+      const incl = []; let usado = 0;
+      ordenDe(order).filter((i) => !ex.includes(i)).forEach((i) => { const s = tracks[i - 1].seconds; if (usado + s + 2 <= objetivo) { incl.push(i); usado += s + 2; } });
+      const nd = plan(ordenDe(order).filter((i) => !incl.includes(i)), order).length;
+      return { ok: true, incluidas: incl, segundos: usado, discos: nd, objetivo,
+        texto: `Para ${Math.floor(objetivo / 3600) ? `${Math.floor(objetivo / 3600)} h ` : ""}${Math.round((objetivo % 3600) / 60)} min: ${incl.length} canciones en ${nd} CD (${Math.round(usado / 60)} min). Se han elegido las primeras de tu lista, sin repetir mucho los mismos artistas.` };
+    },
+    suggestions: async (ex, order, fijas) => {
+      await sleep(window.SUG_LENTO ? 400 : 30);
+      if (window.SUG_ERROR) return { ok: false, message: "No se pudieron buscar canciones parecidas. Comprueba la conexión a internet." };
+      const d = plan(ex, order, fijas).pop();
+      return { ok: true, message: "", disco: d.number, libre: Math.round(4770 - d.seconds - 2 * (d.items.length - 1)), items: [
+        ["Insurrección", "El Último de la Fila", 254], ["Lucha de gigantes", "Nacha Pop", 231], ["Devuélveme a mi chica", "Hombres G", 202],
+        ["La chica de ayer", "Nacha Pop", 236], ["Entre dos tierras", "Héroes del Silencio", 365], ["Maldito duende", "Héroes del Silencio", 270],
+        ["Cadillac solitario", "Loquillo", 290], ["Sin documentos", "Los Rodríguez", 263]].map(([title, artist, seconds], k) => ({ id: `s${k}`, title, artist, seconds, thumb: "" })) };
+    },
+    add_suggestions: async (items) => {
+      items.forEach((s) => tracks.push({ title: s.title, artist: s.artist, seconds: s.seconds, unknown: false, origen: "Parecidas" }));
+      setTimeout(() => emitir({ type: "loaded", collection: col({ note: `Se han añadido ${items.length} canciones parecidas al final.`,
+        origenes: [...new Set(tracks.map((t) => t.origen).filter(Boolean))] }) }), 30);
+      return { ok: true, added: items.length };
+    },
+    clipboard_check: async () => (state === "portapapeles" || window.PORTAPAPELES
+      ? { found: true, url: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", label: "Verano 2026", count: 0, kind: "lista" } : { found: false }),
     paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,
   } };
   const pulsar = (sel) => document.querySelector(sel).click();
@@ -158,6 +227,15 @@
       emit({ type: "burn_done", disc: 1, more: true });
       return;
     }
+    if (state === "portapapeles") return;
+    if (state === "mezcla") {
+      tracks = tracks.filter((_, k) => ![8, 12, 14, 15].includes(k)).map((t, k) => ({ ...t, origen: k < 12 ? "Viaje a la playa 2026" : "Rock de papá" }));
+      emit({ type: "loaded", collection: col({ duplicados: SIN_DUP, origenes: ["Viaje a la playa 2026", "Rock de papá"],
+        note: "Se han añadido 9 canciones." }) });
+      await sleep(80);
+      document.querySelector('[data-orden="intercalar"]').click();
+      return;
+    }
     if (state === "sin-repetidas") {
       tracks = tracks.filter((_, k) => ![8, 12, 14, 15].includes(k));
       emit({ type: "loaded", collection: col({ duplicados: SIN_DUP }) });
@@ -168,8 +246,12 @@
     await sleep(80);
     S.decision.set("d14", "todas"); S.desmarcadas.add(17); S.discos = plan([9, 16, 17]); render();
     if (state === "lista") return;
+    if (state === "viaje") { document.getElementById("viaje").open = true; document.getElementById("viaje-t").value = "1 h 30";
+      document.getElementById("viaje-ir").click(); return; }
+    if (state === "rellenar") { await sleep(50); document.getElementById("rell-buscar").click(); return; }
     S.pestaña = "discos"; render();
     if (state === "elegir") return;
+    if (state === "mover") { const d = document.getElementById("d-mover"); d.open = true; d.scrollIntoView(); return; }
     const ex = [9, 16, 17];
     if (state === "preparando" || state === "esperando") {
       await window.prepare(); S.t0 = Date.now() - 70000;

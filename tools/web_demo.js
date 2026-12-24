@@ -1,6 +1,7 @@
 // Simula el puente de Python para ver la interfaz en un navegador (tools/captura_web.js, tools/grabar_demo.js).
-// Estados: vacia, cargando, error, lista, sin-repetidas, cd-leido, ajustes,
-//          elegir, preparando, grabar, grabando, sin-grabadora, pelicula,
+// Estados: vacia, primera-vez (sin CD grabados), cargando, error, lista, sin-repetidas, cd-leido, ajustes,
+//          elegir, preparando (con YouTube pidiendo esperar), grabar, grabando, sin-grabadora, hecho (todos grabados),
+//          nada (no se preparó ninguna canción), pelicula,
 //          caratula (álbum cargado), caratula-vacia (búsqueda a mano), caratula-error
 // Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
 (() => {
@@ -54,7 +55,13 @@
     use_browser: async () => ({ ok: true }),
     init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0 } }),
     poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
-    load: async () => (state === "error" ? { ok: false, error: "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, después Compartir y Copiar enlace." } : { ok: true }),
+    load: async () => (state === "error" ? { ok: false, error: "Esa lista es privada o ya no existe. En Spotify, ábrela y comprueba que es pública (⋯, Hacer pública)." } : { ok: true }),
+    history_list: async () => (state === "primera-vez" ? [] : [
+      { id: 4, name: "Verano 2024", fecha: new Date(Date.now() - 2 * 864e5).toISOString(), mode: "audio", tracks: 17, seconds: 4690 },
+      { id: 3, name: "Verano 2024 (Disco 2)", fecha: new Date(Date.now() - 2 * 864e5).toISOString(), mode: "audio", tracks: 6, seconds: 1420 },
+      { id: 2, name: "Clásicos del rock para el coche de papá", fecha: "2026-11-02T18:20:00", mode: "mp3", tracks: 84, seconds: 20100 },
+      { id: 1, name: "Boda de Lucía y Marcos", fecha: "2026-09-14T11:05:00", mode: "audio", tracks: 18, seconds: 4510 }]),
+    history_open: async () => { setTimeout(() => emitir({ type: "loaded", collection: col({ name: "Verano 2024", duplicados: SIN_DUP }) }), 50); return { ok: true, mode: "audio" }; },
     start: async () => true, cancel: async () => {},
     drives: async () => (state === "sin-grabadora" ? [] : [{ id: "1", name: "E: ASUS SDRW-08U9M-U" }]),
     check_disc: async () => ({ ok: true, message: "CD-R virgen en E:." }), burn: async () => true,
@@ -161,17 +168,24 @@
       await window.prepare(); S.t0 = Date.now() - 70000;
       const items = plan(ex).flatMap((d) => d.items);
       items.slice(0, 12).forEach((i) => emit({ type: "track", index: i, status: "Lista" }));
-      emit({ type: "track", index: 4, status: "Error", text: "YouTube bloqueó la descarga (error 403). Se volverá a intentar al final." });
+      emit({ type: "track", index: 4, status: "Esperando", text: "YouTube está frenando las descargas (error 429)." });
+      emit({ type: "wait", seconds: 80 });
       emit({ type: "track", index: items[12], status: "Convirtiendo" }); emit({ type: "track", index: items[13], status: "Descargando" });
       emit({ type: "track", index: items[14], status: "Buscando" });
       emit({ type: "progress", done: 11, total: items.length });
       return;
     }
-    // grabar, grabando, sin-grabadora
+    if (state === "nada") {
+      emit({ type: "job_done", cancelled: false, folder: "", discs: [],
+        failed: plan(ex).flatMap((d) => d.items).map((index) => ({ index, reason: "YouTube bloqueó la descarga (error 403).", blocked: true })) });
+      return;
+    }
+    // grabar, grabando, sin-grabadora, hecho
     const discs = plan([...ex, 4]);
     emit({ type: "job_done", cancelled: false, folder: "", discs, failed: [{ index: 4, reason: "YouTube bloqueó la descarga (error 403)." }] });
     await sleep(80);
     S.burned.add(1); render();
-    if (state === "grabando") { S.busy = S.burning = true; S.burnDisc = 2; render(); emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 4 de 6…", frac: 0.62 }); }
+    if (state === "hecho") { await sleep(80); emit({ type: "burn_done", disc: 2, more: false }); }
+    if (state === "grabando") { S.busy = S.burning = true; S.burnDisc = 2; S.burnT0 = Date.now() - 190000; render(); emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 4 de 6…", frac: 0.62 }); }
   };
 })();

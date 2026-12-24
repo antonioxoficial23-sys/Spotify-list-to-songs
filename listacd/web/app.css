@@ -483,3 +483,243 @@ kbd{font:12px var(--f);padding:1px 5px;border:1px solid var(--borde);border-bott
 #v-discos #sesion{display:flex;align-items:center;gap:8px}
 #v-discos #nav{height:34px;border:1px solid var(--borde);border-radius:var(--r-m);background:#fff;font:inherit;padding:0 8px;color:var(--texto)}
 #v-discos #nav:focus-visible{outline:2px solid var(--foco);outline-offset:0}
+
+/* =====================================================================================
+   Ronda 2: más aire, un protagonista por pantalla (el CD-R que se llena y se graba,
+   la carátula) y la misma rejilla en las tres pestañas.
+   ===================================================================================== */
+:root{
+  --grabado:#3B2F5C;            /* tinte de la zona ya grabada del CD-R */
+  --f-titulo:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --tab-off:#5E6874;            /* pestaña desactivada: 5,6:1 sobre blanco, con candado */
+}
+/* Foco: 3 px en todo (skill diseno-listacd) */
+:focus-visible{outline:3px solid var(--foco)!important;outline-offset:2px}
+.tab:focus-visible{outline-offset:-3px!important;border-radius:var(--r-m)}
+#v-lista .campo:focus-visible,#v-caratula .campo:focus-visible{outline-offset:0}
+h1{font-family:var(--f-titulo)}
+
+/* Pestaña desactivada: se ve apagada pero legible, con candado y motivo */
+.tab .candado{display:none;width:13px;height:13px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.6}
+.tab:disabled{color:var(--tab-off);cursor:not-allowed}
+.tab:disabled .candado{display:block}
+
+/* ---------- El CD-R (cara grabable). --lleno: hasta dónde llega la música; --grab: lo ya grabado ---------- */
+.cdr{--lleno:1;--grab:0;--d:44px;--hueco:var(--superficie);display:inline-block;flex:none;width:var(--d);height:var(--d);border-radius:50%;
+  background:
+    radial-gradient(closest-side,var(--hueco) 0 12%,#8D96A0 12% 13%,#E6EAEE 13% 25%,#B3BBC4 25% 26%,transparent 26%),
+    radial-gradient(closest-side,transparent calc(26% + 72% * var(--lleno) - 2.4%),rgba(14,100,112,.95) calc(26% + 72% * var(--lleno) - 2.4%) calc(26% + 72% * var(--lleno)),transparent calc(26% + 72% * var(--lleno))),
+    conic-gradient(from 25deg,rgba(255,255,255,.55),rgba(255,255,255,0) 11%,rgba(255,255,255,.42) 24%,rgba(255,255,255,0) 38%,rgba(255,255,255,.5) 53%,rgba(255,255,255,0) 67%,rgba(255,255,255,.38) 82%,rgba(255,255,255,.55)),
+    radial-gradient(closest-side,transparent 0 26%,var(--grabado) 26% calc(26% + 72% * var(--grab)),transparent calc(26% + 72% * var(--grab))),
+    radial-gradient(closest-side,transparent 0 26%,rgba(14,100,112,.13) 26% calc(26% + 72% * var(--lleno)),transparent calc(26% + 72% * var(--lleno))),
+    radial-gradient(closest-side,#F3F5F7 0 30%,#DDE2E7 70%,#C9D0D7 97%,#9EA7B1 97% 100%);
+  box-shadow:0 1px 2px rgba(27,34,42,.22),0 6px 16px -10px rgba(27,34,42,.5)}
+.cdr.mini{--d:40px}
+.cdr.medio{--d:88px}
+.cdr.grande{--d:clamp(180px,19vw,300px)}
+.cdr.vivo{animation:gira 6s linear infinite}
+/* El disco se llena y se oscurece con suavidad (propiedades registradas: se pueden animar) */
+@property --lleno{syntax:"<number>";inherits:false;initial-value:1}
+@property --grab{syntax:"<number>";inherits:false;initial-value:0}
+.cdr{transition:--lleno .7s ease-out,--grab .7s ease-out}
+@keyframes gira{to{transform:rotate(360deg)}}
+
+/* ---------- 1. Lista: estados vacía, cargando y error con héroe y «Tus últimos CD» ---------- */
+#v-lista .heroe,#v-lista .historial{display:none}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]){
+  grid-template-columns:minmax(0,760px) minmax(300px,420px);grid-template-rows:auto auto auto minmax(0,1fr);
+  grid-template-areas:"heroe hist" "enlace hist" "estado hist" ". hist";
+  justify-content:center;align-content:start;column-gap:56px;padding:56px 32px 32px;overflow:auto}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .heroe{grid-area:heroe;display:flex;align-items:center;gap:28px;margin-bottom:28px}
+#v-lista .heroe-cdr{--d:128px;--hueco:var(--fondo)}
+#v-lista .heroe h1{margin:0 0 8px;font-size:36px;line-height:1.12;font-weight:700;letter-spacing:-.02em;max-width:18ch}
+#v-lista .heroe p{margin:0;font-size:16px;color:var(--texto-2);max-width:52ch}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace{grid-area:enlace;flex-wrap:wrap;gap:10px;padding:0;margin-bottom:20px;background:none;border:0}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace label{flex-basis:100%;font-size:14px}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace .campo{height:52px;font-size:16px;padding:0 16px;border-radius:var(--r-l);border-width:1.5px;background:var(--superficie)}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .enlace .btn{height:52px;padding:0 22px;font-size:15px;border-radius:var(--r-l)}
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .estado{grid-area:estado;padding:0;overflow:visible}
+#v-lista[data-estado=lista] .estado{display:none}
+#v-lista .tarjeta{max-width:none;padding:24px 28px}
+#v-lista .tarjeta h2{margin:0 0 4px;font-size:17px}
+#v-lista .pasos-vacia{list-style:none;counter-reset:p;margin:14px 0 16px;padding:0;line-height:1.5}
+#v-lista .pasos-vacia li{counter-increment:p;position:relative;padding:8px 0 8px 44px;min-height:44px;font-size:15px}
+#v-lista .pasos-vacia li::before{content:counter(p);position:absolute;left:0;top:6px;display:grid;place-content:center;width:28px;height:28px;border-radius:50%;
+  border:1.5px solid var(--acento);color:var(--acento);font-weight:700;font-size:14px}
+#v-lista .tarjeta .ayuda{font-size:14px}
+#v-lista .cargando{padding:40px 28px}
+#v-lista .cargando p{font-size:16px;margin:0}
+#v-lista .error{max-width:none;margin-bottom:16px;padding:14px 16px;font-size:14px}
+/* «Tus últimos CD» */
+#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .historial{grid-area:hist;display:block;align-self:start;
+  background:var(--superficie);border:1px solid var(--linea);border-radius:var(--r-l);padding:22px 22px 12px}
+#v-lista .historial h2{font-size:17px}
+#v-lista .historial .ayuda{margin:4px 0 10px;font-size:13.5px}
+#v-lista .hist{list-style:none;margin:0;padding:0}
+#v-lista .hist li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--linea)}
+#v-lista .hist .h-t{min-width:0}
+#v-lista .hist b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-lista .hist .h-t span{display:block;font-size:13px;color:var(--texto-2)}
+#v-lista .btn:disabled{background:transparent;border-color:var(--linea);color:var(--tab-off);cursor:not-allowed}
+@media (max-width:1180px){
+  #v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]){grid-template-columns:minmax(0,760px);
+    grid-template-areas:"heroe" "enlace" "estado" "hist";grid-template-rows:auto;padding:32px 28px;row-gap:0}
+  #v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .historial{margin-top:20px}
+  #v-lista .heroe-cdr{--d:96px}
+  #v-lista .heroe h1{font-size:30px}
+}
+@media (max-height:760px){#v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]){padding-top:28px}
+  #v-lista:is([data-estado=vacia],[data-estado=error],[data-estado=cargando]) .heroe{margin-bottom:18px}}
+
+/* Lista cargada: el mapa de discos (mismo componente que en «2. Discos») */
+#v-lista h1#titulo{font-size:28px;font-weight:700;letter-spacing:-.02em}
+#v-lista .cds,#v-discos .cds{grid-template-columns:repeat(auto-fit,minmax(280px,460px));gap:14px 32px}
+#v-lista .cds .cdr{--d:52px}
+[tabindex="-1"]:focus{outline:none!important}
+.cd{display:flex;align-items:center;gap:12px;min-width:0}
+.cd .cd-txt{flex:1;min-width:0}
+.cd .cd-cab{display:flex;align-items:baseline;gap:8px;margin-bottom:6px;font-size:13.5px;white-space:nowrap}
+.cd .cd-cab strong{font-weight:700}
+.cd .cd-cab span{color:var(--texto-2);overflow:hidden;text-overflow:ellipsis}
+.cd .cd-cab .casi{flex:none;color:var(--aviso);font-weight:600}
+.cd .pistas{display:flex;gap:2px;height:10px;border-radius:3px;overflow:hidden;background:var(--pista-vacia)}
+.cd .pistas i{display:block;height:100%;background:var(--pista-a)}
+.cd .pistas i:nth-child(even){background:var(--pista-b)}
+.cd.corto .pistas i{background:var(--aviso)}
+.cd.corto .pistas i:nth-child(even){background:#A87A1E}
+#v-discos .cds .cdr{--d:56px}
+
+/* ---------- 2. Discos ---------- */
+#v-discos h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
+#v-discos .principal{padding:28px 32px 24px}
+#v-discos .principal > section,#v-discos .principal > .aviso{max-width:1100px}
+#v-discos .paso .d{color:var(--texto-2);font-weight:400}
+#v-discos .btn.sm{height:30px;padding:0 12px;font-size:13px}
+#v-discos .primario:disabled{background:transparent;color:var(--tab-off);border:1.5px dashed var(--borde);cursor:not-allowed}
+#v-discos .primario.grande{height:50px;padding:0 28px;font-size:16px;border-radius:var(--r-l)}
+/* Preparando: los discos se van llenando */
+#v-discos p.espera{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:10px 14px;border-radius:var(--r-m);
+  background:var(--aviso-fondo);border:1px solid var(--aviso-linea);color:#4A3500;font-size:14px;font-weight:600}
+#v-discos p.espera svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--aviso);stroke-width:1.8}
+#v-discos .prep-discos{display:flex;flex-wrap:wrap;gap:16px 32px;margin:6px 0 20px}
+#v-discos .prep-cd{display:flex;align-items:center;gap:14px;font-size:14px;color:var(--texto-2)}
+#v-discos .prep-cd b{display:block;color:var(--texto);font-size:15px}
+#v-discos .canc .t em{margin-left:10px}
+#v-discos .canc li.espera{background:var(--aviso-fondo)}
+#v-discos .est.espera{color:var(--aviso);font-weight:600}
+#v-discos .est.espera i{border-color:var(--aviso);border-style:dashed}
+/* Grabar: el CD-R protagonista */
+#v-discos .heroe-grab{display:flex;align-items:center;gap:40px;padding:8px 0 28px;margin-bottom:24px;border-bottom:1px solid var(--linea)}
+#v-discos .heroe-t{flex:1;min-width:0;max-width:620px}
+#v-discos .heroe-t h1{font-size:32px}
+#v-discos .heroe-t .sub{font-size:15px;margin:8px 0 0}
+#v-discos .grab-vivo{margin-top:18px}
+#v-discos .grab-cifras{display:flex;align-items:baseline;gap:16px;margin:0 0 10px}
+#v-discos .grab-cifras .pct{font:700 48px/1 var(--f-titulo);color:var(--acento);letter-spacing:-.02em}
+#v-discos .grab-cifras .fin{font-size:16px;font-weight:600}
+#v-discos .barra-p{height:10px;border-radius:5px;background:var(--pista-vacia);overflow:hidden}
+#v-discos .barra-p b{display:block;height:100%;background:var(--acento);transition:width .4s}
+#v-discos .grab-vivo .ahora{margin:10px 0 4px;font-size:14px}
+#v-discos .grab-vivo .nota{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--texto-2)}
+#v-discos .grab-vivo .nota svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--acento);stroke-width:1.8}
+#v-discos .disco{gap:16px;padding:12px 16px}
+#v-discos .disco .t b{display:block;font-size:14.5px}
+#v-discos .disco .t span{display:inline-flex;align-items:center;gap:6px}
+#v-discos .disco .t .ok svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2}
+#v-discos .disco.sig{background:var(--hundido)}
+#v-discos .disco.vivo{background:var(--acento-suave);box-shadow:inset 3px 0 0 var(--acento)}
+#v-discos .disco.vivo .ahora{color:var(--acento);font-weight:600}
+/* Faltan / ninguna preparada (compartido) */
+#v-discos[data-estado=grabar] #faltan-caja[data-paso],#v-discos[data-estado=nada] #faltan-caja[data-paso]{display:flex}
+#v-discos #faltan-caja{margin-top:16px}
+#v-discos .detalle{flex:1 1 100%;font-size:13px}
+#v-discos .detalle summary{cursor:pointer;min-height:24px;display:inline-flex;align-items:center;font-weight:600;color:#4A3500}
+#v-discos .detalle ul{margin:6px 0 0;padding-left:18px;color:#4A3500}
+#v-discos [data-paso=nada] h1{margin-bottom:6px}
+/* Éxito */
+#v-discos[data-estado=hecho] .cuerpo{grid-template-columns:minmax(0,1fr)}
+#v-discos[data-estado=hecho] .panel{display:none}
+#v-discos .exito{text-align:center;max-width:760px;margin:0 auto;padding:clamp(24px,7vh,96px) 0 32px}
+#v-discos .exito-discos{display:inline-flex;align-items:center;position:relative;margin-bottom:28px}
+#v-discos .exito-discos .cdr{--d:150px}
+#v-discos .exito-discos .cdr + .cdr{margin-left:-70px}
+#v-discos .exito-ok{position:absolute;right:-10px;bottom:-4px;display:grid;place-content:center;width:52px;height:52px;border-radius:50%;
+  background:var(--acento);border:4px solid var(--superficie)}
+#v-discos .exito-ok svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.4}
+#v-discos .exito h1{font-size:40px;line-height:1.1}
+#v-discos .exito .sub{font-size:16px;margin:10px 0 28px}
+#v-discos .exito-acc{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+#v-discos .exito-acc .btn{height:50px;padding:0 22px;font-size:15px;border-radius:var(--r-l)}
+#v-discos .exito-copia{margin:28px 0 0;color:var(--texto-2);font-size:14px;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px}
+#v-discos[data-estado=hecho] .exito[data-paso~=hecho],#v-discos[data-estado=nada] section[data-paso~=nada]{display:block}
+@media (max-width:1100px){#v-discos .heroe-grab{gap:24px}#v-discos .heroe-t h1{font-size:26px}#v-discos .exito h1{font-size:32px}}
+@media (max-height:760px){#v-discos .heroe-grab{padding-bottom:18px;margin-bottom:16px}.cdr.grande{--d:clamp(150px,16vw,220px)}
+  #v-discos .exito{padding-top:16px}#v-discos .exito-discos .cdr{--d:120px}}
+#v-discos .como summary{min-height:24px;display:flex;align-items:center}
+
+/* ---------- 3. Carátula: misma rejilla que las otras pestañas ---------- */
+#v-caratula .cov-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 340px;padding:0;overflow:hidden;min-height:0}
+#v-caratula:not([data-estado=lista]) .cov-cuerpo{grid-template-columns:minmax(0,1fr)}
+#v-caratula:not([data-estado=lista]) .cov-panel{display:none}
+#v-caratula .cov-zona{min-height:0;overflow:auto;padding:32px;background:var(--fondo);display:grid;align-content:center;justify-content:center}
+#v-caratula .cov-panel{min-height:0;overflow:auto;background:var(--lateral);border-left:1px solid var(--linea);padding:22px 22px 24px}
+#v-caratula .cov-panel .sec+.sec{margin-top:20px;padding-top:18px;border-top:1px solid var(--linea-fuerte)}
+#v-caratula .cov-panel h2{margin:0 0 6px;font-size:15px}
+#v-caratula .cov-panel .fuente{margin:0 0 10px;min-height:0}
+#v-caratula .cov-panel .propia{margin:0;padding:0;border:0}
+#v-caratula .cov-avisos{margin:0 0 18px}
+#v-caratula .cov-ayuda-propia{margin:20px 0 0;line-height:1.5}
+#v-caratula .cov-piezas{grid-template-columns:auto auto;gap:32px 40px;align-items:end;max-width:none}
+#v-caratula .pieza{grid-row:auto;background:none;border:0;padding:0}
+#v-caratula figcaption{margin-bottom:12px;gap:16px}
+#v-caratula .marco{border-radius:2px;box-shadow:0 1px 2px rgba(27,34,42,.2),0 18px 36px -18px rgba(27,34,42,.55)}
+#v-caratula .marco.cuadrada{width:min(30vw,calc(100vh - 330px));max-width:520px}
+#v-caratula .marco.trasera{width:min(38vw,calc((100vh - 330px) * 1.271));max-width:661px}
+#v-caratula .flecha{display:grid;place-content:center}
+#v-caratula .flecha svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+#v-caratula .busca label{font-size:13.5px}
+#v-caratula [data-cov]:not(.cov-piezas){max-width:820px}
+#v-caratula[data-estado=vacia] [data-cov=vacia]{display:flex;align-items:center;gap:40px}
+#v-caratula .cov-vacia h1,#v-caratula .cov-error h1{margin:0 0 10px;font-size:32px;font-weight:700;letter-spacing:-.02em}
+#v-caratula .cov-vacia p{margin:0 0 10px;font-size:15px;max-width:56ch}
+#v-caratula .cov-vacia .ayuda{color:var(--texto-2);font-size:14px}
+#v-caratula .caja-cd{flex:none;display:flex;align-items:flex-end;gap:14px}
+#v-caratula .caja-cd span{display:grid;place-content:center;border:2px dashed var(--borde);border-radius:2px;color:var(--texto-2);font-size:13px;background:var(--superficie)}
+#v-caratula .caja-cd .cd-del{width:150px;height:150px}
+#v-caratula .caja-cd .cd-tras{width:188px;height:148px}
+#v-caratula .cov-buscando{text-align:center}
+#v-caratula .caja-cd.buscando{justify-content:center;margin-bottom:24px}
+#v-caratula .caja-cd.buscando span{border-style:solid;border-color:var(--linea-fuerte);background:linear-gradient(100deg,var(--superficie) 30%,var(--hundido) 50%,var(--superficie) 70%) 0 0/300% 100%;animation:brillo 1.6s linear infinite}
+@keyframes brillo{to{background-position:-300% 0}}
+#v-caratula .cov-buscando p{font-size:16px;margin:0 0 14px}
+#v-caratula .cov-error{background:var(--superficie);color:var(--texto);border:1px solid var(--linea);border-left:4px solid #A4262C;padding:24px 28px;border-radius:var(--r-l)}
+#v-caratula .cov-error p{font-size:15px;margin:0 0 16px}
+@media (max-width:1180px){#v-caratula .cov-cuerpo{grid-template-columns:minmax(0,1fr) 290px}
+  #v-caratula .marco.cuadrada{width:min(26vw,calc(100vh - 330px))}#v-caratula .marco.trasera{width:min(33vw,calc((100vh - 330px) * 1.271))}
+  #v-caratula .cov-piezas{gap:24px}#v-caratula[data-estado=vacia] [data-cov=vacia]{flex-direction:column;align-items:flex-start}}
+
+/* ---------- Ajustes: lo básico a la vista, lo técnico plegado; botones siempre visibles ---------- */
+.dlg-ajustes{padding:0;max-height:min(760px,90vh);gap:0}
+.dlg-ajustes h2{padding:22px 24px 6px}
+.dlg-cuerpo{display:flex;flex-direction:column;gap:12px;padding:8px 24px 16px;overflow:auto}
+.dlg-ajustes .acciones{margin:0;padding:14px 24px;border-top:1px solid var(--linea);background:var(--hundido)}
+.dlg .avanzado{border-top:1px solid var(--linea);padding-top:12px}
+.dlg .avanzado summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:32px;font-weight:600;font-size:14px}
+.dlg .avanzado summary::-webkit-details-marker{display:none}
+.dlg .avanzado summary svg{width:14px;height:14px;fill:none;stroke:var(--texto-2);stroke-width:2;transition:transform .15s}
+.dlg .avanzado[open] summary svg{transform:rotate(90deg)}
+.dlg .avanzado > *:not(summary){margin-top:10px}
+.dlg .avanzado label.f{margin-top:12px}
+
+/* Atajos de teclado («?») */
+.dlg .atajos{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:4px 0 0;font-size:14px;align-items:center}
+.dlg .atajos dt{white-space:nowrap}
+.dlg .atajos dd{margin:0;color:var(--texto-2)}
+.btn-q kbd{margin-left:2px}
+/* Éxito: la caja del CD con su carátula, como objeto real */
+#v-discos .exito-caja{position:relative;width:150px;height:150px;margin-left:-34px;border-radius:3px;overflow:hidden;
+  box-shadow:0 1px 2px rgba(27,34,42,.25),0 22px 40px -18px rgba(27,34,42,.6);transform:rotate(4deg);z-index:1}
+#v-discos .exito-caja img{display:block;width:100%;height:100%;object-fit:cover}
+#v-discos .exito-caja::after{content:"";position:absolute;inset:0;background:linear-gradient(125deg,rgba(255,255,255,.45),rgba(255,255,255,0) 38%);
+  box-shadow:inset 6px 0 0 rgba(255,255,255,.35)}
+#v-discos .canc li,#v-discos .listas summary{grid-template-columns:30px minmax(0,1fr) 190px}

@@ -62,10 +62,10 @@ caso("Carátula: un fallo de red se ve y se puede reintentar", "caratula-error",
   return p.evaluate(() => document.getElementById("v-caratula").dataset.estado === "error"
     && !document.getElementById("cov-retry").hidden && document.getElementById("cov-pdf").disabled);
 });
-caso("Carátula: «Leer un CD» se queda en la pestaña y busca la carátula del disco", "caratula-vacia", async (p) => {
+caso("Carátula: «Leer un CD» (arriba) se queda en la pestaña y busca la carátula del disco", "caratula-vacia", async (p) => {
   await sleep(200);
-  await p.click("#cov-read"); await sleep(100);
-  const leyendo = await p.evaluate(() => document.getElementById("cov-read").textContent === "Leyendo el CD…");
+  await p.click("#read-disc"); await sleep(100);
+  const leyendo = await p.evaluate(() => document.getElementById("read-disc").textContent === "Leyendo el CD…");
   await p.evaluate(() => { S.api.plan = async () => [{ number: 1, items: [1], seconds: 223, size: 0 }]; });  // el reparto simulado no conoce este CD
   await p.evaluate(() => onEvent({ type: "loaded", collection: { name: "CD leído 12-12-2026 18.00", owner: "", kind: "disc",
     album: "A Night at the Opera", albumArtist: "Queen", cover: "", warning: "", note: "", duplicados: { quitadas: [], dudas: [] },
@@ -153,6 +153,118 @@ caso("En «Grabar» se puede cambiar a CD de audio", "grabar", async (p) => {
   const vis = await p.isVisible("#otro-tipo");
   await p.click("#otro-tipo"); await sleep(200);
   return vis && await p.evaluate(() => S.mode === "audio" && document.getElementById("v-discos").dataset.estado === "elegir");
+});
+
+// ---------------------------------------------------------------- ronda 2 (diseño)
+const visible = (p, sel) => p.evaluate((s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }, sel);
+caso("CD leído: la ayuda del estado vacío no tapa la lista", "cd-leido", async (p) => {
+  await sleep(200);
+  return !(await visible(p, "#l-vacia")) && (await visible(p, "#filas tr"));
+});
+caso("Sin grabadora: el pie dice qué hacer y el botón dice «Sin grabadora»", "sin-grabadora", async (p) => {
+  await sleep(300);
+  return p.evaluate(() => /Sin grabadora/.test(document.getElementById("pie-grab").textContent)
+    && /Buscar de nuevo/.test(document.getElementById("pie-grab").textContent)
+    && document.getElementById("grabar-sig").disabled && document.getElementById("grabar-sig").textContent === "Sin grabadora"
+    && !/mete un CD-R/.test(document.getElementById("pie-grab").textContent));
+});
+caso("Si no se prepara ninguna canción no dice «todos grabados» y deja reintentar", "nada", async (p) => {
+  await sleep(300);
+  const ok = await p.evaluate(() => document.getElementById("v-discos").dataset.estado === "nada"
+    && !/todos los CD están grabados|listos para el coche/i.test(document.body.innerText)
+    && /ninguna canción/.test(document.getElementById("h-nada").textContent));
+  await p.evaluate(() => { window.__reint = 0; S.api.start = async () => { window.__reint++; return true; }; });
+  await p.click("#reintentar"); await sleep(150);
+  return ok && (await p.evaluate(() => window.__reint === 1 && document.getElementById("v-discos").dataset.estado === "preparando"));
+});
+caso("YouTube pide esperar: cuenta atrás y «Esperando a YouTube» en vez de «Falló»", "preparando", async (p) => {
+  await sleep(200);
+  const t1 = await p.textContent("#espera-t");
+  const fila = await p.evaluate(() => [...document.querySelectorAll("#canc li")].find((li) => /Billie Jean/.test(li.textContent)).textContent);
+  await sleep(1300);
+  const t2 = await p.textContent("#espera-t");
+  await p.evaluate(() => onEvent({ type: "wait", seconds: 0 })); await sleep(100);
+  const fin = await p.evaluate(() => document.getElementById("espera").hidden);
+  return /Esperando a YouTube \(1:[12]\d\)/.test(t1) && t1 !== t2 && /Esperando a YouTube/.test(fila) && !/Falló|error 429/.test(fila) && fin;
+});
+caso("Al grabar: barra con valor accesible y hora de fin; el título de la ventana lleva el %", "grabando", async (p) => {
+  await sleep(300);
+  return p.evaluate(() => document.getElementById("grab-barra").getAttribute("aria-valuenow") === "62"
+    && /Termina hacia las \d{1,2}:\d{2}/.test(document.getElementById("grab-fin").textContent)
+    && /^62 %/.test(document.title) && document.querySelector("#grab-cdr.vivo") !== null);
+});
+caso("Al terminar todos los CD: pantalla de éxito con «Imprimir la carátula»", "hecho", async (p) => {
+  await sleep(400);
+  const ok = await p.evaluate(() => document.getElementById("v-discos").dataset.estado === "hecho"
+    && /Tus 2 CD están listos para el coche/.test(document.getElementById("h-hecho").textContent)
+    && !document.getElementById("dlg-msg").open);
+  await p.click("#exito-caratula"); await sleep(400);
+  return ok && (await p.evaluate(() => S.pestaña === "caratula"));
+});
+caso("«Grabar CD n» del pie graba el siguiente disco", "grabar", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => { window.__b = []; S.api.burn = async (n) => { window.__b.push(n); return true; }; });
+  const txt = await p.textContent("#grabar-sig");
+  await p.click("#grabar-sig"); await sleep(150); await p.click("#m-ok"); await sleep(150);
+  return txt === "Grabar CD 2" && (await p.evaluate(() => window.__b[0] === 2 && S.burning));
+});
+caso("Los códigos de error no se ven; el detalle está plegado", "grabar", async (p) => {
+  await sleep(300);
+  return p.evaluate(() => !/403/.test(document.getElementById("faltan").textContent)
+    && /no deja descargar/.test(document.getElementById("faltan").textContent)
+    && !document.getElementById("faltan-det").hidden && !document.getElementById("faltan-det").open
+    && /403/.test(document.getElementById("faltan-det").textContent));
+});
+caso("«Tus últimos CD»: se listan y «Abrir» carga el disco", "vacia", async (p) => {
+  await sleep(200);
+  const n = await p.$$eval("#hist li", (l) => l.length);
+  await p.click('#hist [data-hist="4"]'); await sleep(300);
+  return n === 4 && (await p.evaluate(() => S.col && S.col.name === "Verano 2024" && document.getElementById("v-lista").dataset.estado === "lista"));
+});
+caso("Sin CD grabados, «Tus últimos CD» explica para qué sirve", "primera-vez", async (p) => {
+  await sleep(200);
+  return p.evaluate(() => !document.querySelector("#hist li") && /Aquí aparecerán/.test(document.getElementById("hist-ayuda").textContent));
+});
+caso("Ctrl+V en cualquier sitio de la pestaña vacía carga el enlace", "vacia", async (p) => {
+  await espiarCarga(p);
+  await p.evaluate((txt) => {
+    const dt = new DataTransfer(); dt.setData("text/plain", txt);
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, COPIADAS);
+  await sleep(200);
+  return p.evaluate(() => window.__cargas.length === 1);
+});
+caso("Ctrl+P en «3. Carátula» la imprime", "caratula", async (p) => {
+  await sleep(500);
+  await p.evaluate(() => { window.__pdf = 0; S.api.cover_pdf = async () => { window.__pdf++; return { ok: true, message: "Guardado." }; }; });
+  await p.keyboard.press("Control+p"); await sleep(200);
+  return p.evaluate(() => window.__pdf === 1);
+});
+caso("Ctrl+2 lleva a Discos (si se puede) y «?» enseña los atajos", "lista", async (p) => {
+  await p.keyboard.press("Control+2"); await sleep(150);
+  const ok = await p.evaluate(() => S.pestaña === "discos");
+  await p.evaluate(() => document.activeElement.blur());
+  await p.keyboard.press("Shift+?"); await sleep(150);
+  return ok && (await p.evaluate(() => document.getElementById("dlg-atajos").open));
+});
+caso("La pestaña «2. Discos» desactivada dice por qué", "vacia", async (p) => {
+  await sleep(100);
+  return p.evaluate(() => document.getElementById("tab-discos").disabled
+    && /Carga una lista primero/.test(document.getElementById("tab-discos").title)
+    && /carga una lista primero/.test(document.getElementById("tab-discos").textContent));
+});
+caso("Ajustes: lo técnico está plegado en «Avanzado» y los botones se ven", "ajustes", async (p) => {
+  await sleep(500);
+  const antes = await p.evaluate(() => !document.getElementById("s-avanzado").open && !document.getElementById("s-id").checkVisibility());
+  return antes && (await visible(p, "#s-save")) && (await visible(p, "#s-out"));
+});
+caso("Mapa de discos: cada tramo dice canción y duración, y «Casi vacío» igual en las dos pestañas", "lista", async (p) => {
+  await sleep(200);
+  const tit = await p.getAttribute("#cds .pistas i", "title");
+  const lista = await p.$$eval("#cds .cd.corto", (l) => l.length);
+  await p.evaluate(() => irA("discos")); await sleep(150);
+  const discos = await p.$$eval("#d-cds .cd.corto", (l) => l.length);
+  return /Bohemian Rhapsody, Queen \(5:54\)/.test(tit) && lista === 1 && discos === 1;
 });
 
 (async () => {

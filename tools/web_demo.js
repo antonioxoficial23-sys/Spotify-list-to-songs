@@ -1,7 +1,8 @@
 // Simula el puente de Python para ver la interfaz en un navegador (tools/captura_web.js, tools/grabar_demo.js).
 // Estados: vacia, cargando, error, lista, sin-repetidas, cd-leido, ajustes,
 //          elegir, preparando, grabar, grabando, sin-grabadora, pelicula,
-//          caratula (álbum cargado), caratula-vacia (búsqueda a mano), caratula-error
+//          caratula (álbum cargado), caratula-vacia (búsqueda a mano), caratula-error,
+//          esperando (preparando con YouTube frenando: cuenta atrás y aviso de la sesión del navegador)
 // Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
 (() => {
   const state = new URLSearchParams(location.search).get("estado") || "vacia";
@@ -52,6 +53,12 @@
   const col = (extra = {}) => ({ name: "Viaje a la playa 2026", owner: "Antonio", kind: "playlist", cover: "", warning: "", note: "", tracks, duplicados: DUP, ...extra });
   window.pywebview = { api: {
     use_browser: async () => ({ ok: true }),
+    // Con window.SESION_ABIERTA = true, Opera GX simula estar abierto (no se puede leer su sesión)
+    check_browser: async (v) => (v === "operagx" && window.SESION_ABIERTA
+      ? { ok: false, message: "No se puede leer la sesión de Opera GX mientras está abierto. Cierra Opera GX del todo y vuelve a probar, o usa Firefox (es el que mejor funciona)." }
+      : { ok: true, message: "La sesión de Firefox funciona. Se usará para descargar." }),
+    choose_file: async (i) => ({ ok: true, index: i, name: "Mi copia.mp3" }),
+    use_file: async (i, p) => ({ ok: true, index: i, name: p ? p.split(/[\\/]/).pop() : "" }),
     init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0 } }),
     poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
     load: async () => (state === "error" ? { ok: false, error: "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, después Compartir y Copiar enlace." } : { ok: true }),
@@ -157,7 +164,7 @@
     S.pestaña = "discos"; render();
     if (state === "elegir") return;
     const ex = [9, 16, 17];
-    if (state === "preparando") {
+    if (state === "preparando" || state === "esperando") {
       await window.prepare(); S.t0 = Date.now() - 70000;
       const items = plan(ex).flatMap((d) => d.items);
       items.slice(0, 12).forEach((i) => emit({ type: "track", index: i, status: "Lista" }));
@@ -165,6 +172,10 @@
       emit({ type: "track", index: items[12], status: "Convirtiendo" }); emit({ type: "track", index: items[13], status: "Descargando" });
       emit({ type: "track", index: items[14], status: "Buscando" });
       emit({ type: "progress", done: 11, total: items.length });
+      if (state === "esperando") {
+        emit({ type: "wait", seconds: 80, text: "YouTube ha frenado las descargas." });
+        emit({ type: "notice", text: "No se puede leer la sesión de Opera GX mientras está abierto. Cierra Opera GX del todo y vuelve a probar, o usa Firefox. Mientras tanto se descarga sin tu sesión." });
+      }
       return;
     }
     // grabar, grabando, sin-grabadora

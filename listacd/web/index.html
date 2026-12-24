@@ -121,6 +121,8 @@
       <section data-paso="preparando" aria-labelledby="h-prep">
         <div class="prog-cab num" role="status"><h1 id="h-prep"></h1><span class="q" id="prog-q"></span></div>
         <div class="barra-p" role="progressbar" aria-label="Canciones preparadas" aria-valuemin="0" id="prog-b"><b></b></div>
+        <p class="aviso espera-yt num" id="espera-yt" role="status" hidden></p>
+        <p class="aviso" id="aviso-prep" role="status" hidden></p>
         <p class="prep-sub">Puedes dejarlo trabajando. Arriba, lo que falla y lo que se está haciendo ahora.</p>
         <div class="caja">
           <ul class="canc num" id="canc" aria-label="Canciones pendientes"></ul>
@@ -138,6 +140,9 @@
           <span class="acciones-faltan"><span id="sesion" hidden><label class="sr" for="nav">Navegador</label>
             <select id="nav"></select><button type="button" class="btn" id="usar-nav">Usar su sesión y reintentar</button></span>
           <button type="button" class="btn" id="reintentar">Reintentar</button></span></div>
+        <div class="aviso propios-caja" id="propios-caja" hidden>
+          <p>¿Tienes alguna de estas canciones en tu PC (MP3, FLAC, WAV o M4A)? Úsala en vez de la de YouTube y pulsa «Reintentar».</p>
+          <ul class="propios" id="propios" aria-label="Canciones que faltan"></ul></div>
       </section>
     </div>
 
@@ -286,6 +291,8 @@
     <label class="f">Usar la sesión de este navegador
       <select id="s-cookies"><option value="">Ninguno</option><option>firefox</option><option>chrome</option><option>edge</option><option>brave</option><option>opera</option><option value="operagx">Opera GX</option></select>
     </label>
+    <p class="fila"><button type="button" class="b" id="s-cookies-check">Comprobar la sesión</button>
+      <span class="ayuda" id="s-cookies-r" role="status"></span></p>
     <label class="f">Canciones a la vez
       <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
     </label>

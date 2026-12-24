@@ -187,12 +187,24 @@ class Api:
         return {"ok": True, "bytes": cache_size()}
 
     # -------------------------------------------------------------------- lista
+    def _apply_propios(self, col: spotify.Collection) -> None:
+        """Los archivos propios elegidos otro día para estas canciones se vuelven a usar."""
+        from . import core
+
+        propios = core.JsonCache(core.cache_dir() / core.PROPIOS)
+        for t in col.tracks:
+            if not t.local_path:
+                p = core.local_original(t, propios)
+                t.local_path = str(p) if p else ""
+
     def _send_collection(self, col: spotify.Collection, warning: str = "", note: str = ""):
+        self._apply_propios(col)
         self._emit("loaded", collection={
             "name": col.name, "owner": col.owner, "kind": col.kind, "cover": col.cover_url,
             "warning": warning, "note": note, "duplicados": duplicados.analizar(col.tracks),
             "tracks": [{"title": t.title, "artist": t.artist, "seconds": round(t.duration_s),
-                        "unknown": t.unknown} for t in col.tracks]})
+                        "unknown": t.unknown, "local": Path(t.local_path).name if t.local_path else ""}
+                       for t in col.tracks]})
 
     def load(self, url: str, append: bool = False):
         url = (url or "").strip()

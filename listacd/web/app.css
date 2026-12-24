@@ -483,3 +483,15 @@ kbd{font:12px var(--f);padding:1px 5px;border:1px solid var(--borde);border-bott
 #v-discos #sesion{display:flex;align-items:center;gap:8px}
 #v-discos #nav{height:34px;border:1px solid var(--borde);border-radius:var(--r-m);background:#fff;font:inherit;padding:0 8px;color:var(--texto)}
 #v-discos #nav:focus-visible{outline:2px solid var(--foco);outline-offset:0}
+
+/* Preparación: espera por YouTube, avisos y archivos propios */
+#v-discos .espera-yt{margin:10px 0 0;font-weight:600}
+#v-discos #aviso-prep{margin:10px 0 0}
+#v-discos .propios-caja{flex-direction:column;align-items:stretch;gap:8px;margin-top:10px}
+#v-discos .propios{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#v-discos .propios li{display:flex;align-items:center;gap:10px}
+#v-discos .propios .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-discos .propios .mio{color:var(--texto-2);font-size:13px}
+#s-cookies-r.ok{color:#0B6B3A}
+#s-cookies-r.mal{color:#A4262C}
+#v-discos .propios em{font-style:normal;color:var(--texto-2)}

@@ -18,6 +18,8 @@ const S = {
   // carátula: estado vacia | buscando | error | lista; auto = lista y disco ya buscados solos
   cov: { estado: "vacia", fronts: [], backs: [], fi: 0, bi: 0, warnings: [], auto: null, rellenada: null, error: "" },
   status: {}, errors: {}, failed: [], burnDisc: 0, burnFrac: 0, burnText: "", t0: 0, done: 0, total: 0,
+  // YouTube frena: hora (ms) a la que se reanudan las descargas (0 = no hay espera); aviso durante la preparación
+  espera: 0, esperaTxt: "", avisoPrep: "", propios: {}, // propios: índice → nombre del archivo del usuario
 };
 const TIPOS = {
   audio: { nombre: "CD de audio", ayuda: "Calidad CD. Suena en cualquier radio con CD. Unas 18 canciones por disco.", corto: "Suena en cualquier radio con CD." },
@@ -450,6 +452,7 @@ function renderGrabar() {
     $("reintentar").textContent = nf === 1 ? "Reintentar" : `Reintentar las ${nf}`;
     $("reintentar").disabled = S.busy;
   }
+  renderPropios();
   $("pie-grab").innerHTML = S.burning
     ? (S.burnDisc < S.discos.length ? `<strong>Siguiente:</strong> cuando acabe, saca el CD ${S.burnDisc} y mete un CD-R virgen para el CD ${S.burnDisc + 1}.` : "<strong>Último disco.</strong> Cuando acabe, ya puedes llevártelos al coche.")
     : sig ? `<strong>Siguiente:</strong> mete un CD-R virgen y pulsa «Grabar CD ${sig}».`
@@ -469,6 +472,8 @@ function enlazarDiscos() {
   $("prepare").addEventListener("click", prepare);
   $("reintentar").addEventListener("click", prepare);
   $("usar-nav").addEventListener("click", async () => {
+    const c = S.api.check_browser ? await S.api.check_browser($("nav").value) : { ok: true };
+    if (!c.ok) return tell("No se puede usar esa sesión", c.message);
     const r = await S.api.use_browser($("nav").value);
     if (r.ok) { S.cookies = $("nav").value; prepare(); }
   });
@@ -493,6 +498,51 @@ function enlazarDiscos() {
   $("velocidad").addEventListener("change", async () => { S.burnSpeed = +$("velocidad").value; await S.api.set_burn_speed(S.burnSpeed); });
   $("discos").addEventListener("click", (ev) => { const b = ev.target.closest("[data-grabar]"); if (b) burn(+b.dataset.grabar); });
 }
+
+// ------------------------------------------- esperas de YouTube y archivos propios
+let relojEspera = null;
+// «Esperando a YouTube (1:20)»: cuenta atrás mientras las descargas están paradas porque YouTube frenó
+function renderEspera() {
+  const quedan = Math.max(0, Math.ceil((S.espera - Date.now()) / 1000));
+  const el = $("espera-yt");
+  el.hidden = !(S.busy && quedan > 0);
+  if (!el.hidden) el.textContent = `Esperando a YouTube (${fmt(quedan)}). Ha frenado las descargas por ir muy seguidas; se reanudan solas, no hace falta que hagas nada.`;
+  $("aviso-prep").hidden = !(S.busy && S.avisoPrep);
+  $("aviso-prep").textContent = S.avisoPrep;
+  if (!el.hidden && !relojEspera) relojEspera = setInterval(renderEspera, 1000);
+  if (el.hidden && relojEspera) { clearInterval(relojEspera); relojEspera = null; }
+}
+// En «Grabar», cada canción que falta se puede sacar de un archivo del PC («Usar un archivo mío…»)
+function renderPropios() {
+  const caja = $("propios-caja"), faltan = S.failed.filter((i) => pista(i));
+  caja.hidden = !faltan.length;
+  if (!faltan.length) return;
+  $("propios").innerHTML = faltan.map((i) => {
+    const mio = S.propios[i];
+    return `<li><span class="t">${i}. ${esc(pista(i).title)} <em>· ${esc(pista(i).artist)}</em>${mio ? ` <span class="mio">· usará «${esc(mio)}»</span>` : ""}</span>
+      <button type="button" class="btn" data-propio="${i}"${S.busy ? " disabled" : ""}>${mio ? "Cambiar archivo…" : "Usar un archivo mío…"}</button></li>`;
+  }).join("");
+}
+async function usarArchivo(i) {
+  if (S.busy || !S.api.choose_file) return;
+  const r = await S.api.choose_file(i);
+  if (r && r.ok) { S.propios[i] = r.name; render(); }
+  else if (r && r.message) tell("No se puede usar ese archivo", r.message);
+}
+async function comprobarSesion() {
+  const out = $("s-cookies-r"), b = $("s-cookies-check");
+  out.className = "ayuda"; out.textContent = "Comprobando…"; b.disabled = true;
+  try {
+    const r = await S.api.check_browser($("s-cookies").value);
+    out.textContent = r.message; out.className = "ayuda " + (r.ok ? "ok" : "mal");
+  } finally { b.disabled = false; }
+}
+function enlazarRobustez() {
+  $("propios").addEventListener("click", (ev) => { const b = ev.target.closest("[data-propio]"); if (b) usarArchivo(+b.dataset.propio); });
+  $("s-cookies-check").addEventListener("click", comprobarSesion);
+  $("s-cookies").addEventListener("change", () => { $("s-cookies-r").textContent = ""; });
+}
+window.usarArchivo = usarArchivo;
 
 // ============================================================== general
 // Al repintar con innerHTML se pierde el foco: se guarda qué control lo tenía y se devuelve
@@ -574,6 +624,7 @@ async function prepare() {
   if (!(await S.api.start(fuera))) return;
   S.busy = true; S.prepared = false; S.status = {}; S.errors = {}; S.failed = []; S.burned.clear();
   S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - fuera.length;
+  S.espera = 0; S.avisoPrep = ""; renderEspera();
   delete $("pie-prep").dataset.cancelando;
   S.pestaña = "discos"; render();
 }
@@ -723,6 +774,7 @@ function onEvent(e) {
     case "loaded": {
       const nuevaLista = S.cargando !== "add";
       S.col = e.collection; S.cargando = null; S.status = {}; S.errors = {}; S.failed = [];
+      S.propios = {}; S.col.tracks.forEach((t, k) => { if (t.local) S.propios[k + 1] = t.local; });
       S.prepared = false; S.burned.clear();
       if (nuevaLista) { S.desmarcadas.clear(); S.decision.clear(); S.recuperadas.clear(); S.dudaAbierta = null; }
       else $("url").value = "";
@@ -751,8 +803,13 @@ function onEvent(e) {
     case "progress":
       S.done = e.done; S.total = e.total;
       if (estadoDiscos() === "preparando") renderPreparando(); break;
+    case "wait":
+      S.espera = e.seconds > 0 ? Date.now() + e.seconds * 1000 : 0; S.esperaTxt = e.text || "";
+      renderEspera(); break;
+    case "notice":
+      S.avisoPrep = e.text || ""; renderEspera(); break;
     case "job_done":
-      S.busy = false;
+      S.busy = false; S.espera = 0; renderEspera();
       if (e.cancelled) { render(); break; }
       S.discos = e.discs; S.prepared = true;
       S.failed = e.failed.map((f) => f.index);
@@ -760,7 +817,7 @@ function onEvent(e) {
       for (const f of e.failed) S.errors[f.index] = f.reason;
       render(); loadDrives(); break;
     case "job_error":
-      S.busy = false; render(); tell("No se pudo preparar", e.message); break;
+      S.busy = false; S.espera = 0; renderEspera(); render(); tell("No se pudo preparar", e.message); break;
     case "burn_progress":
       S.burnFrac = e.frac; S.burnText = e.text; renderGrabar(); break;
     case "burn_done":
@@ -790,7 +847,7 @@ async function openSettings() {
   $("s-discogs").value = ""; $("s-discogs-quitar").checked = false;
   $("s-discogs").placeholder = s.hasDiscogs ? "Guardada (déjala vacía para no cambiarla)" : "";
   $("s-discogs-quitar-l").hidden = !s.hasDiscogs;
-  $("s-cookies").value = s.cookies; $("s-workers").value = String(s.workers);
+  $("s-cookies").value = s.cookies; $("s-workers").value = String(s.workers); $("s-cookies-r").textContent = "";
   showCache((await S.api.cache_info()).bytes);
   const d = $("dlg-settings"); d.returnValue = ""; d.showModal();
   d.addEventListener("close", async () => {
@@ -834,7 +891,7 @@ async function start() {
     const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
     irA(libres[(k + paso + libres.length) % libres.length]);
   });
-  enlazarLista(); enlazarDiscos(); enlazarCaratula();
+  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez();
   $("open-settings").addEventListener("click", openSettings);
   $("s-pick").addEventListener("click", async () => { const p = await S.api.choose_folder(); if (p) $("s-out").value = p; });
   $("s-dash").addEventListener("click", () => S.api.open_url("https://developer.spotify.com/dashboard"));

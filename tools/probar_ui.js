@@ -101,6 +101,48 @@ caso("Si YouTube frena las descargas, se ve el motivo y se ofrece la sesión del
   pidio = await p.evaluate(() => window.__reint === true && S.cookies === "operagx");
   return ok && pidio;
 });
+caso("Si YouTube frena, se ve la cuenta atrás y se quita al reanudar", "preparando", async (p) => {
+  await sleep(200);
+  await p.evaluate(() => onEvent({ type: "wait", seconds: 80, text: "YouTube ha frenado las descargas." }));
+  await sleep(100);
+  const visible = await p.evaluate(() => !document.getElementById("espera-yt").hidden
+    && /Esperando a YouTube \((1:20|1:19)\)/.test(document.getElementById("espera-yt").textContent));
+  await sleep(1100);
+  const baja = await p.evaluate(() => /\((1:19|1:18)\)/.test(document.getElementById("espera-yt").textContent));
+  await p.evaluate(() => onEvent({ type: "wait", seconds: 0 }));
+  await sleep(100);
+  return visible && baja && (await p.evaluate(() => document.getElementById("espera-yt").hidden));
+});
+caso("Un aviso de la sesión del navegador se ve mientras prepara", "esperando", async (p) => {
+  await sleep(200);
+  return p.evaluate(() => !document.getElementById("aviso-prep").hidden && /Cierra Opera GX/.test(document.getElementById("aviso-prep").textContent)
+    && !document.getElementById("espera-yt").hidden);
+});
+caso("«Usar un archivo mío…» en una canción que falta", "grabar", async (p) => {
+  await sleep(300);
+  const hay = await p.isVisible('#propios [data-propio="4"]');
+  await p.click('#propios [data-propio="4"]'); await sleep(150);
+  return hay && p.evaluate(() => S.propios[4] === "Mi copia.mp3" && /usará «Mi copia\.mp3»/.test(document.getElementById("propios").textContent)
+    && document.querySelector('#propios [data-propio="4"]').textContent === "Cambiar archivo…");
+});
+caso("Comprobar la sesión dice qué hacer si el navegador está abierto", "ajustes", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => { window.SESION_ABIERTA = true; });
+  await p.selectOption("#s-cookies", "operagx"); await p.click("#s-cookies-check"); await sleep(150);
+  const mal = await p.evaluate(() => /Cierra Opera GX/.test(document.getElementById("s-cookies-r").textContent)
+    && document.getElementById("s-cookies-r").classList.contains("mal"));
+  await p.selectOption("#s-cookies", "firefox"); await p.click("#s-cookies-check"); await sleep(150);
+  return mal && p.evaluate(() => /funciona/.test(document.getElementById("s-cookies-r").textContent));
+});
+caso("Si la sesión elegida no se puede leer, se explica y no se reintenta", "grabar", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => onEvent({ type: "job_done", cancelled: false, folder: "", discs: S.discos,
+    failed: [2, 3].map((index) => ({ index, reason: "YouTube pide verificar que no eres un robot.", blocked: true })) }));
+  await sleep(150);
+  await p.evaluate(() => { window.SESION_ABIERTA = true; window.__reint = false; S.api.start = async () => { window.__reint = true; return true; }; });
+  await p.selectOption("#nav", "operagx"); await p.click("#usar-nav"); await sleep(150);
+  return p.evaluate(() => !window.__reint && document.getElementById("dlg-msg").open && /Cierra Opera GX/.test(document.getElementById("m-text").textContent));
+});
 caso("Las flechas del teclado recorren las tres pestañas", "lista", async (p) => {
   await p.focus("#tab-lista"); await p.keyboard.press("ArrowLeft"); await sleep(150);
   const a = await p.evaluate(() => S.pestaña);

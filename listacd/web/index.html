@@ -35,7 +35,7 @@
     <input id="url" class="campo" type="text" autocomplete="off" spellcheck="false"
            placeholder="Pega el enlace de tu lista, sus canciones copiadas o escribe «Artista - Canción»">
     <button type="button" class="btn" id="paste">Pegar</button>
-    <button type="submit" class="btn primario-sm" id="load">Cargar lista</button>
+    <button type="submit" class="btn primario" id="load">Cargar lista</button>
     <button type="button" class="btn" id="add" hidden title="Suma las canciones de este enlace a la lista actual">Añadir otra lista</button>
   </form>
 
@@ -44,7 +44,7 @@
     <div class="tarjeta porta" id="l-porta" role="status" hidden>
       <div class="cdr mini" style="--lleno:.6" aria-hidden="true"></div>
       <p id="l-porta-t"></p>
-      <button type="button" class="btn primario-sm" id="l-porta-si">Cargarla</button>
+      <button type="button" class="btn primario" id="l-porta-si">Cargarla</button>
       <button type="button" class="btn" id="l-porta-no">Ahora no</button>
     </div>
     <div class="tarjeta" id="l-vacia">
@@ -81,15 +81,19 @@
           <h1 id="titulo" title="Pulsa para cambiar el nombre (es el que se escribe en el disco)"></h1>
           <p class="resumen num" id="resumen"></p>
           <p class="sin-rep" id="nota" hidden></p>
+          <p class="etq-viaje" id="etq-viaje" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.4 1.6"/></svg><span id="etq-viaje-t"></span>
+            <button type="button" class="btn sm" id="etq-viaje-x">Quitar</button></p>
         </div>
       </div>
       <div class="cds" id="cds" aria-label="Discos"></div>
       <div class="orden-barra" id="orden-barra" role="toolbar" aria-label="Orden de las canciones">
-        <span class="orden-t">Orden:</span>
-        <button type="button" class="btn sm" data-orden="conducir" title="Empiezan animadas, suben y acaban tranquilas">Para conducir</button>
-        <button type="button" class="btn sm" data-orden="mezclar" title="Al azar, sin dos seguidas del mismo artista">Mezclar</button>
-        <button type="button" class="btn sm" data-orden="intercalar" title="Una de cada lista por turnos" hidden>Intercalar listas</button>
-        <button type="button" class="btn sm" data-orden="original">Original</button>
+        <span class="orden-t" id="orden-t">Orden:</span>
+        <span class="segmentado" role="group" aria-labelledby="orden-t">
+          <button type="button" data-orden="conducir" aria-pressed="false" title="Empiezan animadas, suben y acaban tranquilas">Para conducir</button>
+          <button type="button" data-orden="mezclar" aria-pressed="false" title="Al azar, sin dos seguidas del mismo artista">Mezclar</button>
+          <button type="button" data-orden="intercalar" aria-pressed="false" title="Una de cada lista por turnos" hidden>Intercalar listas</button>
+          <button type="button" data-orden="original" aria-pressed="true">Original</button>
+        </span>
         <span class="orden-ayuda">Arrastra una canción o usa <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></span>
         <ul class="origenes" id="origenes" aria-label="Listas mezcladas" hidden></ul>
       </div>
@@ -103,14 +107,25 @@
     </section>
 
     <aside class="panel">
-      <div class="aviso" role="status" id="aviso-caja" hidden><p id="aviso"></p><button type="button" class="btn sm" id="ver-cuales">Ver cuáles</button></div>
-
       <section class="sec" aria-labelledby="h-dudas" id="sec-dudas" hidden>
         <h2 id="h-dudas">¿Son la misma canción? <span class="insignia" id="n-dudas"></span></h2>
         <p class="ayuda">Mismo título y distinto artista: puede ser otra versión. Elige qué quieres grabar.</p>
         <div class="duda-caja" id="duda"></div>
         <div id="decididas"></div>
       </section>
+
+      <div class="sec sec-rellenar" id="sec-rellenar" hidden>
+        <h2 id="rell-t"></h2>
+        <p class="ayuda" id="rell-estado" role="status"></p>
+        <p class="rell-ops"><button type="button" class="btn" id="rell-quitar" hidden></button>
+          <button type="button" class="btn" id="rell-buscar">Rellenar con canciones parecidas</button></p>
+        <ul class="rell-lista" id="rell-lista" aria-label="Canciones parecidas" hidden></ul>
+        <div class="rell-pie" id="rell-pie" hidden>
+          <p id="rell-cuenta" class="num" role="status"></p>
+          <button type="button" class="btn primario" id="rell-add">Añadir las marcadas</button>
+          <button type="button" class="btn" id="rell-no">No, gracias</button>
+        </div>
+      </div>
 
       <section class="sec">
         <details id="rep">
@@ -119,18 +134,6 @@
         </details>
         <p class="sin-rep" id="sin-rep" hidden>No hay canciones repetidas.</p>
       </section>
-
-      <div class="sec sec-rellenar" id="sec-rellenar" hidden>
-        <h2 id="rell-t"></h2>
-        <p class="ayuda" id="rell-estado" role="status"></p>
-        <button type="button" class="btn" id="rell-buscar">Rellenar con canciones parecidas</button>
-        <ul class="rell-lista" id="rell-lista" aria-label="Canciones parecidas" hidden></ul>
-        <div class="rell-pie" id="rell-pie" hidden>
-          <p id="rell-cuenta" class="num" role="status"></p>
-          <button type="button" class="btn primario-sm" id="rell-add">Añadir las marcadas</button>
-          <button type="button" class="btn" id="rell-no">No, gracias</button>
-        </div>
-      </div>
 
       <div class="sec sec-viaje">
         <details id="viaje">
@@ -151,7 +154,9 @@
 
   <footer class="pie">
     <p id="pie-l"></p>
-    <button type="button" class="primario" id="siguiente">Siguiente: preparar los CD</button>
+    <button type="button" class="btn grande" id="siguiente">Personalizar</button>
+    <button type="button" class="btn primario grande coche" id="hazme" aria-describedby="hazme-a"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6"/><circle cx="10" cy="10" r="2.2"/><path d="M10 2.4v5.4M3.6 13.8l4.6-2.6M16.4 13.8l-4.6-2.6"/></svg>Hazme los CD</button>
+    <span class="sr" id="hazme-a">Ordena para conducir, iguala el volumen, reparte sin CD casi vacíos y empieza a prepararlos. Solo se para si hay dudas.</span>
   </footer>
 </div>
 
@@ -171,7 +176,7 @@
           <input type="checkbox" class="interr" role="switch" id="normalize" checked aria-describedby="vol-a">
           <span class="estado-int" aria-hidden="true" id="vol-e">Sí</span>
         </label>
-        <p class="sonido-res" id="sonido-res"><span id="sonido-res-t"></span> <button type="button" class="b l" id="sonido-cambiar">Cambiar el sonido</button></p>
+        <p class="sonido-res" id="sonido-res"><span id="sonido-res-t"></span> <button type="button" class="btn enlace" id="sonido-cambiar">Cambiar el sonido</button></p>
         <div class="reparto" aria-labelledby="h-rep">
           <h2 id="h-rep">Así quedarán tus CD</h2>
           <div class="cds num" id="d-cds"></div>
@@ -243,9 +248,11 @@
         <h1 id="h-hecho" tabindex="-1"></h1>
         <p class="sub num" id="exito-sub"></p>
         <div class="exito-acc">
-          <button type="button" class="primario grande" id="exito-caratula">Imprimir la carátula</button>
+          <button type="button" class="btn primario heroe" id="exito-caratula">Imprimir la carátula</button>
           <button type="button" class="btn" id="exito-carpeta">Abrir la carpeta de los discos</button>
         </div>
+        <p class="exito-falta" id="exito-falta" role="status" hidden><span id="exito-falta-t"></span>
+          <button type="button" class="btn enlace" id="exito-reintentar">Buscarla otra vez</button></p>
         <p class="exito-copia" id="exito-copia"></p>
       </section>
     </div>
@@ -259,7 +266,7 @@
       <section class="sec" data-paso="preparando grabar nada" aria-labelledby="h-vol-l">
         <h2 id="h-vol-l">Volumen</h2>
         <div class="fijo"><span class="ok" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4.5"/></svg></span><span><b id="vol-fijo"></b><span id="vol-fijo-a"></span></span></div>
-        <button type="button" class="b l" id="cambiar" hidden>Cambiar el tipo o el volumen</button>
+        <button type="button" class="btn enlace" id="cambiar" hidden>Cambiar el tipo o el volumen</button>
       </section>
       <section class="sec" id="sec-nec" data-paso="elegir" aria-labelledby="h-nec">
         <h2 id="h-nec">Qué necesitas</h2>
@@ -269,10 +276,10 @@
         <h2 id="h-grab-l">Grabadora</h2>
         <div class="grabadora num"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.5" y="5" width="15" height="8" rx="1.5"/><path d="M4 9.5h6"/><circle cx="13.5" cy="9.5" r=".8"/></svg><b id="grabadora"></b>
           <select id="drive" aria-label="Grabadora" hidden></select></div>
-        <button type="button" class="b l" id="buscar" hidden>Buscar de nuevo</button>
+        <button type="button" class="btn enlace" id="buscar" hidden>Buscar de nuevo</button>
         <div id="opc-grab">
           <p class="disco-estado" id="disco-estado" role="status"></p>
-          <button type="button" class="b" id="comprobar">Comprobar el CD</button>
+          <button type="button" class="btn" id="comprobar">Comprobar el CD</button>
           <label class="f-grab" for="velocidad">Velocidad de grabación</label>
           <select id="velocidad"></select>
           <p class="ayuda-grab">Más lenta es más segura y la leen mejor las radios antiguas. Recomendado: 16x o menos.</p>
@@ -288,16 +295,24 @@
 
   <footer class="pie" data-paso="elegir">
     <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-elegir"></span></p>
-    <button type="button" class="primario" id="prepare"></button>
+    <button type="button" class="btn primario grande" id="prepare"></button>
   </footer>
   <footer class="pie" data-paso="preparando">
     <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-prep"></span></p>
     <button type="button" class="btn" id="cancel">Cancelar</button>
   </footer>
+  <footer class="pie" data-paso="nada">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span>Lo que ya se descargó no se pierde: se reintenta solo lo que falta.</span></p>
+    <button type="button" class="btn primario grande" id="reintentar-pie">Reintentar</button>
+  </footer>
+  <footer class="pie" data-paso="hecho">
+    <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span>Mete los CD en el coche. ¿Otra lista para el viaje de vuelta?</span></p>
+    <button type="button" class="btn grande" id="exito-otra">Hacer otra lista</button>
+  </footer>
   <footer class="pie" data-paso="grabar">
     <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span id="pie-grab"></span></p>
     <button type="button" class="btn" id="open-folder">Abrir la carpeta</button>
-    <button type="button" class="primario" id="grabar-sig"></button>
+    <button type="button" class="btn primario grande" id="grabar-sig"></button>
   </footer>
 </div>
 
@@ -310,7 +325,7 @@
     <input id="cov-title" class="campo" type="text" autocomplete="off" spellcheck="false" placeholder="Por ejemplo: El Madrileño">
     <label for="cov-disc" id="cov-disc-l" hidden>CD</label>
     <select id="cov-disc" hidden></select>
-    <button type="submit" class="btn primario-sm" id="cov-search">Buscar</button>
+    <button type="submit" class="btn primario" id="cov-search">Buscar</button>
     <button type="button" class="btn" id="cov-mia" hidden title="Carátula con el nombre de tu lista y las portadas de sus canciones">Usar mi lista</button>
   </form>
 
@@ -333,7 +348,7 @@
       <div class="estado cov-error" data-cov="error" role="alert">
         <h1>No se pudo preparar la carátula</h1>
         <p id="cov-error-t"></p>
-        <button type="button" class="btn primario-sm" id="cov-retry">Volver a buscar</button>
+        <button type="button" class="btn primario" id="cov-retry">Volver a buscar</button>
       </div>
       <div class="cov-piezas" data-cov="lista">
         <figure class="pieza" id="cov-front" data-lado="front">
@@ -370,7 +385,7 @@
         <div class="propia" role="group" aria-label="Usar otra imagen para la delantera">
           <button type="button" class="btn" data-pegar="front">Pegar imagen</button>
           <button type="button" class="btn" data-elegir="front">Elegir archivo</button>
-          <button type="button" class="btn" data-google="front">Buscar en Google</button>
+          <button type="button" class="btn" data-google="front">Buscar en internet</button>
           <input type="file" accept="image/*" id="cov-front-file" hidden>
         </div>
       </section>
@@ -380,7 +395,7 @@
         <div class="propia" role="group" aria-label="Usar otra imagen para la trasera">
           <button type="button" class="btn" data-pegar="back">Pegar imagen</button>
           <button type="button" class="btn" data-elegir="back">Elegir archivo</button>
-          <button type="button" class="btn" data-google="back">Buscar en Google</button>
+          <button type="button" class="btn" data-google="back">Buscar en internet</button>
           <input type="file" accept="image/*" id="cov-back-file" hidden>
         </div>
       </section>
@@ -409,7 +424,7 @@
     <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span>Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»).</span></p>
     <span class="cov-botones">
     <button type="button" class="btn" id="cov-label-pdf" disabled>Imprimir la etiqueta del disco</button>
-    <button type="button" class="primario" id="cov-pdf" disabled aria-keyshortcuts="Control+P">Imprimir la carátula</button>
+    <button type="button" class="btn primario grande" id="cov-pdf" disabled aria-keyshortcuts="Control+P">Imprimir la carátula</button>
     </span>
   </footer>
 </div>
@@ -417,18 +432,42 @@
 <dialog id="dlg-settings" aria-labelledby="s-h">
   <form method="dialog" class="dlg dlg-ajustes">
     <h2 id="s-h">Ajustes</h2>
+    <div class="aj-marco">
+    <div class="aj-nav" role="tablist" aria-label="Secciones de los ajustes" aria-orientation="vertical">
+      <button type="button" role="tab" id="aj-t-basico" aria-controls="aj-basico" aria-selected="true">Básico</button>
+      <button type="button" role="tab" id="aj-t-sonido" aria-controls="aj-sonido" aria-selected="false" tabindex="-1">Sonido</button>
+      <button type="button" role="tab" id="aj-t-caratula" aria-controls="aj-caratula" aria-selected="false" tabindex="-1">Carátula e IA</button>
+      <button type="button" role="tab" id="aj-t-extras" aria-controls="aj-extras" aria-selected="false" tabindex="-1">Extras</button>
+    </div>
     <div class="dlg-cuerpo">
+      <section class="aj-sec" role="tabpanel" id="aj-basico" aria-labelledby="aj-t-basico">
       <label class="f">Carpeta donde se guardan los discos
-        <span class="fila"><input id="s-out" type="text"><button type="button" class="b" id="s-pick">Elegir</button></span>
+        <span class="fila"><input id="s-out" type="text"><button type="button" class="btn" id="s-pick">Elegir</button></span>
       </label>
       <label class="f">Si YouTube pide verificación, usar la sesión de este navegador
         <select id="s-cookies"><option value="">Ninguno</option><option value="firefox">Firefox</option><option value="chrome">Chrome</option><option value="edge">Edge</option><option value="brave">Brave</option><option value="opera">Opera</option><option value="operagx">Opera GX</option></select>
       </label>
       <p class="ayuda">Elige el navegador en el que entras en YouTube. Así YouTube deja descargar las canciones.</p>
-      <p class="fila"><button type="button" class="b" id="s-cookies-check">Comprobar la sesión</button>
+      <p class="fila"><button type="button" class="btn" id="s-cookies-check">Comprobar la sesión</button>
         <span class="ayuda" id="s-cookies-r" role="status"></span></p>
-      <label class="casilla" id="s-cover-web-l"><input type="checkbox" id="s-cover-web">Buscar carátulas en internet</label>
-      <p class="ayuda">Si no aparece la carátula original del disco, se buscan también imágenes en la web (DuckDuckGo y Bing).</p>
+      <details class="avanzado" id="s-avanzado">
+        <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>Avanzado</summary>
+        <h3>Claves de Spotify (opcional)</h3>
+        <p class="ayuda">No hacen falta: para listas largas basta con copiar sus canciones en Spotify
+          (Ctrl+A y Ctrl+C) y pulsar Pegar. Con claves, además, se leen el álbum y el año de cada canción
+          para las etiquetas. Se consiguen gratis creando una app con «Web API» en el panel de desarrolladores.</p>
+        <p><button type="button" class="btn enlace" id="s-dash">Abrir el panel de desarrolladores de Spotify</button></p>
+        <label class="f">Identificador de la app (Client ID)<input id="s-id" type="text" autocomplete="off"></label>
+        <label class="f">Clave secreta de la app (Client secret)<input id="s-secret" type="password" autocomplete="off" placeholder="Sin cambios"></label>
+        <h3>Descargas</h3>
+        <label class="f">Conversiones a la vez
+          <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
+        </label>
+        <p class="ayuda" id="s-ytdlp"></p>
+        <p class="ayuda fila"><span id="s-cache"></span><button type="button" class="btn enlace" id="s-clear">Vaciar</button></p>
+      </details>
+      </section>
+      <section class="aj-sec" role="tabpanel" id="aj-sonido" aria-labelledby="aj-t-sonido" hidden>
       <fieldset class="sonido" id="s-sonido">
         <legend>Sonido para el coche</legend>
         <label class="f">Volumen al igualar
@@ -443,19 +482,14 @@
         <label class="casilla"><input type="checkbox" id="s-intros">Quitar las intros de los videoclips</label>
         <p class="ayuda">Si la canción sale de un videoclip, corta la parte de película del principio o del final (datos de SponsorBlock). Sin internet, se graba entera.</p>
       </fieldset>
-      <details class="avanzado" id="s-avanzado">
-        <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>Avanzado</summary>
-        <h3>Claves de Spotify (opcional)</h3>
-        <p class="ayuda">No hacen falta: para listas largas basta con copiar sus canciones en Spotify
-          (Ctrl+A y Ctrl+C) y pulsar Pegar. Con claves, además, se leen el álbum y el año de cada canción
-          para las etiquetas. Se consiguen gratis creando una app con «Web API» en el panel de desarrolladores.</p>
-        <p><button type="button" class="b l" id="s-dash">Abrir el panel de desarrolladores de Spotify</button></p>
-        <label class="f">Identificador de la app (Client ID)<input id="s-id" type="text" autocomplete="off"></label>
-        <label class="f">Clave secreta de la app (Client secret)<input id="s-secret" type="password" autocomplete="off" placeholder="Sin cambios"></label>
+      </section>
+      <section class="aj-sec" role="tabpanel" id="aj-caratula" aria-labelledby="aj-t-caratula" hidden>
+      <label class="casilla" id="s-cover-web-l"><input type="checkbox" id="s-cover-web">Buscar carátulas en internet</label>
+      <p class="ayuda">Si no aparece la carátula original del disco, se buscan también imágenes en la web (DuckDuckGo y Bing).</p>
         <h3>Carátulas: clave de Discogs (opcional)</h3>
         <p class="ayuda">No hace falta. Con ella, si MusicBrainz no tiene la contraportada, se busca también en Discogs.
           Se consigue gratis en Discogs: Ajustes, Desarrolladores, «Generar token».</p>
-        <p><button type="button" class="b l" id="s-discogs-web">Abrir la página de Discogs</button></p>
+        <p><button type="button" class="btn enlace" id="s-discogs-web">Abrir la página de Discogs</button></p>
         <label class="f">Clave de Discogs<input id="s-discogs" type="password" autocomplete="off"></label>
         <label class="quitar" id="s-discogs-quitar-l" hidden><input type="checkbox" id="s-discogs-quitar">Quitar la clave guardada</label>
         <h3>Portada con IA (opcional)</h3>
@@ -463,20 +497,16 @@
           Necesita una clave de pago del servicio (unos céntimos por portada). Al generarla se envían al servicio
           el nombre de la lista y los nombres de sus artistas; nada más.</p>
         <label class="f">Servicio<select id="s-ia-prov"></select></label>
-        <p><button type="button" class="b l" id="s-ia-web">Conseguir una clave</button></p>
+        <p><button type="button" class="btn enlace" id="s-ia-web">Conseguir una clave</button></p>
         <label class="f">Clave del servicio<input id="s-ia" type="password" autocomplete="off"></label>
         <label class="quitar" id="s-ia-quitar-l" hidden><input type="checkbox" id="s-ia-quitar">Quitar la clave guardada</label>
-        <h3>Descargas</h3>
-        <label class="f">Conversiones a la vez
-          <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>
-        </label>
-        <p class="ayuda" id="s-ytdlp"></p>
-        <p class="ayuda fila"><span id="s-cache"></span><button type="button" class="b l" id="s-clear">Vaciar</button></p>
-      </details>
+      </section>
+      <section class="aj-sec" role="tabpanel" id="aj-extras" aria-labelledby="aj-t-extras" hidden></section>
+    </div>
     </div>
     <div class="acciones">
-      <button value="cancel" class="b">Cancelar</button>
-      <button value="save" class="b p" id="s-save">Guardar</button>
+      <button value="cancel" class="btn">Cancelar</button>
+      <button value="save" class="btn primario" id="s-save">Guardar</button>
     </div>
   </form>
 </dialog>
@@ -493,7 +523,7 @@
       <dt><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Subir o bajar la canción marcada (en la tabla de «1. Lista»)</dd>
       <dt><kbd>?</kbd></dt><dd>Ver estos atajos</dd>
     </dl>
-    <div class="acciones"><button value="ok" class="b p">Entendido</button></div>
+    <div class="acciones"><button value="ok" class="btn primario">Entendido</button></div>
   </form>
 </dialog>
 
@@ -504,8 +534,8 @@
     <div class="versiones" id="v-lista-op" role="radiogroup" aria-labelledby="v-h"></div>
     <p class="ayuda" id="v-nota">Solo se vuelve a preparar esta canción; las demás se quedan como están.</p>
     <div class="acciones">
-      <button value="cancel" class="b">Cancelar</button>
-      <button value="ok" class="b p" id="v-ok">Usar esta versión</button>
+      <button value="cancel" class="btn">Cancelar</button>
+      <button value="ok" class="btn primario" id="v-ok">Usar esta versión</button>
     </div>
   </form>
 </dialog>
@@ -515,8 +545,8 @@
     <h2 id="m-title"></h2>
     <p id="m-text"></p>
     <div class="acciones">
-      <button value="cancel" class="b" id="m-cancel">Cancelar</button>
-      <button value="ok" class="b p" id="m-ok">Aceptar</button>
+      <button value="cancel" class="btn" id="m-cancel">Cancelar</button>
+      <button value="ok" class="btn primario" id="m-ok">Aceptar</button>
     </div>
   </form>
 </dialog>

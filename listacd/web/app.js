@@ -113,12 +113,22 @@ function cambiaLista() { S.prepared = false; S.burned.clear(); S.failed = []; re
 // --------------------------------------------------------------- pestañas
 const puedeDiscos = () => !!S.col && !S.cargando && (S.discos.length > 0 || S.prepared || S.busy);
 const PESTAÑAS = ["lista", "discos", "caratula"];
-function irA(p) {
+// teclado = se llegó con las flechas o Ctrl+1/2/3: el foco va a la pestaña. Con el ratón la pestaña ya lo
+// tiene; desde otro botón («Imprimir la carátula», «Personalizar») va al título de la vista, sin caja de foco.
+function irA(p, teclado = false) {
   if (p === "discos" && !puedeDiscos()) return;
   S.pestaña = p;
   if (p === "caratula") entrarCaratula();
   render();
-  $(`tab-${p}`).focus();
+  if (teclado) $(`tab-${p}`).focus();
+  else if (document.activeElement !== $(`tab-${p}`)) enfocarVista(p);
+}
+function enfocarVista(p) {
+  const v = $(`v-${p}`), h = [...v.querySelectorAll("h1")].find((x) => x.offsetParent !== null && !x.isContentEditable);
+  // La carátula cambia de estado sola (buscando → lista): su zona principal es un destino estable
+  const destino = p === "caratula" ? v.querySelector(".cov-cuerpo") : h || v;
+  if (!destino.hasAttribute("tabindex")) destino.tabIndex = -1;
+  destino.focus({ preventScroll: true });
 }
 
 // ============================================================== 1. LISTA
@@ -159,7 +169,7 @@ function renderLista() {
     $("load").textContent = S.cargando === "load" ? "Cargando…" : S.col ? "Cargar otra lista" : "Cargar lista";
     $("add").textContent = "Añadir otra lista";
   }
-  $("load").className = S.col ? "btn" : "btn primario-sm";
+  $("load").className = S.col ? "btn" : "btn primario";
   $("add").hidden = !S.col;
   for (const id of ["load", "add", "paste"]) $(id).disabled = S.busy || !!S.cargando;
   $("read-disc").hidden = !S.canBurn; $("read-disc").disabled = S.busy || !!S.cargando;
@@ -175,19 +185,16 @@ function renderLista() {
   if (document.activeElement !== $("titulo")) $("titulo").textContent = col.name;
   $("titulo").contentEditable = S.busy ? "false" : "plaintext-only";
   const tipo = S.mode === "audio" ? "CD" : "CD MP3";
-  $("resumen").innerHTML = esc(`${marcadas.length} de ${col.tracks.length - nq} canciones marcadas, ${largo(seg)}, en ${n} ${tipo}.`)
+  const resumen = esc(`${marcadas.length} de ${col.tracks.length - nq} canciones marcadas, ${largo(seg)}, en ${n} ${tipo}.`)
     + (nq ? ` <a href="#rep" id="ir-rep">Se ${nq === 1 ? "ha quitado 1 repetida" : `han quitado ${nq} repetidas`}</a>.` : "");
+  if ($("resumen")._html !== resumen) { $("resumen").innerHTML = resumen; $("resumen")._html = resumen; }  // sin perder el foco del enlace
   const nota = [col.note, col.warning].filter(Boolean).join(" ");
   $("nota").hidden = !nota; $("nota").textContent = nota;
 
   // Mapa de los CD: cada tramo es una canción, a escala del disco
   $("cds").innerHTML = S.discos.map(tarjetaCD).join("");
 
-  // Aviso: el último CD va casi vacío
-  const ult = S.discos[n - 1];
-  const corto = S.mode === "audio" && n > 1 && ult.seconds < 20 * 60;
-  $("aviso-caja").hidden = !corto;
-  if (corto) $("aviso").textContent = `El CD ${n} solo lleva ${minutos(ult.seconds)} min. Desmarcando unos ${Math.max(1, minutos(ult.seconds))} min de canciones, todo cabe en ${n - 1} CD.`;
+  // El último CD casi vacío tiene una sola sugerencia (listas.js, «Quitar» o «Rellenar»)
 
   renderFilas(fuera);
   renderDudas();
@@ -199,8 +206,9 @@ function renderLista() {
   const siSigues = !todasVan ? "Si sigues, se grabarán las versiones marcadas."
     : pend === 1 && pendientes()[0].versiones.length === 2 ? "Si sigues, se grabarán las dos versiones." : "Si sigues, se grabarán todas las versiones.";
   $("pie-l").innerHTML = pend ? `<i aria-hidden="true"></i>${queda} ${siSigues}`
-    : !marcadas.length ? "No hay ninguna canción marcada." : esc(`${canc(marcadas.length)} en ${n} ${tipo}.`);
+    : !marcadas.length ? "No hay ninguna canción marcada." : esc(`${canc(marcadas.length)} en ${n} ${tipo}.`) + textoCoche();
   $("siguiente").disabled = !marcadas.length && !S.prepared;
+  renderCoche(marcadas.length);
 }
 function renderFilas(fuera) {
   const asignada = new Set(S.discos.flatMap((d) => d.items));
@@ -321,7 +329,6 @@ function enlazarLista() {
     if (ev.target.id !== "ir-rep") return;
     ev.preventDefault(); $("rep").open = true; $("rep").scrollIntoView({ block: "nearest" }); $("rep").querySelector("summary").focus();
   });
-  $("ver-cuales").addEventListener("click", () => resaltar(S.discos[S.discos.length - 1].items));
   $("hist").addEventListener("click", (ev) => { const b = ev.target.closest("[data-hist]"); if (b) abrirHistorial(b.dataset.hist); });
   $("siguiente").addEventListener("click", () => irA("discos"));
   const nombre = $("titulo");
@@ -562,7 +569,7 @@ function renderGrabar() {
   b.textContent = S.burning ? `Grabando el CD ${S.burnDisc}…` : sinGrab ? (S.drivesLeidas ? "Sin grabadora" : "Buscando la grabadora…") : sig ? `Grabar CD ${sig}` : "Grabar";
   b.disabled = S.busy || sinGrab || !sig;
   b.dataset.grabar = sig || "";
-  $("open-folder").className = S.canBurn ? "btn" : "primario";
+  $("open-folder").className = S.canBurn ? "btn" : "btn primario grande";
   $("open-folder").textContent = S.canBurn ? "Abrir la carpeta" : "Abrir la carpeta de los discos";
   $("pie-grab").innerHTML = S.burning
     ? (S.burnDisc < n ? `<strong>Siguiente:</strong> cuando acabe, saca el CD ${S.burnDisc} y mete un CD-R virgen para el CD ${S.burnDisc + 1}.` : "<strong>Último disco.</strong> Cuando acabe, ya puedes llevártelos al coche.")
@@ -601,8 +608,10 @@ function renderFaltan(est) {
   const grab = S.discos.filter((d) => S.burned.has(d.number)).map((d) => `CD ${d.number}`);
   if (grab.length) $("faltan").textContent += ` ${grab.length === 1 ? `El ${grab[0]} ya está grabado y no se tocará` : `Los ${grab.join(" y ")} ya están grabados y no se tocarán`}: lo que recuperes irá a los CD sin grabar o a uno nuevo.`;
   $("reintentar").textContent = nf === 1 ? "Reintentar" : `Reintentar las ${nf}`;
-  $("reintentar").className = est === "nada" ? "primario" : "btn";
-  $("reintentar").disabled = S.busy;
+  $("reintentar").className = "btn";
+  $("reintentar").hidden = est === "nada";  // en «nada» la acción principal va en el pie
+  $("reintentar").disabled = $("reintentar-pie").disabled = S.busy;
+  $("reintentar-pie").textContent = $("reintentar").textContent;
 }
 // Todos los CD grabados: el momento de éxito
 function renderHecho() {
@@ -613,7 +622,15 @@ function renderHecho() {
     + (portada ? `<span class="exito-caja"><img src="${esc(portada)}" alt=""></span>` : "")
     + `<span class="exito-ok">${TICK16}</span>`;
   $("h-hecho").textContent = n === 1 ? "Tu CD está listo para el coche" : `Tus ${n} CD están listos para el coche`;
-  $("exito-sub").textContent = `${S.col.name}: ${canc(nc)}, ${largo(seg)}${S.failed.length === 1 ? ". Falta 1 canción que no se pudo preparar" : S.failed.length ? `. Faltan ${S.failed.length} canciones que no se pudieron preparar` : ""}.`;
+  $("exito-sub").textContent = `${S.col.name}: ${canc(nc)}, ${largo(seg)}.`;
+  const nf = S.failed.length;
+  $("exito-falta").hidden = !nf;
+  if (nf) {
+    const t = pista(S.failed[0]);
+    $("exito-falta-t").textContent = nf === 1 ? `Falta «${t ? t.title : "1 canción"}», que no se pudo preparar.` : `Faltan ${nf} canciones que no se pudieron preparar.`;
+    $("exito-reintentar").textContent = nf === 1 ? "Buscarla otra vez" : "Buscarlas otra vez";
+    $("exito-reintentar").disabled = S.busy;
+  }
   $("exito-copia").innerHTML = `¿Necesitas otra copia? ${S.discos.map((d) =>
     `<button type="button" class="btn sm" data-grabar="${d.number}" ${S.busy || !S.drives.length ? "disabled" : ""}>Grabar otra del CD ${d.number}</button>`).join(" ")}`;
 }
@@ -630,6 +647,10 @@ function enlazarDiscos() {
   });
   $("prepare").addEventListener("click", prepare);
   $("reintentar").addEventListener("click", () => prepare(true));
+  $("reintentar-pie").addEventListener("click", () => prepare(true));
+  // Lo recuperado va a un CD nuevo: los grabados no se tocan
+  $("exito-reintentar").addEventListener("click", () => prepare(true));
+  $("exito-otra").addEventListener("click", () => { irA("lista"); $("url").select(); $("url").focus(); });
   $("usar-nav").addEventListener("click", async () => {
     const c = S.api.check_browser ? await S.api.check_browser($("nav").value) : { ok: true };
     if (!c.ok) return tell("No se puede usar esa sesión", c.message);
@@ -1140,7 +1161,30 @@ async function pump() {
 }
 
 // ------------------------------------------------------------------- ajustes
-async function openSettings() {
+// Ajustes por secciones (navegación lateral): Básico, Sonido, Carátula e IA, Extras
+const AJ_SECCIONES = ["basico", "sonido", "caratula", "extras"];
+function ajustesIr(sec, foco = false) {
+  for (const k of AJ_SECCIONES) {
+    const t = $(`aj-t-${k}`), on = k === sec;
+    t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1;
+    $(`aj-${k}`).hidden = !on;
+  }
+  if (foco) $(`aj-t-${sec}`).focus();
+}
+function enlazarAjustes() {
+  const nav = document.querySelector(".aj-nav");
+  nav.addEventListener("click", (ev) => { const t = ev.target.closest("[role=tab]"); if (t) ajustesIr(t.id.slice(5)); });
+  nav.addEventListener("keydown", (ev) => {
+    const k = AJ_SECCIONES.indexOf(ev.target.id.slice(5));
+    const paso = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+    if (k < 0 || (!paso && !["Home", "End"].includes(ev.key))) return;
+    ev.preventDefault();
+    const n = ev.key === "Home" ? 0 : ev.key === "End" ? AJ_SECCIONES.length - 1 : (k + paso + AJ_SECCIONES.length) % AJ_SECCIONES.length;
+    ajustesIr(AJ_SECCIONES[n], true);
+  });
+}
+async function openSettings(sec) {
+  ajustesIr(AJ_SECCIONES.includes(sec) ? sec : "basico");  // con el ratón llega el evento del clic
   const info = await S.api.init(); const s = info.settings;
   $("s-out").value = s.outputDir; $("s-id").value = s.clientId; $("s-secret").value = "";
   $("s-secret").placeholder = s.hasSecret ? "Guardado (déjalo vacío para no cambiarlo)" : "";
@@ -1294,7 +1338,7 @@ function enlazarSonido() {
   a.addEventListener("timeupdate", () => { if (a.currentTime >= +(a.dataset.hasta || 20)) pararOir(); });
   a.addEventListener("ended", pararOir);
   $("s-volumen").addEventListener("change", ayudaNivel);
-  $("sonido-cambiar").addEventListener("click", async () => { await openSettings(); rellenarSonido(); $("s-volumen").focus(); });
+  $("sonido-cambiar").addEventListener("click", async () => { await openSettings("sonido"); rellenarSonido(); $("s-volumen").focus(); });
   // Ajustes: la parte de sonido se rellena al abrir y se guarda con «Guardar»
   $("open-settings").addEventListener("click", rellenarSonido);
   $("dlg-settings").addEventListener("close", async () => {
@@ -1339,7 +1383,7 @@ async function start() {
   document.addEventListener("keydown", (ev) => {
     if (document.querySelector("dialog[open]")) return;
     const k = { 1: "lista", 2: "discos", 3: "caratula" }[ev.key];
-    if (k && (ev.ctrlKey || ev.metaKey) && !ev.altKey) { ev.preventDefault(); irA(k); return; }
+    if (k && (ev.ctrlKey || ev.metaKey) && !ev.altKey) { ev.preventDefault(); irA(k, true); return; }
     if (ev.key === "?" && !ev.target.closest("input, textarea, select, [contenteditable=plaintext-only]")) { ev.preventDefault(); $("dlg-atajos").showModal(); }
   });
   $("atajos").addEventListener("click", () => $("dlg-atajos").showModal());
@@ -1350,9 +1394,9 @@ async function start() {
     if (!ev.target.matches(".tab") || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
     const libres = PESTAÑAS.filter((p) => p !== "discos" || puedeDiscos());
     const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
-    irA(libres[(k + paso + libres.length) % libres.length]);
+    irA(libres[(k + paso + libres.length) % libres.length], true);
   });
-  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarListas(); enlazarSonido(); enlazarEtiqueta();
+  enlazarAjustes(); enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarListas(); enlazarSonido(); enlazarEtiqueta();
   $("s-ia-web").addEventListener("click", () => {
     const p = (S.iaProviders || []).find((x) => x.value === $("s-ia-prov").value);
     if (p) S.api.open_url(p.web);

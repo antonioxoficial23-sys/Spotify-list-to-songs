@@ -44,11 +44,12 @@ caso("Carátula: con un álbum cargado se rellena y busca sola", "caratula", asy
   return p.evaluate(() => document.getElementById("cov-artist").value === "Queen" && S.cov.estado === "lista"
     && !document.getElementById("cov-pdf").disabled && document.getElementById("cov-avisos").children.length === 1);
 });
-caso("Carátula: las flechas cambian de versión sin perder el foco", "caratula", async (p) => {
+caso("Carátula: la delantera se elige solo en la galería (sin carrusel doble), con flechas y sin perder el foco", "caratula", async (p) => {
   await sleep(500);
-  await p.focus("#cov-front-next"); await p.keyboard.press("Enter"); await sleep(100);
-  return p.evaluate(() => S.cov.fi === 1 && document.getElementById("cov-front-n").textContent.startsWith("2 de 2")
-    && document.activeElement.id === "cov-front-prev" && /borrosa/.test(document.getElementById("cov-front-src").textContent));
+  const sinCarrusel = await p.evaluate(() => !document.querySelector("#cov-front .flechas").checkVisibility({ visibilityProperty: true }));
+  await p.focus('#cov-estilos [data-fi="0"]'); await p.keyboard.press("ArrowRight"); await sleep(100);
+  return sinCarrusel && (await p.evaluate(() => S.cov.fi === 1 && document.getElementById("cov-front-n").textContent.startsWith("2 de 2")
+    && document.activeElement.dataset.fi === "1" && /borrosa/.test(document.getElementById("cov-front-src").textContent)));
 });
 caso("Carátula: sin lista no busca vacío y deja buscar a mano", "caratula-vacia", async (p) => {
   await sleep(200);
@@ -146,6 +147,7 @@ caso("Los archivos propios no se ven en la pantalla de éxito", "hecho", async (
 caso("Ajustes: «Buscar carátulas en internet» se guarda", "ajustes", async (p) => {
   await sleep(300);
   await p.evaluate(() => { window.__aj = null; const g = S.api.save_settings; S.api.save_settings = async (d) => { window.__aj = d; return g(d); }; });
+  await p.click("#aj-t-caratula");
   const marcada = await p.isChecked("#s-cover-web");
   await p.click("#s-cover-web"); await p.click('#dlg-settings button[value="save"]'); await sleep(150);
   return marcada && p.evaluate(() => window.__aj && window.__aj.coverWeb === false);
@@ -291,8 +293,11 @@ caso("Si no se prepara ninguna canción no dice «todos grabados» y deja reinte
     && !/todos los CD están grabados|listos para el coche/i.test(document.body.innerText)
     && /ninguna canción/.test(document.getElementById("h-nada").textContent));
   await p.evaluate(() => { window.__reint = 0; S.api.start = async () => { window.__reint++; return true; }; });
-  await p.click("#reintentar"); await sleep(150);
-  return ok && (await p.evaluate(() => window.__reint === 1 && document.getElementById("v-discos").dataset.estado === "preparando"));
+  // la acción principal está en el pie, como en los demás pasos
+  const pie = await p.evaluate(() => document.getElementById("reintentar-pie").offsetParent !== null
+    && document.getElementById("reintentar-pie").classList.contains("primario") && document.getElementById("reintentar").hidden);
+  await p.click("#reintentar-pie"); await sleep(150);
+  return ok && pie && (await p.evaluate(() => window.__reint === 1 && document.getElementById("v-discos").dataset.estado === "preparando"));
 });
 caso("YouTube pide esperar: cuenta atrás y «Esperando a YouTube» en vez de «Falló»", "preparando", async (p) => {
   await sleep(200);
@@ -386,6 +391,116 @@ caso("Mapa de discos: cada tramo dice canción y duración, y «Casi vacío» ig
   await p.evaluate(() => irA("discos")); await sleep(150);
   const discos = await p.$$eval("#d-cds .cd.corto", (l) => l.length);
   return /Bohemian Rhapsody, Queen \(5:54\)/.test(tit) && lista === 1 && discos === 1;
+});
+
+// ------------------------------------------------------------ ronda 3: pulido y «Hazme los CD»
+caso("Orden: grupo segmentado, el activo con aria-pressed y relleno", "lista", async (p) => {
+  await sleep(200);
+  const antes = await p.$$eval("#orden-barra [data-orden]:not([hidden])", (b) => b.map((x) => x.getAttribute("aria-pressed")).join());
+  await p.click('[data-orden="conducir"]'); await sleep(250);
+  return p.evaluate((antes) => {
+    const on = [...document.querySelectorAll("#orden-barra [aria-pressed=true]")].map((b) => b.dataset.orden);
+    const fondo = getComputedStyle(document.querySelector('[data-orden="conducir"]')).backgroundColor;
+    const off = getComputedStyle(document.querySelector('[data-orden="mezclar"]')).backgroundColor;
+    return antes === "false,false,true" && on.join() === "conducir" && fondo !== off && fondo === "rgb(226, 239, 240)";
+  }, antes);
+});
+caso("Orden: mover una canción a mano deja el grupo sin ninguno pulsado", "lista", async (p) => {
+  await p.focus('#filas input[data-i="2"]'); await p.keyboard.press("Alt+ArrowDown"); await sleep(250);
+  return p.evaluate(() => document.querySelectorAll("#orden-barra [aria-pressed=true]").length === 0);
+});
+caso("Modo viaje: etiqueta visible junto al título y «Quitar» lo deshace", "viaje", async (p) => {
+  await sleep(300);
+  const ver = await p.evaluate(() => !document.getElementById("etq-viaje").hidden && document.getElementById("etq-viaje-t").textContent === "Modo viaje: 1 h 30 min"
+    && !/·/.test(document.getElementById("etq-viaje").textContent));
+  await p.click("#etq-viaje-x"); await sleep(250);
+  return ver && (await p.evaluate(() => document.getElementById("etq-viaje").hidden && !LISTAS.viaje && excluidas().length === 3));
+});
+caso("Último CD casi vacío: una sola sugerencia con «Quitar n min» y «Rellenar»", "viaje", async (p) => {
+  await sleep(300);
+  const r = await p.evaluate(() => ({ cajas: document.querySelectorAll("#v-lista .panel .aviso").length + (document.getElementById("sec-rellenar").hidden ? 0 : 1),
+    t: document.getElementById("rell-t").textContent, q: document.getElementById("rell-quitar").textContent, rq: !document.getElementById("rell-quitar").hidden,
+    rb: !document.getElementById("rell-buscar").hidden }));
+  await p.click("#rell-quitar"); await sleep(250);
+  const tras = await p.evaluate(() => S.discos.length === 1 && document.getElementById("sec-rellenar").hidden
+    && /cabe en 1 CD/.test(document.getElementById("orden-nota").textContent));
+  return r.cajas === 1 && r.t === "El CD 2 solo lleva 13 min." && r.q === "Quitar 13 min" && r.rq && r.rb && tras;
+});
+caso("«Casi vacío» igual en las dos pestañas (estilos calculados)", "viaje", async (p) => {
+  await sleep(300);
+  const mira = (sel) => p.evaluate((sel) => {
+    const c = document.querySelector(`${sel} .cd.corto`); if (!c) return null;
+    const bar = [...c.querySelectorAll(".pistas i")].map((i) => getComputedStyle(i).backgroundColor);
+    const et = getComputedStyle(c.querySelector(".casi"));
+    return JSON.stringify({ bar, color: et.color, peso: et.fontWeight });
+  }, sel);
+  const lista = await mira("#cds");
+  await p.evaluate(() => irA("discos")); await sleep(200);
+  const discos = await mira("#d-cds");
+  return !!lista && lista === discos && JSON.parse(lista).color === "rgb(122, 82, 0)";
+});
+caso("«Hazme los CD» es la acción principal y se para si hay una duda", "lista", async (p) => {
+  await sleep(200);
+  const prim = await p.evaluate(() => document.getElementById("hazme").classList.contains("primario") && !document.getElementById("siguiente").classList.contains("primario"));
+  await p.evaluate(() => { window.__start = 0; S.api.start = async () => { window.__start++; return true; }; });
+  await p.click("#hazme"); await sleep(250);
+  return prim && (await p.evaluate(() => window.__start === 0 && S.pestaña === "lista" && document.activeElement.closest("#duda") !== null
+    && /Antes de hacerlos/.test(document.getElementById("orden-nota").textContent)));
+});
+caso("«Hazme los CD»: orden para conducir, volumen igualado, sin CD casi vacío y a preparar", "lista", async (p) => {
+  await sleep(200);
+  await p.evaluate(() => { window.__start = null; S.normalize = false;
+    S.api.start = async (ex, order, fijas) => { window.__start = { order, fijas }; return true; }; });
+  await p.click('#duda input[value="todas"]'); await sleep(200);
+  await p.click("#hazme"); await sleep(500);
+  return p.evaluate(() => !!window.__start && S.pestaña === "discos" && S.busy && S.normalize && LISTAS.ordenActivo === "conducir"
+    && !S.discos.some((d) => discoCorto(d)) && Object.keys(window.__start.fijas).length > 0
+    && Math.abs(S.discos[0].seconds - S.discos[S.discos.length - 1].seconds) < 8 * 60);
+});
+
+caso("Éxito con una canción que falta: dice cuál y deja buscarla otra vez sin tocar los grabados", "hecho", async (p) => {
+  await sleep(400);
+  await p.evaluate(() => { window.__start = null; S.api.start = async (ex, o, f, burned) => { window.__start = burned; return true; }; });
+  const r = await p.evaluate(() => ({ ver: !document.getElementById("exito-falta").hidden, t: document.getElementById("exito-falta-t").textContent,
+    pie: document.querySelector('#v-discos .pie[data-paso="hecho"]').offsetParent !== null }));
+  await p.click("#exito-reintentar"); await sleep(200);
+  return r.ver && /^Falta «.+», que no se pudo preparar\.$/.test(r.t) && r.pie && (await p.evaluate(() => Array.isArray(window.__start) && window.__start.length === 2));
+});
+
+caso("Ajustes por secciones: Básico, Sonido, Carátula e IA y Extras, con flechas", "ajustes", async (p) => {
+  await sleep(400);
+  const nombres = await p.$$eval(".aj-nav [role=tab]", (l) => l.map((t) => t.textContent));
+  const basico = await p.evaluate(() => !document.getElementById("aj-basico").hidden && document.getElementById("aj-sonido").hidden
+    && document.getElementById("s-out").checkVisibility());
+  await p.focus("#aj-t-basico"); await p.keyboard.press("ArrowDown"); await sleep(80);
+  const sonido = await p.evaluate(() => document.activeElement.id === "aj-t-sonido" && document.getElementById("s-volumen").checkVisibility());
+  await p.keyboard.press("End"); await sleep(80);
+  const extras = await p.evaluate(() => document.getElementById("ex-s-sonidos").checkVisibility() && document.getElementById("aj-t-extras").getAttribute("aria-selected") === "true");
+  return nombres.join() === "Básico,Sonido,Carátula e IA,Extras" && basico && sonido && extras;
+});
+caso("«Cambiar el sonido» abre Ajustes en la sección Sonido", "elegir", async (p) => {
+  await sleep(300);
+  await p.click("#sonido-cambiar"); await sleep(300);
+  return p.evaluate(() => document.getElementById("dlg-settings").open && !document.getElementById("aj-sonido").hidden && document.activeElement.id === "s-volumen");
+});
+
+caso("Logros: la portada y la vitrina dan la misma cifra, sin número inventado al arrancar", "vacia", async (p) => {
+  const t0 = await p.evaluate(() => document.getElementById("ex-hist-logros-t").textContent);
+  await sleep(400);
+  const t = await p.evaluate(() => document.getElementById("ex-hist-logros-t").textContent);
+  await p.click("#ex-hist-logros"); await sleep(300);
+  const m = t.match(/(\d+) de (\d+)/);
+  const vitrina = await p.evaluate(() => document.querySelector("dialog[open]").textContent);
+  return !/de 20\b/.test(t0 + t) && !!m && new RegExp(`${m[1]} de ${m[2]}`).test(vitrina);
+});
+
+caso("Entrar en «3. Carátula» desde otro botón no deja caja de foco en la pestaña", "hecho", async (p) => {
+  await sleep(400);
+  await p.click("#exito-caratula"); await sleep(400);
+  return p.evaluate(() => {
+    const a = document.activeElement;
+    return S.pestaña === "caratula" && a.id !== "tab-caratula" && a.closest("#v-caratula") !== null && getComputedStyle(a).outlineStyle === "none";
+  });
 });
 
 // ------------------------------------------------------------ listas inteligentes
@@ -544,6 +659,7 @@ caso("Extras: suena al grabar y se calla al apagar «Sonidos» en Ajustes", "hec
   const antes = await p.evaluate(() => EXTRAS.X.sonidos.slice());
   await p.evaluate(() => { S.burned.clear(); });
   await p.click("#open-settings"); await sleep(400);
+  await p.click("#aj-t-extras");
   const marcado = await p.isChecked("#ex-s-sonidos");
   await p.uncheck("#ex-s-sonidos"); await p.click("#s-save"); await sleep(250);
   await p.evaluate(() => { EXTRAS.X.sonidos.length = 0; onEvent({ type: "burn_done", disc: 1, more: true }); onEvent({ type: "load_error", message: "x" }); });
@@ -588,7 +704,7 @@ caso("Extras: «Preparar más tarde» programa, se ve arriba y empieza solo", "e
 caso("Extras: «Preparar más tarde» con otra lista se anula", "programado", async (p) => {
   await sleep(800);
   const activo = await p.evaluate(() => document.getElementById("dlg-luego").open && !document.getElementById("ex-l-activo").hidden);
-  await p.click("#ex-l-acc-activo .b.p"); await sleep(100);
+  await p.click("#ex-l-acc-activo .btn.primario"); await sleep(100);
   await p.evaluate(() => onEvent({ type: "loaded", collection: { ...S.col } })); await sleep(150);
   return activo && (await p.evaluate(() => !window.__ex.programa.activo && document.getElementById("ex-prog-chip").hidden));
 });
@@ -665,7 +781,7 @@ caso("Etiqueta: la guía a rotulador desactiva las opciones de texto", "caratula
 caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajustes", async (p) => {
   await sleep(300);
   await p.evaluate(() => { window.__aj = null; const g = S.api.save_settings; S.api.save_settings = async (d) => { window.__aj = d; return g(d); }; });
-  await p.evaluate(() => { document.getElementById("s-avanzado").open = true; });
+  await p.click("#aj-t-caratula");
   const aviso = await p.evaluate(() => /nombre de la lista y los nombres de sus artistas/.test(document.querySelector(".dlg-ajustes").textContent)
     && document.getElementById("s-ia-prov").options.length >= 1 && document.getElementById("s-ia").type === "password");
   await p.fill("#s-ia", "sk-prueba"); await p.click('#dlg-settings button[value="save"]'); await sleep(150);
@@ -675,7 +791,8 @@ caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajuste
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;
-  for (const c of casos.filter((c) => !process.env.SOLO || c.nombre.includes(process.env.SOLO))) {  // SOLO=texto: solo esos casos
+  const solo = process.env.SOLO ? new RegExp(process.env.SOLO) : null;  // SOLO="texto" corre solo esos casos
+  for (const c of casos.filter((x) => !solo || solo.test(x.nombre))) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errores = [];
     page.on("pageerror", (e) => errores.push(e.message));

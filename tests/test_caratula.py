@@ -253,9 +253,10 @@ def test_api_user_image_for_the_back(monkeypatch, tmp_path):
     assert roto["ok"] is False and "imagen" in roto["message"]
 
 
-def test_api_google_search_opens_images(monkeypatch, tmp_path):
+def test_api_busqueda_web_abre_imagenes_de_duckduckgo(monkeypatch, tmp_path):
     api = _api(monkeypatch, tmp_path)
     abiertas = []
     monkeypatch.setattr(api, "open_url", abiertas.append)
     api.cover_google("back", "Demarco Flamenco", "Uno (Edición especial)")
-    assert "google." in abiertas[0] and "contraportada" in abiertas[0] and "Demarco" in abiertas[0]
+    # «Buscar en internet»: el mismo buscador que Ajustes promete (DuckDuckGo), en imágenes
+    assert abiertas[0].startswith("https://duckduckgo.com/?") and "iax=images" in abiertas[0] and "contraportada" in abiertas[0] and "Demarco" in abiertas[0]

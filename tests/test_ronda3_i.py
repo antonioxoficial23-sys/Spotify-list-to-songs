@@ -324,3 +324,38 @@ def test_aviso_de_ranura_en_la_hoja_de_etiquetas():
     assert etiqueta.AVISO_RANURA not in etiqueta.pie(guia=True)
     hoja = etiqueta.hoja([etiqueta.guia_rotulador("T", [("a", 60.0)])])
     assert hoja.size == etiqueta.A4_PX
+
+
+# ------------------------------------------------------------- menores
+def test_viaje_entiende_media_hora_y_parecidas():
+    from listacd import listas
+    assert listas.parse_duracion("media hora") == 1800
+    assert listas.parse_duracion("Media hora") == 1800
+    assert listas.parse_duracion("hora y media") == 5400
+    assert listas.parse_duracion("una hora y media") == 5400
+    assert listas.parse_duracion("una hora") == 3600
+    assert listas.parse_duracion("1 hora y cuarto") == 4500
+    assert listas.parse_duracion("2 horas y media") == 9000  # lo de antes sigue igual
+    assert listas.parse_duracion("3 h 40") == 13200
+
+
+def test_viaje_prioriza_por_la_lista_y_cuenta_cd_con_el_orden_activo():
+    from listacd import cd, listas
+    # 10 canciones de 10 min; el orden activo (p. ej. «Para conducir») va al revés
+    pistas = [listas.Pista(i, f"Art{i}", 600) for i in range(10, 0, -1)]
+    r = listas.elegir_viaje(pistas, 3600, "audio")
+    assert sorted(r["incluidas"]) == [1, 2, 3, 4, 5]  # «las primeras de tu lista», no las primeras del orden activo
+    assert r["incluidas"] == [5, 4, 3, 2, 1]  # en el orden en que irán
+    assert r["discos"] == len(cd.estimate([(i, 600) for i in r["incluidas"]], "audio"))
+
+
+def test_coleccionista_no_cuenta_dos_veces_la_misma_caratula(datos):
+    from listacd import logros
+    for _ in range(6):
+        logros.registrar("caratula", clave="/x/Carátula.pdf")
+    v = {x["id"]: x for x in logros.vitrina()}
+    assert v["primera-caratula"]["desbloqueado"] and not v["coleccionista"]["desbloqueado"]
+    nuevos = []
+    for k in range(4):
+        nuevos += logros.registrar("caratula", clave=f"/x/{k}.pdf")
+    assert "coleccionista" in {n["id"] for n in nuevos}

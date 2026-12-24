@@ -55,10 +55,10 @@ class ExtrasMixin:
         if nuevos and self._ex("logros"):
             self._emit("logros", nuevos=nuevos)
 
-    def _extras_evento(self, evento: str):
+    def _extras_evento(self, evento: str, clave: str | None = None):
         """Gancho para los eventos que cuentan para un logro (no debe romper nunca)."""
         try:
-            self._extras_logros(logros.registrar(evento))
+            self._extras_logros(logros.registrar(evento, clave))
         except Exception:
             pass
 

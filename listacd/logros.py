@@ -8,6 +8,7 @@ cualquier fallo de lectura o escritura se ignora.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -183,12 +184,23 @@ def comprobar(entries: list[dict] | None = None) -> list[dict]:
         return nuevos
 
 
-def registrar(evento: str) -> list[dict]:
-    """Suma un evento (p. ej. «caratula») y devuelve los logros recién conseguidos."""
+def registrar(evento: str, clave: str | None = None) -> list[dict]:
+    """Suma un evento (p. ej. «caratula») y devuelve los logros recién conseguidos.
+
+    `clave` = qué cosa es (p. ej. el PDF de la carátula): la misma solo cuenta una vez.
+    """
     if evento not in EVENTOS:
         return []
     with _LOCK:
         d = _leer()
+        if clave:
+            vistos = d.get("vistos") if isinstance(d.get("vistos"), dict) else {}
+            lista = vistos.get(evento) if isinstance(vistos.get(evento), list) else []
+            h = hashlib.sha1(clave.encode("utf-8", "replace")).hexdigest()[:16]
+            if h in lista:
+                return []
+            vistos[evento] = (lista + [h])[-500:]
+            d["vistos"] = vistos
         c = d.get("contadores") if isinstance(d.get("contadores"), dict) else {}
         c[evento] = int(c.get(evento, 0)) + 1
         d["contadores"] = c

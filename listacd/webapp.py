@@ -1020,7 +1020,7 @@ class Api(ExtrasMixin):
         except Exception as exc:
             return {"ok": False, "message": f"No se pudo guardar el PDF: {exc}"}
         open_path(path)
-        self._extras_evento("caratula")
+        self._extras_evento("caratula", str(path))  # la misma carátula impresa otra vez no cuenta
         return {"ok": True, "path": str(path),
                 "message": f"Guardado en {path}. Al imprimir, elige «Tamaño real» o «100 %» "
                            "(no «Ajustar a la página»)."}

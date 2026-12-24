@@ -159,13 +159,20 @@ def intercalar(pistas: list[Pista]) -> list[int]:
 
 # --------------------------------------------------------------- modo viaje
 def parse_duracion(texto: str) -> int | None:
-    """«3 h 40», «3h40», «3:40», «220 min», «2,5 h», «2 horas y media», «90» (min) → segundos."""
+    """«3 h 40», «3h40», «3:40», «220 min», «2,5 h», «2 horas y media», «media hora», «hora y cuarto»,
+    «90» (min) → segundos."""
     t = (texto or "").strip().lower().replace(",", ".")
     if not t:
         return None
+    t = " ".join(t.split())
+    t = re.sub(r"\bmedia hora\b", "30 min", t)  # «media hora», «hora y media», «una hora y cuarto»
+    t = re.sub(r"^(una|un)\s+", "1 ", t)
     t = t.replace("horas", "h").replace("hora", "h").replace("minutos", "min").replace("mins", "min")
+    if re.match(r"^h\b", t):
+        t = "1 " + t
     media = " y media" in t or "y media" in t
-    t = t.replace("y media", "").replace(" y ", " ")
+    cuarto = 900 if "y cuarto" in t else -900 if "menos cuarto" in t else 0
+    t = t.replace("y media", "").replace("y cuarto", "").replace("menos cuarto", "").replace(" y ", " ")
     m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", t)
     if m:
         return int(m.group(1)) * 3600 + int(m.group(2)) * 60
@@ -174,9 +181,9 @@ def parse_duracion(texto: str) -> int | None:
         return None
     h = float(m.group(1) or 0)
     mins = int(m.group(2) or 0)
-    if not m.group(1) and media:
+    if not m.group(1) and (media or cuarto):
         return None
-    seg = int(round(h * 3600)) + mins * 60 + (1800 if media else 0)
+    seg = int(round(h * 3600)) + mins * 60 + (1800 if media else 0) + cuarto
     return seg if 0 < seg <= 48 * 3600 else None
 
 
@@ -192,7 +199,9 @@ def elegir_viaje(pistas: list[Pista], objetivo_s: float, mode: str) -> dict:
     """Elige canciones para llenar el viaje sin pasarse, en los menos CD posibles.
 
     Prioridad: popularidad en Spotify si se conoce; si no, el orden de la lista (las primeras, que
-    suelen ser las favoritas). Cada canción más del mismo artista cuenta un poco menos, para variar.
+    suelen ser las favoritas), aunque se haya cambiado el orden. `pistas` llega en el orden activo
+    («Para conducir», «Mezclar»…): con ese orden se reparten en CD y se cuentan los discos.
+    Cada canción más del mismo artista cuenta un poco menos, para variar.
     Devuelve {incluidas, segundos, discos, objetivo, texto}.
     """
     objetivo_s = float(objetivo_s)
@@ -202,7 +211,8 @@ def elegir_viaje(pistas: list[Pista], objetivo_s: float, mode: str) -> dict:
     total_lista = sum(secs.values())
     N = len(pistas) or 1
     usar_pop = sum(1 for p in pistas if p.popularity > 0) >= 0.6 * N
-    base = {p.index: (p.popularity / 100 if usar_pop else 1 - k / N) for k, p in enumerate(pistas)}
+    en_lista = {p.index: k for k, p in enumerate(sorted(pistas, key=lambda p: p.index))}
+    base = {p.index: (p.popularity / 100 if usar_pop else 1 - en_lista[p.index] / N) for p in pistas}
     posicion = {p.index: k for k, p in enumerate(pistas)}
 
     def discos(sel: set[int]) -> int:

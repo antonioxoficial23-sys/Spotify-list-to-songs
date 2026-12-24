@@ -59,6 +59,20 @@ def selftest(out: str) -> int:
         return actualizar.descripcion()
 
     check("yt-dlp", ytdlp_check)
+
+    def ytdlp_prueba_check():
+        """La prueba de arranque de un yt-dlp descargado (actualizar.py) funciona en este programa: otro
+        proceso con --probar-ytdlp carga el yt-dlp de una carpeta por delante del incluido."""
+        from . import actualizar
+
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "yt_dlp").mkdir()
+            (Path(d) / "yt_dlp" / "__init__.py").write_text("class YoutubeDL:\n    pass\n", encoding="utf-8")
+            (Path(d) / "yt_dlp" / "version.py").write_text("__version__ = '1999.1.1'\n", encoding="utf-8")
+            assert actualizar.probar_en_otro_proceso(Path(d), "1999.1.1"), "el yt-dlp descargado no se carga"
+        return "OK"
+
+    check("yt-dlp actualizable", ytdlp_prueba_check)
     check("yt-dlp-ejs", lambda: __import__("yt_dlp_ejs").__name__)
     check("ytmusicapi", lambda: __import__("ytmusicapi").__name__)
     check("spotipy", lambda: __import__("spotipy").__name__)

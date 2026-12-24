@@ -230,6 +230,25 @@ def numeros_libres(ocupados: set[int], cuantos: int) -> list[int]:
     return out
 
 
+def fijas_al_plan(fijas: dict | None, ocupados: set[int]) -> dict[int, int]:
+    """Pasa las «Pasar al CD N» del usuario (números de CD de verdad) a la numeración del reparto.
+
+    `cd.plan()` numera 1, 2, 3… sin saber que hay discos ya grabados, y luego `numeros_libres()` los
+    renumbera saltándose los grabados. Así que el CD N del usuario es la posición de N entre los números
+    libres. Las que apuntan a un CD ya grabado se descartan (ese disco no se toca).
+    """
+    out: dict[int, int] = {}
+    for i, n in (fijas or {}).items():
+        try:
+            i, n = int(i), int(n)
+        except (TypeError, ValueError):
+            continue
+        if n < 1 or n in ocupados:
+            continue
+        out[i] = n - sum(1 for o in ocupados if o < n)
+    return out
+
+
 def conversiones(settings: Settings) -> int:
     """Ajustes › «Conversiones a la vez»: cuántas canciones se preparan (convierten) a la vez."""
     try:
@@ -808,7 +827,7 @@ def run_job(
     manifest: dict[str, str] = dict(manifest_fijo)
     try:
         ordered = [items[i] for i in sorted(items, key=lambda i: (puesto.get(i, len(puesto)), i))]
-        result.discs = [d for d in cd.plan(ordered, mode, fijas) if d.items]
+        result.discs = [d for d in cd.plan(ordered, mode, fijas_al_plan(fijas, set(fijos))) if d.items]
         for disc, n in zip(result.discs, numeros_libres(set(fijos), len(result.discs))):
             disc.number = n
         n_discos = len(result.discs) + len(fijos)

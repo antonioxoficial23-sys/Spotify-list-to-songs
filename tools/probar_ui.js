@@ -588,7 +588,7 @@ caso("Extras: «Preparar más tarde» programa, se ve arriba y empieza solo", "e
 caso("Extras: «Preparar más tarde» con otra lista se anula", "programado", async (p) => {
   await sleep(800);
   const activo = await p.evaluate(() => document.getElementById("dlg-luego").open && !document.getElementById("ex-l-activo").hidden);
-  await p.click("#ex-l-acc-activo .b.p"); await sleep(100);
+  await p.click("#ex-l-acc-activo .btn.primario"); await sleep(100);
   await p.evaluate(() => onEvent({ type: "loaded", collection: { ...S.col } })); await sleep(150);
   return activo && (await p.evaluate(() => !window.__ex.programa.activo && document.getElementById("ex-prog-chip").hidden));
 });

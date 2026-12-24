@@ -159,7 +159,7 @@ function renderLista() {
     $("load").textContent = S.cargando === "load" ? "Cargando…" : S.col ? "Cargar otra lista" : "Cargar lista";
     $("add").textContent = "Añadir otra lista";
   }
-  $("load").className = S.col ? "btn" : "btn primario-sm";
+  $("load").className = S.col ? "btn" : "btn primario";
   $("add").hidden = !S.col;
   for (const id of ["load", "add", "paste"]) $(id).disabled = S.busy || !!S.cargando;
   $("read-disc").hidden = !S.canBurn; $("read-disc").disabled = S.busy || !!S.cargando;
@@ -562,7 +562,7 @@ function renderGrabar() {
   b.textContent = S.burning ? `Grabando el CD ${S.burnDisc}…` : sinGrab ? (S.drivesLeidas ? "Sin grabadora" : "Buscando la grabadora…") : sig ? `Grabar CD ${sig}` : "Grabar";
   b.disabled = S.busy || sinGrab || !sig;
   b.dataset.grabar = sig || "";
-  $("open-folder").className = S.canBurn ? "btn" : "primario";
+  $("open-folder").className = S.canBurn ? "btn" : "btn primario grande";
   $("open-folder").textContent = S.canBurn ? "Abrir la carpeta" : "Abrir la carpeta de los discos";
   $("pie-grab").innerHTML = S.burning
     ? (S.burnDisc < n ? `<strong>Siguiente:</strong> cuando acabe, saca el CD ${S.burnDisc} y mete un CD-R virgen para el CD ${S.burnDisc + 1}.` : "<strong>Último disco.</strong> Cuando acabe, ya puedes llevártelos al coche.")
@@ -601,7 +601,7 @@ function renderFaltan(est) {
   const grab = S.discos.filter((d) => S.burned.has(d.number)).map((d) => `CD ${d.number}`);
   if (grab.length) $("faltan").textContent += ` ${grab.length === 1 ? `El ${grab[0]} ya está grabado y no se tocará` : `Los ${grab.join(" y ")} ya están grabados y no se tocarán`}: lo que recuperes irá a los CD sin grabar o a uno nuevo.`;
   $("reintentar").textContent = nf === 1 ? "Reintentar" : `Reintentar las ${nf}`;
-  $("reintentar").className = est === "nada" ? "primario" : "btn";
+  $("reintentar").className = est === "nada" ? "btn primario grande" : "btn";
   $("reintentar").disabled = S.busy;
 }
 // Todos los CD grabados: el momento de éxito

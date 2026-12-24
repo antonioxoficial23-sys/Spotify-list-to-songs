@@ -143,7 +143,7 @@
         <span class="ex-estado num">${!l.desbloqueado && b > 1 ? `<i class="ex-barrita" aria-hidden="true"><i style="width:${Math.round((a / b) * 100)}%"></i></i>` : ""}${estado}<span class="sr">${l.desbloqueado ? "" : " (todavía no)"}</span></span></div></li>`;
     }).join("");
     const d = $("dlg-logros"); if (!d.open) d.showModal();
-    d.querySelector(".acciones .b").focus();  // no la lista (se puede desplazar y Chrome le daría el foco)
+    d.querySelector(".acciones .btn").focus();  // no la lista (se puede desplazar y Chrome le daría el foco)
   }
 
   // ================================================================ tu año en CD
@@ -169,12 +169,12 @@
   function htmlCarta(k, r) {
     if (k.vacia) return `<p class="ex-pre">Tu ${r ? r.año : añoActual()} en CD</p><p class="ex-nombre">Aún no has grabado ningún CD este año</p>
       <p class="ex-nota">Cuando grabes tu primero, aquí verás cuántas horas de música llevas, tu artista del año y mucho más.</p>
-      <p class="ex-acciones"><button type="button" class="ex-b p" data-año-cerrar>Ir a cargar una lista</button></p>`;
+      <p class="ex-acciones"><button type="button" class="btn inverso primario" data-año-cerrar>Ir a cargar una lista</button></p>`;
     if (k.intro) return `<p class="ex-pre">Un repaso a la música que te llevaste al coche</p><p class="ex-titulo">Tu ${r.año}<br>en CD</p>
       <p class="ex-nota">Pulsa «Siguiente» o la flecha derecha.</p>`;
     if (k.final) return `<p class="ex-pre">Tu año en una imagen</p><div class="ex-poster"><canvas id="ex-poster" width="1080" height="1350" role="img" aria-label="Resumen de tu ${r.año} en CD"></canvas></div>
-      <p class="ex-acciones"><button type="button" class="ex-b p" id="ex-guardar">Guardar como imagen</button>
-      <button type="button" class="ex-b" id="ex-carpeta" hidden>Abrir la carpeta</button></p><p class="ex-nota" id="ex-guardado" role="status"></p>`;
+      <p class="ex-acciones"><button type="button" class="btn inverso primario" id="ex-guardar">Guardar como imagen</button>
+      <button type="button" class="btn inverso" id="ex-carpeta" hidden>Abrir la carpeta</button></p><p class="ex-nota" id="ex-guardado" role="status"></p>`;
     const n = k.num !== undefined ? `<p class="ex-num num" data-n="${k.num}">${String(k.num).replace(".", ",")}</p><p class="ex-unidad">${esc(k.unidad)}</p>` : "";
     return `<p class="ex-pre">${esc(k.pre)}</p>${n}${k.nombre ? `<p class="ex-nombre">${esc(k.nombre)}</p>` : ""}${k.sub ? `<p class="ex-sub">${esc(k.sub)}</p>` : ""}<p class="ex-nota">${esc(k.nota)}</p>`;
   }
@@ -382,7 +382,7 @@
     <h2 id="ex-lg-h">Tus logros</h2>
     <p class="ayuda" id="ex-lg-n"></p>
     <ul class="ex-pegatinas" id="ex-pegatinas"></ul>
-    <div class="acciones"><button value="ok" class="b p">Cerrar</button></div>
+    <div class="acciones"><button value="ok" class="btn primario">Cerrar</button></div>
   </form>
 </dialog>
 <dialog id="dlg-año" class="ex-año" aria-labelledby="ex-año-h">
@@ -391,13 +391,13 @@
     <h2 id="ex-año-h" class="sr">Tu año en CD</h2>
     <ol class="ex-segs" id="ex-segs" aria-hidden="true"></ol>
     <label class="sr" for="ex-año-sel">Año</label><select id="ex-año-sel" class="ex-sel"></select>
-    <button type="button" class="ex-b icono" id="ex-año-x" aria-label="Cerrar el resumen"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
+    <button type="button" class="btn inverso icono" id="ex-año-x" aria-label="Cerrar el resumen"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
   </div>
   <section class="ex-carta" id="ex-carta" aria-live="polite" aria-roledescription="tarjeta"></section>
   <div class="ex-año-pie">
     <span class="num" id="ex-año-pos"></span>
-    <button type="button" class="ex-b" id="ex-ant">Anterior</button>
-    <button type="button" class="ex-b p" id="ex-sig">Siguiente</button>
+    <button type="button" class="btn inverso" id="ex-ant">Anterior</button>
+    <button type="button" class="btn inverso primario" id="ex-sig">Siguiente</button>
   </div>
 </dialog>
 <dialog id="dlg-cerrar" aria-labelledby="ex-c-h">
@@ -405,10 +405,10 @@
     <h2 id="ex-c-h"></h2>
     <p id="ex-c-t"></p>
     <div class="acciones ex-acc-3">
-      <button value="cerrar" class="b ex-peligro" id="ex-c-cerrar"></button>
+      <button value="cerrar" class="btn peligro" id="ex-c-cerrar"></button>
       <span class="ex-hueco"></span>
-      <button value="volver" class="b" id="ex-c-volver">No cerrar</button>
-      <button value="fondo" class="b p" id="ex-c-fondo">Seguir en segundo plano</button>
+      <button value="volver" class="btn" id="ex-c-volver">No cerrar</button>
+      <button value="fondo" class="btn primario" id="ex-c-fondo">Seguir en segundo plano</button>
     </div>
   </form>
 </dialog>
@@ -423,13 +423,13 @@
     </div>
     <div id="ex-l-activo" hidden><p id="ex-l-texto"></p></div>
     <div class="acciones" id="ex-l-acc-nuevo">
-      <button value="cancel" class="b">Cancelar</button>
-      <button type="button" class="b p" id="ex-l-ok">Programar</button>
+      <button value="cancel" class="btn">Cancelar</button>
+      <button type="button" class="btn primario" id="ex-l-ok">Programar</button>
     </div>
     <div class="acciones" id="ex-l-acc-activo" hidden>
-      <button type="button" class="b" id="ex-l-anular">Anular</button>
-      <button type="button" class="b" id="ex-l-ya">Empezar ahora</button>
-      <button value="ok" class="b p">Cerrar</button>
+      <button type="button" class="btn" id="ex-l-anular">Anular</button>
+      <button type="button" class="btn" id="ex-l-ya">Empezar ahora</button>
+      <button value="ok" class="btn primario">Cerrar</button>
     </div>
   </form>
 </dialog>`);
@@ -440,7 +440,7 @@
     // «Tus últimos CD»: el resumen del año y la vitrina
     $("hist").insertAdjacentHTML("afterend", `<div class="ex-hist">
       <button type="button" class="ex-hist-b" id="ex-hist-año" hidden>${ICONO_AÑO}<span id="ex-hist-año-t"></span></button>
-      <button type="button" class="ex-hist-b" id="ex-hist-logros"><span class="ex-sello mini" style="--c:#0E6470;--giro:-5deg" aria-hidden="true"><span>1</span></span><span id="ex-hist-logros-t"></span></button></div>`);
+      <button type="button" class="ex-hist-b" id="ex-hist-logros"><span class="ex-sello mini" style="--c:var(--acento);--giro:-5deg" aria-hidden="true"><span>1</span></span><span id="ex-hist-logros-t"></span></button></div>`);
     // Ajustes: interruptores de los extras (antes de «Avanzado»)
     $("s-avanzado").insertAdjacentHTML("beforebegin", `<h3 class="ex-aj-h">Extras</h3>
       <label class="casilla"><input type="checkbox" id="ex-s-sonidos">Sonidos</label>

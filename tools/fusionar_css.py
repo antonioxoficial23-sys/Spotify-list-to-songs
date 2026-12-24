@@ -9,6 +9,19 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+# Lo que ya define extra.css para toda la app (un solo sistema de botón y un solo mapa de discos):
+# esas reglas de los bocetos se descartan para que no haya dos versiones del mismo componente.
+DESCARTAR = re.compile(r"\.btn(?![-\w])|\.primario|\.cd-cab|\.pistas|\.cd\.corto")
+# Colores sueltos de los bocetos → tokens (prueba: tools/comprobar_css.py)
+HEX_A_TOKEN = [
+    (re.compile(r"(?<![-\w])color:#fff\b", re.I), "color:var(--sobre-acento)"),
+    (re.compile(r"#fff\b", re.I), "var(--superficie)"),
+    (re.compile(r"#FDF9F0\b", re.I), "var(--aviso-suave)"),
+    (re.compile(r"#B88A2E\b", re.I), "var(--aviso-marca)"),
+    (re.compile(r"#9C7A2E\b", re.I), "var(--aviso-marca)"),
+    (re.compile(r"#4A3500\b", re.I), "var(--aviso-hondo)"),
+    (re.compile(r"#F7F9FA\b", re.I), "var(--lateral)"),
+]
 COMUNES = re.compile(r"^(:root|\*|html|body|\.barra|\.marca|\.tab|\.btn-q|\.sep|:focus-visible|\.num|button|\.sr)\b")
 
 
@@ -60,10 +73,13 @@ def ambito(css: str, vista: str, comunes: bool) -> str:
             elif COMUNES.match(s):
                 if comunes:
                     sels.append(s)
-            elif not comunes:
+            elif not comunes and not DESCARTAR.search(s):
                 sels.append(f"{vista} {s}")
         if sels:
-            res.append(f"{', '.join(sels)}{{{cuerpo.strip()}}}")
+            cuerpo = cuerpo.strip()
+            for patron, token in HEX_A_TOKEN:
+                cuerpo = patron.sub(token, cuerpo)
+            res.append(f"{', '.join(sels)}{{{cuerpo}}}")
     return "\n".join(res) + "\n"
 
 

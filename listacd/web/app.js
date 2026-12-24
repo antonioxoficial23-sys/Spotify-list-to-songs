@@ -19,7 +19,7 @@ const S = {
   cov: { estado: "vacia", fronts: [], backs: [], fi: 0, bi: 0, warnings: [], auto: null, rellenada: null, error: "" },
   status: {}, errors: {}, failed: [], burnDisc: 0, burnFrac: 0, burnText: "", burnT0: 0, t0: 0, done: 0, total: 0,
   esperaHasta: 0,  // YouTube ha pedido esperar: hora (ms) a la que se reintenta (0 = no hay espera)
-  esperaTxt: "", avisoPrep: "",  // motivo exacto de la espera y aviso durante la preparación (p. ej. la sesión del navegador)
+  esperaMotivo: "", esperaDesde: 0, pausado: 0, avisoPrep: "", avisoGrab: "",  // código de la espera (rate/forbidden/bot/retry) y aviso durante la preparación (p. ej. la sesión del navegador)
   propios: {},     // índice → nombre del archivo del usuario («Usar un archivo mío…»)
   historial: [],   // «Tus últimos CD»
 };
@@ -267,8 +267,8 @@ function renderHistorial() {
   $("hist-ayuda").textContent = h.length ? "Ábrelos para grabar otra copia o añadirles canciones."
     : "Aquí aparecerán los CD que grabes, para hacer otra copia con un clic.";
   $("hist").innerHTML = h.map((e) => `<li>${cdr(1, 1, "mini")}<div class="h-t"><b>${esc(e.name)}</b>
-      <span class="num">${canc(e.tracks)}, ${largo(e.seconds)}. ${e.mode === "mp3" ? "CD MP3" : "CD de audio"}${e.fecha ? `, ${esc(fechaCorta(e.fecha))}` : ""}.</span></div>
-      <button type="button" class="btn sm" data-hist="${e.id}" ${S.busy || S.cargando ? "disabled" : ""} aria-label="Abrir ${esc(e.name)}">Abrir</button></li>`).join("");
+      <span class="num">${(e.discos || 1) > 1 ? `${e.discos} ${e.mode === "mp3" ? "CD MP3" : "CD de audio"}, ` : ""}${canc(e.tracks)}, ${largo(e.seconds)}${(e.discos || 1) > 1 ? "" : `. ${e.mode === "mp3" ? "CD MP3" : "CD de audio"}`}${e.fecha ? `, ${esc(fechaCorta(e.fecha))}` : ""}${(e.copias || 1) > 1 ? `. Grabado ${e.copias} veces` : ""}.</span></div>
+      <button type="button" class="btn sm" data-hist="${esc(e.id)}" ${S.busy || S.cargando ? "disabled" : ""} aria-label="Abrir ${esc(e.name)}">Abrir</button></li>`).join("");
 }
 async function abrirHistorial(id) {
   if (S.busy || S.cargando) return;
@@ -318,7 +318,7 @@ function enlazarLista() {
     ev.preventDefault(); $("rep").open = true; $("rep").scrollIntoView({ block: "nearest" }); $("rep").querySelector("summary").focus();
   });
   $("ver-cuales").addEventListener("click", () => resaltar(S.discos[S.discos.length - 1].items));
-  $("hist").addEventListener("click", (ev) => { const b = ev.target.closest("[data-hist]"); if (b) abrirHistorial(+b.dataset.hist); });
+  $("hist").addEventListener("click", (ev) => { const b = ev.target.closest("[data-hist]"); if (b) abrirHistorial(b.dataset.hist); });
   $("siguiente").addEventListener("click", () => irA("discos"));
   const nombre = $("titulo");
   nombre.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); nombre.blur(); } });
@@ -347,7 +347,7 @@ function renderDiscos() {
     ["Preparar", idx > 1 ? `${nCanc - S.failed.length} de ${nCanc} preparadas` : est === "nada" ? "ninguna preparada" : ""],
     ["Grabar", idx > 2 ? (n === 1 ? "grabado" : `los ${n} grabados`) : ""]];
   $("pasos").innerHTML = pasos.map(([t, d], i) => {
-    const cls = (i < idx ? "hecho" : i === idx ? "actual" : "") + (i === 0 && idx === 2 && !S.busy ? " volver" : "");
+    const cls = i < idx ? "hecho" : i === idx ? "actual" : "";
     const e = i < idx ? "hecho" : i === idx ? "paso actual" : "pendiente";
     return (i ? `<li class="raya ${i <= idx ? "hecha" : ""}" aria-hidden="true"></li>` : "")
       + `<li class="paso ${cls}" ${i === idx ? 'aria-current="step"' : ""}><span class="c">${i < idx ? TICK : i + 1}</span><span>${t}${d ? ` <span class="d num">(${esc(d)})</span>` : ""}<span class="sr"> (${e})</span></span></li>`;
@@ -444,8 +444,10 @@ function renderPreparando() {
     const lleno = S.mode === "audio" ? seg / CAP_AUDIO : (seg * 40000) / CAP_MP3;
     return `<div class="prep-cd">${cdr(lleno, 0, "medio")}<span><b>CD ${d.number}</b> ${hechas.length} de ${d.items.length}</span></div>`;
   }).join("");
-  const left = S.done ? (Date.now() - S.t0) / S.done * (total - S.done) / 1000 : 0;
-  $("prog-q").textContent = S.done && left > 30 ? `Quedan unos ${Math.ceil(left / 60)} min.` : "";
+  // La pausa de YouTube también cuenta: hasta que pase no avanza nada
+  const pausa = Math.max(0, (S.esperaHasta - Date.now()) / 1000);
+  const left = (S.done ? (Date.now() - S.t0 - S.pausado) / S.done * (total - S.done) / 1000 : 0) + pausa;
+  $("prog-q").textContent = left > 30 ? `Quedan unos ${Math.ceil(left / 60)} min.` : "";
   $("prog-b").setAttribute("aria-valuemax", total); $("prog-b").setAttribute("aria-valuenow", S.done);
   $("prog-b").firstChild.style.width = `${(S.done / Math.max(1, total)) * 100}%`;
   const fila = (i) => {
@@ -466,19 +468,36 @@ function renderPreparando() {
   const n = S.discos.length;
   if (!$("pie-prep").dataset.cancelando) $("pie-prep").innerHTML = `<strong>Después:</strong> grabar los CD. Ten a mano ${n} CD-R ${n === 1 ? "virgen" : "vírgenes"}.`;
 }
+// Un único texto por motivo (lo manda Python como código): rate, forbidden, bot o retry (segundo intento)
+function textoEspera(motivo, t) {
+  if (motivo === "retry") return `Volviendo a intentar las que YouTube frenó dentro de ${t}. No hace falta que hagas nada.`;
+  const por = motivo === "bot" ? "Pide comprobar que no eres un robot"
+    : motivo === "forbidden" ? "No deja descargar ahora mismo" : "Ha frenado las descargas por ir muy seguidas";
+  const extra = motivo === "bot" && S.browsers.length && !S.cookies ? " Si se repite, en Ajustes elige el navegador con el que entras en YouTube." : "";
+  return `Esperando a YouTube (${t}). ${por}; se reanudan solas, no hace falta que hagas nada.${extra}`;
+}
+// «Comprobar otra vez» en el aviso de la sesión del navegador (p. ej. tras cerrar Opera GX)
+async function recomprobarSesion() {
+  const b = $("aviso-prep-b"); if (!S.cookies || b.disabled) return;
+  b.disabled = true; b.textContent = "Comprobando…";
+  try {
+    const r = await S.api.check_browser(S.cookies);
+    if (r.ok) { S.avisoPrep = ""; tell("Sesión del navegador", `${r.message} Las próximas descargas ya la usan.`); }
+    else S.avisoPrep = r.message;
+  } finally { b.disabled = false; b.textContent = "Comprobar otra vez"; renderEspera(); }
+}
 // «Esperando a YouTube (1:20)»: cuenta atrás mientras YouTube frena las descargas
 let relojEspera = null;
 function renderEspera() {
   const quedan = Math.ceil((S.esperaHasta - Date.now()) / 1000);
   const activa = S.busy && !S.burning && S.esperaHasta > 0;
   $("espera").hidden = !activa;
-  if (activa) $("espera-t").textContent = quedan > 0
-    ? `Esperando a YouTube (${reloj(quedan)}). Ha frenado las descargas por ir muy seguidas; se reanudan solas, no hace falta que hagas nada.`
+  if (activa) $("espera-t").textContent = quedan > 0 ? textoEspera(S.esperaMotivo, reloj(quedan))
     : "Reintentando las canciones que YouTube frenó…";
-  $("espera").title = activa ? S.esperaTxt : "";
   // Aviso durante la preparación (p. ej. «Cierra Opera GX…»): se ve hasta que acaba
   $("aviso-prep").hidden = !(S.busy && !S.burning && S.avisoPrep);
-  $("aviso-prep").textContent = S.avisoPrep;
+  $("aviso-prep-t").textContent = S.avisoPrep;
+  $("aviso-prep-b").hidden = !S.cookies;
   if (activa && quedan > 0 && !relojEspera) relojEspera = setInterval(() => {
     if (estadoDiscos() !== "preparando" || S.esperaHasta <= Date.now()) { clearInterval(relojEspera); relojEspera = null; }
     if (estadoDiscos() === "preparando") renderPreparando();
@@ -528,11 +547,7 @@ function renderGrabar() {
       <span class="t">${cab}<span>${S.burning ? `Podrás grabarlo cuando acabe el CD ${S.burnDisc}.` : esSig ? "Es el siguiente." : "Listo para grabar."}</span></span>
       <button type="button" class="btn" data-grabar="${d.number}"${off}${espera}>${sinGrab && S.canBurn && S.drivesLeidas ? "Sin grabadora" : `Grabar CD ${d.number}`}</button></li>`;
   }).join("");
-  const otro = S.mode === "audio" ? "mp3" : "audio";
-  $("tipo-grab-t").innerHTML = `Se graba como <b>${TIPOS[S.mode].nombre}</b>: ${S.mode === "audio"
-    ? "calidad CD, como los CD de tienda (pistas .cda)." : "MP3 a 320 kbps, caben muchas más canciones."}`;
-  $("otro-tipo").textContent = `Cambiar a ${TIPOS[otro].nombre}`;
-  $("otro-tipo").disabled = S.busy;
+  $("aviso-grab").hidden = !S.avisoGrab || S.burning; $("aviso-grab").textContent = S.avisoGrab;
   renderFaltan(est);
   // Pie: siempre lleva la acción principal
   const b = $("grabar-sig");
@@ -577,6 +592,8 @@ function renderFaltan(est) {
     if (S.browsers.some((b) => b.value === S.cookies)) $("nav").value = S.cookies;
   }
   $("usar-nav").disabled = $("nav").disabled = S.busy;
+  const grab = S.discos.filter((d) => S.burned.has(d.number)).map((d) => `CD ${d.number}`);
+  if (grab.length) $("faltan").textContent += ` ${grab.length === 1 ? `El ${grab[0]} ya está grabado y no se tocará` : `Los ${grab.join(" y ")} ya están grabados y no se tocarán`}: lo que recuperes irá a los CD sin grabar o a uno nuevo.`;
   $("reintentar").textContent = nf === 1 ? "Reintentar" : `Reintentar las ${nf}`;
   $("reintentar").className = est === "nada" ? "primario" : "btn";
   $("reintentar").disabled = S.busy;
@@ -602,32 +619,24 @@ function enlazarDiscos() {
     await S.api.set_options(S.mode, S.normalize); replan();
   });
   $("normalize").addEventListener("change", async () => {
-    S.normalize = $("normalize").checked; S.prepared = false;
+    S.normalize = $("normalize").checked; S.prepared = false; S.burned.clear();
     await S.api.set_options(S.mode, S.normalize); render();
   });
   $("prepare").addEventListener("click", prepare);
-  $("reintentar").addEventListener("click", prepare);
+  $("reintentar").addEventListener("click", () => prepare(true));
   $("usar-nav").addEventListener("click", async () => {
     const c = S.api.check_browser ? await S.api.check_browser($("nav").value) : { ok: true };
     if (!c.ok) return tell("No se puede usar esa sesión", c.message);
     const r = await S.api.use_browser($("nav").value);
-    if (r.ok) { S.cookies = $("nav").value; prepare(); }
+    if (r.ok) { S.cookies = $("nav").value; prepare(true); }
+    else if (r.message) tell("Espera un momento", r.message);
   });
   $("cancel").addEventListener("click", () => {
     S.api.cancel(); $("pie-prep").dataset.cancelando = "1";
     $("pie-prep").textContent = "Cancelando: se terminan las canciones en curso…";
   });
-  $("otro-tipo").addEventListener("click", async () => {
-    if (S.busy) return;
-    S.mode = S.mode === "audio" ? "mp3" : "audio"; S.prepared = false; S.burned.clear();
-    await S.api.set_options(S.mode, S.normalize); replan();
-  });
-  // El paso «Elegir» ya hecho se puede pulsar para volver a elegir el tipo
-  $("pasos").addEventListener("click", (ev) => {
-    if (!ev.target.closest(".paso.volver") || S.busy) return;
-    S.prepared = false; S.burned.clear(); render();
-  });
-  $("cambiar").addEventListener("click", () => { if (S.busy) return; S.prepared = false; S.burned.clear(); render(); });
+  // Un único sitio para cambiar el tipo o el volumen con algo preparado: «Cambiar el tipo o el volumen»
+  $("cambiar").addEventListener("click", descartarPreparado);
   $("open-folder").addEventListener("click", () => S.api.open_folder());
   $("buscar").addEventListener("click", loadDrives);
   $("comprobar").addEventListener("click", comprobar);
@@ -638,6 +647,20 @@ function enlazarDiscos() {
   $("exito-caratula").addEventListener("click", () => irA("caratula"));
   $("exito-carpeta").addEventListener("click", () => S.api.open_folder());
 }
+
+// Volver a «Elegir» descarta lo preparado (y, si hay CD grabados, deja de contar con ellos): se pregunta
+async function descartarPreparado() {
+  if (S.busy) return false;
+  if (S.prepared) {
+    const nb = S.burned.size;
+    const texto = nb ? `Habrá que volver a preparar las canciones. ${nb === 1 ? "El CD grabado no cambia, pero" : "Los CD grabados no cambian, pero"} ListaCD dejará de contar con ${nb === 1 ? "él" : "ellos"} y repartirá todo de nuevo.`
+      : "Habrá que volver a preparar las canciones (lo ya descargado no se pierde).";
+    if (!(await ask("¿Cambiar el tipo o el volumen?", texto, "Cambiar", "Cancelar"))) return false;
+  }
+  S.prepared = false; S.burned.clear(); S.failed = []; S.avisoGrab = ""; render();
+  return true;
+}
+window.descartarPreparado = descartarPreparado;
 
 // ------------------------------------------- archivos propios y sesión del navegador
 // En «Grabar», cada canción que falta se puede sacar de un archivo del PC («Usar un archivo mío…»)
@@ -668,6 +691,7 @@ async function comprobarSesion() {
 function enlazarRobustez() {
   $("propios").addEventListener("click", (ev) => { const b = ev.target.closest("[data-propio]"); if (b) usarArchivo(+b.dataset.propio); });
   $("s-cookies-check").addEventListener("click", comprobarSesion);
+  $("aviso-prep-b").addEventListener("click", recomprobarSesion);
   $("s-cookies").addEventListener("change", () => { $("s-cookies-r").textContent = ""; });
 }
 window.usarArchivo = usarArchivo;
@@ -756,12 +780,17 @@ async function readDisc(paraCaratula = false) {
   const r = await S.api.read_disc(unidad());
   if (!r.ok) { S.cargando = null; render(); tell("No se puede leer el CD", r.error); }
 }
-async function prepare() {
+// conservar = «Reintentar»: los CD ya grabados no se tocan (lo recuperado va a los demás o a un CD nuevo)
+async function prepare(conservar = false) {
   const fuera = excluidas();
-  if (!(await S.api.start(fuera))) return;
-  S.busy = true; S.prepared = false; S.status = {}; S.errors = {}; S.failed = []; S.burned.clear(); S.esperaHasta = 0;
-  S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - fuera.length;
-  S.avisoPrep = ""; S.esperaTxt = ""; renderEspera();
+  const grabados = conservar === true ? S.discos.filter((d) => S.burned.has(d.number)) : [];
+  if (!(await S.api.start(fuera, grabados.map((d) => d.number)))) return;
+  const fijas = grabados.flatMap((d) => d.items);
+  S.busy = true; S.prepared = false; S.status = {}; S.errors = {}; S.failed = []; S.esperaHasta = 0;
+  if (!grabados.length) S.burned.clear();
+  for (const i of fijas) S.status[i] = "Lista";
+  S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - fuera.length - fijas.length; S.pausado = 0;
+  S.avisoPrep = ""; S.avisoGrab = ""; S.esperaMotivo = ""; renderEspera();
   delete $("pie-prep").dataset.cancelando;
   S.pestaña = "discos"; render();
 }
@@ -955,7 +984,9 @@ function onEvent(e) {
       if (estadoDiscos() === "preparando") renderPreparando();
       tituloVentana(); break;
     case "wait":  // YouTube frena: se espera `seconds` antes de reintentar (0 = se reanuda)
-      S.esperaHasta = e.seconds > 0 ? Date.now() + e.seconds * 1000 : 0; S.esperaTxt = e.seconds > 0 ? e.text || "" : "";
+      if (S.esperaHasta > Date.now() && S.esperaDesde) S.pausado += Date.now() - S.esperaDesde;  // para el «Quedan…»
+      S.esperaDesde = e.seconds > 0 ? Date.now() : 0;
+      S.esperaHasta = e.seconds > 0 ? Date.now() + e.seconds * 1000 : 0; S.esperaMotivo = e.seconds > 0 ? e.motivo || "" : "";
       clearInterval(relojEspera); relojEspera = null;  // la cuenta atrás vuelve a contar desde este momento
       if (estadoDiscos() === "preparando") renderPreparando(); else renderEspera();
       break;
@@ -965,6 +996,7 @@ function onEvent(e) {
       S.busy = false; S.esperaHasta = 0; renderEspera();
       if (e.cancelled) { render(); break; }
       S.discos = e.discs; S.prepared = true; S.prepN = e.prep || (S.prepN || 0) + 1;
+      S.burned = new Set(e.discs.filter((d) => d.burned).map((d) => d.number)); S.avisoGrab = e.aviso || "";
       S.failed = e.failed.map((f) => f.index);
       S.blocked = new Set(e.failed.filter((f) => f.blocked).map((f) => f.index));
       for (const f of e.failed) S.errors[f.index] = f.reason;
@@ -1005,13 +1037,15 @@ async function openSettings() {
   $("s-discogs-quitar-l").hidden = !s.hasDiscogs;
   $("s-cookies").value = s.cookies; $("s-workers").value = String(s.workers); $("s-cookies-r").textContent = "";
   $("s-cover-web").checked = s.coverWeb !== false;
+  $("s-ytdlp").textContent = info.ytdlp ? `Descargas con ${info.ytdlp}.` : "";
   showCache((await S.api.cache_info()).bytes);
   const d = $("dlg-settings"); d.returnValue = ""; d.showModal();
   d.addEventListener("close", async () => {
     if (d.returnValue !== "save") return;
-    await S.api.save_settings({ outputDir: $("s-out").value, clientId: $("s-id").value, clientSecret: $("s-secret").value,
+    const r = await S.api.save_settings({ outputDir: $("s-out").value, clientId: $("s-id").value, clientSecret: $("s-secret").value,
       cookies: $("s-cookies").value, workers: $("s-workers").value,
       discogsToken: $("s-discogs").value, discogsClear: $("s-discogs-quitar").checked, coverWeb: $("s-cover-web").checked });
+    if (r && r.ok === false) return tell("No se han guardado los ajustes", r.message);
     S.cookies = $("s-cookies").value;
   }, { once: true });
 }

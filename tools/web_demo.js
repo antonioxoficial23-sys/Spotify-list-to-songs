@@ -63,11 +63,12 @@
     init: async () => ({ version: "demo", canBurn: true, browsers: [{ value: "firefox", name: "Firefox" }, { value: "operagx", name: "Opera GX" }], settings: { mode, normalize: true, outputDir: "C:\\Users\\Antonio\\Music\\ListaCD", clientId: "", hasSecret: false, cookies: "", workers: 4, burnSpeed: 0, coverWeb: true } }),
     poll: async () => [], plan: async (ex) => plan(ex), set_options: async (m) => { mode = m; return true; },
     load: async () => (state === "error" ? { ok: false, error: "Esa lista es privada o ya no existe. En Spotify, ábrela y comprueba que es pública (⋯, Hacer pública)." } : { ok: true }),
+    // Agrupado por trabajo como history_list(): «Verano 2024» son sus 2 CD (las 25 canciones que abre history_open)
     history_list: async () => (state === "primera-vez" ? [] : [
-      { id: 4, name: "Verano 2024", fecha: new Date(Date.now() - 2 * 864e5).toISOString(), mode: "audio", tracks: 17, seconds: 4690 },
-      { id: 3, name: "Verano 2024 (Disco 2)", fecha: new Date(Date.now() - 2 * 864e5).toISOString(), mode: "audio", tracks: 6, seconds: 1420 },
-      { id: 2, name: "Clásicos del rock para el coche de papá", fecha: "2026-11-02T18:20:00", mode: "mp3", tracks: 84, seconds: 20100 },
-      { id: 1, name: "Boda de Lucía y Marcos", fecha: "2026-09-14T11:05:00", mode: "audio", tracks: 18, seconds: 4510 }]),
+      { id: "a1b2c3d4e5f6", name: "Verano 2024", fecha: new Date(Date.now() - 2 * 864e5).toISOString(), mode: "audio",
+        discos: 2, copias: 2, tracks: SONGS.length, seconds: SONGS.reduce((a, x) => a + x[2], 0) },
+      { id: "b2c3d4e5f6a1", name: "Clásicos del rock para el coche de papá", fecha: "2026-11-02T18:20:00", mode: "mp3", discos: 1, copias: 1, tracks: 84, seconds: 20100 },
+      { id: "c3d4e5f6a1b2", name: "Boda de Lucía y Marcos", fecha: "2026-09-14T11:05:00", mode: "audio", discos: 1, copias: 1, tracks: 18, seconds: 4510 }]),
     history_open: async () => { setTimeout(() => emitir({ type: "loaded", collection: col({ name: "Verano 2024", duplicados: SIN_DUP }) }), 50); return { ok: true, mode: "audio" }; },
     start: async () => true, cancel: async () => {},
     drives: async () => (state === "sin-grabadora" ? [] : [{ id: "1", name: "E: ASUS SDRW-08U9M-U" }]),
@@ -103,7 +104,7 @@
   window.LISTACD_DEMO = async (emit, S, render) => {
     emitir = emit;
     const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
-    if (state === "vacia") return;
+    if (state === "vacia" || state === "primera-vez") return;
     if (state.startsWith("caratula")) {
       if (state !== "caratula-vacia") {
         tracks = tracks.slice(0, 12);
@@ -122,8 +123,8 @@
     }
     if (state === "cd-leido") {
       tracks = [...tracks.slice(0, 8), ...[10, 11, 12].map((n) => ({ title: `Pista ${n}`, artist: "", seconds: 214 + n, unknown: true }))];
-      emit({ type: "loaded", collection: { ...col(), name: "Verano 2024", owner: "", kind: "disc", duplicados: SIN_DUP,
-        note: "CD de audio con 11 pistas. Lo grabó ListaCD: las canciones salen de su historial. 3 pistas no se pudieron identificar: no se pueden volver a grabar, pero sí puedes añadir canciones nuevas." } });
+      emit({ type: "loaded", collection: { ...col(), name: "CD leído 12-12-2026 18.00", owner: "", kind: "disc", duplicados: SIN_DUP,
+        note: "CD de audio con 11 pistas: 8 reconocidas por internet. Las otras 3 no se pudieron identificar: no se pueden volver a grabar, pero sí puedes añadir canciones nuevas." } });
       return;
     }
     if (state === "pelicula") {  // secuencia para el GIF de demostración (tools/grabar_demo.js)
@@ -176,12 +177,12 @@
       const items = plan(ex).flatMap((d) => d.items);
       items.slice(0, 12).forEach((i) => emit({ type: "track", index: i, status: "Lista" }));
       emit({ type: "track", index: 4, status: "Esperando", text: "YouTube está frenando las descargas (error 429)." });
-      emit({ type: "wait", seconds: 80 });
+      emit({ type: "wait", seconds: 80, motivo: "rate" });
       emit({ type: "track", index: items[12], status: "Convirtiendo" }); emit({ type: "track", index: items[13], status: "Descargando" });
       emit({ type: "track", index: items[14], status: "Buscando" });
       emit({ type: "progress", done: 11, total: items.length });
       if (state === "esperando") {
-        emit({ type: "wait", seconds: 80, text: "YouTube ha frenado las descargas." });
+        emit({ type: "wait", seconds: 80, motivo: "bot", text: "YouTube ha frenado las descargas; se reanudan solas." });
         emit({ type: "notice", text: "No se puede leer la sesión de Opera GX mientras está abierto. Cierra Opera GX del todo y vuelve a probar, o usa Firefox. Mientras tanto se descarga sin tu sesión." });
       }
       return;
@@ -191,12 +192,15 @@
         failed: plan(ex).flatMap((d) => d.items).map((index) => ({ index, reason: "YouTube bloqueó la descarga (error 403).", blocked: true })) });
       return;
     }
-    // grabar, grabando, sin-grabadora, hecho
-    const discs = plan([...ex, 4]);
-    emit({ type: "job_done", cancelled: false, folder: "", discs, failed: [{ index: 4, reason: "YouTube bloqueó la descarga (error 403)." }] });
+    // grabar, grabando, sin-grabadora, hecho. Falla la última canción del plan: así el resultado es el mismo
+    // reparto que se vio al elegir (core reparte solo las preparadas) con una canción menos en el último CD
+    const plano = plan(ex), FALLA = plano[plano.length - 1].items.slice(-1)[0];
+    const discs = plan([...ex, FALLA]);
+    emit({ type: "job_done", cancelled: false, folder: "", discs, failed: [{ index: FALLA, reason: "YouTube bloqueó la descarga (error 403)." }] });
     await sleep(80);
     S.burned.add(1); render();
     if (state === "hecho") { await sleep(80); emit({ type: "burn_done", disc: 2, more: false }); }
-    if (state === "grabando") { S.busy = S.burning = true; S.burnDisc = 2; S.burnT0 = Date.now() - 190000; render(); emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 4 de 6…", frac: 0.62 }); }
+    if (state === "grabando") { S.busy = S.burning = true; S.burnDisc = 2; S.burnT0 = Date.now() - 190000; render(); const m = discs[1].items.length;
+      emit({ type: "burn_progress", disc: 2, text: `Grabando la pista ${Math.max(1, Math.round(m * 0.62))} de ${m}…`, frac: 0.62 }); }
   };
 })();

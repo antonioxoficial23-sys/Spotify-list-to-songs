@@ -107,7 +107,7 @@ class Settings:
     discogs_token: str = ""  # opcional: más carátulas (https://www.discogs.com/settings/developers)
     cover_web: bool = True  # carátulas: buscar también imágenes en internet (DuckDuckGo/Bing)
     burn_speed: int = 0  # velocidad de grabación en sectores/s (CD: 1x = 75); 0 = la que elija la grabadora
-    workers: int = 6  # canciones descargándose a la vez (la conversión usa los núcleos del PC)
+    workers: int = 6  # «Conversiones a la vez» (las descargas y búsquedas van en turnos fijos: core.DOWNLOAD_SLOTS/SEARCH_SLOTS)
     version: int = 0  # formato del archivo de ajustes
 
     @classmethod

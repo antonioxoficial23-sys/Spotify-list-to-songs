@@ -181,6 +181,35 @@ def _n(x: float) -> str:
     return f"{x:.3f}".rstrip("0").rstrip(".")
 
 
+UNION = 0.01  # fundido de cada lado en las uniones de un corte en mitad de la canción (evita chasquidos)
+
+
+def _recorte(rangos: list[tuple[float, float]]) -> str:
+    """Se queda con los tramos y los une. Robusto en cualquier ffmpeg ≥ 4.4.
+
+    Primero se rehacen las marcas de tiempo a partir de las muestras (`asetpts=N/SR/TB`), así no
+    importa si el original empieza en t≠0 o trae marcas raras. Cada tramo sale con `atrim` y vuelve
+    a empezar en 0; varios tramos se unen con `concat`, con un fundido de pocos milisegundos a cada
+    lado de la unión para que no se oiga un «clic». (Antes se usaba `aselect`, que en algunas
+    versiones de ffmpeg no llegaba a cortar nada.)
+    """
+    base = "asetpts=N/SR/TB"
+    if len(rangos) == 1:
+        a, b = rangos[0]
+        return f"{base},atrim=start={_n(a)}:end={_n(b)},asetpts=PTS-STARTPTS"
+    n = len(rangos)
+    trozos = [f"{base},asplit={n}" + "".join(f"[s{i}]" for i in range(n))]
+    for i, (a, b) in enumerate(rangos):
+        f = f"[s{i}]atrim=start={_n(a)}:end={_n(b)},asetpts=PTS-STARTPTS"
+        if i > 0:
+            f += f",afade=t=in:d={_n(UNION)}"
+        if i < n - 1:
+            f += f",afade=t=out:st={_n(max(0.0, b - a - UNION))}:d={_n(UNION)}"
+        trozos.append(f + f"[p{i}]")
+    trozos.append("".join(f"[p{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1")
+    return ";".join(trozos)
+
+
 def plan_filtro(bordes: dict, segmentos, op: Opciones) -> tuple[str, float]:
     """Filtros de ffmpeg (antes del remuestreo) y duración resultante. "" = no hay nada que hacer."""
     dur = float(bordes["dur"])
@@ -198,12 +227,7 @@ def plan_filtro(bordes: dict, segmentos, op: Opciones) -> tuple[str, float]:
     corte_fin = not entero and any(abs(a - rangos[-1][1]) < 0.01 for a, b in cortes)
     partes = []
     if not entero:
-        if len(rangos) == 1:
-            a, b = rangos[0]
-            partes.append(f"atrim=start={_n(a)}:end={_n(b)},asetpts=PTS-STARTPTS")
-        else:
-            expr = "+".join(f"between(t\\,{_n(a)}\\,{_n(b)})" for a, b in rangos)
-            partes.append(f"aselect={expr},asetpts=N/SR/TB")
+        partes.append(_recorte(rangos))
     if corte_ini:
         partes.append("afade=t=in:d=0.3")
     fade = FUNDIDO if op.fundido else FUNDIDO_CORTE if corte_fin else 0

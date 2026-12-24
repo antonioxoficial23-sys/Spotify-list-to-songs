@@ -286,10 +286,54 @@ def test_conversion_con_varios_cortes_y_mp3(tmp_path, monkeypatch):
     src = _audio(tmp_path / "a.opus", [("tono", 10)])
     op = sonido.Opciones(sin_silencios=True, fundido=False, quitar_intros=True)
     f, dur = sonido.plan_filtro(sonido.medir_bordes(src), [(0, 1), (4, 5)], op)
-    assert "aselect" in f and dur == pytest.approx(8.0, abs=0.05) and "afade=t=in" in f
+    assert "aselect" not in f and "concat=n=2" in f and dur == pytest.approx(8.0, abs=0.05) and "afade=t=in" in f
     out = downloader.to_cd_wav(src, tmp_path / "o.wav", 1.0, pre=f)
     with wave.open(str(out)) as w:
         assert abs(w.getnframes() / w.getframerate() - 8.0) < 0.1
     mp3 = downloader.to_mp3(src, tmp_path / "o.mp3", 0.0, pre=f)
     from mutagen.mp3 import MP3
     assert abs(MP3(mp3).info.length - 8.0) < 0.2
+
+
+def _silencios(path: Path) -> list[float]:
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-af", "silencedetect=noise=-50dB:d=0.15",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    import re as _re
+    return [float(x) for x in _re.findall(r"silence_start: (-?[\d.]+)", r.stderr)]
+
+
+def test_cortes_en_mitad_quitan_justo_esos_tramos(tmp_path, monkeypatch):
+    """Los tramos cortados (aquí, silencios) desaparecen y no quedan huecos: no depende de `aselect`."""
+    monkeypatch.setattr(sonido, "MIN_SEGUNDOS", 1.0)
+    src = _audio(tmp_path / "a.opus", [("tono", 2), ("sil", 2), ("tono", 2), ("sil", 2), ("tono", 2)])
+    op = sonido.Opciones(sin_silencios=False, fundido=False, quitar_intros=True)
+    f, dur = sonido.plan_filtro(sonido.medir_bordes(src), [(2, 4), (6, 8)], op)
+    assert "aselect" not in f and "concat=n=3" in f and dur == pytest.approx(6.0, abs=0.05)
+    out = downloader.to_cd_wav(src, tmp_path / "o.wav", 0.0, pre=f)
+    with wave.open(str(out)) as w:
+        assert abs(w.getnframes() / w.getframerate() - 6.0) < 0.1
+    assert _silencios(out) == []
+
+
+def test_cortes_con_marcas_de_tiempo_que_no_empiezan_en_cero(tmp_path, monkeypatch):
+    """Algunos originales (y algunos ffmpeg) no empiezan en t=0: el corte se hace por muestras."""
+    monkeypatch.setattr(sonido, "MIN_SEGUNDOS", 1.0)
+    base = _audio(tmp_path / "a.opus", [("tono", 2), ("sil", 2), ("tono", 6)])
+    src = tmp_path / "b.mka"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(base), "-c", "copy",
+                    "-output_ts_offset", "3", str(src)], check=True)
+    op = sonido.Opciones(sin_silencios=False, fundido=False, quitar_intros=True)
+    f, dur = sonido.plan_filtro({"dur": 10.0, "ini": 0.0, "fin": 10.0}, [(2, 4)], op)
+    out = downloader.to_cd_wav(src, tmp_path / "o.wav", 0.0, pre=f)
+    with wave.open(str(out)) as w:
+        assert abs(w.getnframes() / w.getframerate() - 8.0) < 0.1
+    assert _silencios(out) == []
+
+
+def test_uniones_con_fundido_corto_sin_chasquidos():
+    op = sonido.Opciones(sin_silencios=False, fundido=False, quitar_intros=True)
+    f, dur = sonido.plan_filtro({"dur": 240.0, "ini": 0.0, "fin": 240.0}, [(60, 90), (120, 130)], op)
+    assert f.count("atrim=") == 3 and "concat=n=3:v=0:a=1" in f
+    # cada unión lleva un fundido muy corto a ambos lados (unos milisegundos)
+    assert f.count("afade=t=out") >= 2 and f.count("afade=t=in") >= 2
+    assert dur == pytest.approx(200.0, abs=0.01)

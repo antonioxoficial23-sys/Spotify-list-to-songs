@@ -163,7 +163,8 @@ def test_api_cover_playlist_per_disc(monkeypatch, tmp_path):
     assert e["type"] == "cover_ready" and e["subtitulo"] == "Disco 2 de 2"
     assert e["fronts"][0]["label"] == "Mosaico de la lista"
     r = api.cover_pdf(0, 0)
-    assert r["path"].endswith("Carátula - Disco 2.pdf") and r["path"].startswith(str(d2))
+    # fuera de «Disco N»: así «Reintentar» no la borra ni se graba en el CD MP3
+    assert r["path"] == str(tmp_path.parent / "Carátulas" / "Carátula - Disco 2.pdf")
 
 
 def test_save_settings_keeps_discogs_token_secret(monkeypatch, tmp_path):

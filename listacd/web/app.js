@@ -599,7 +599,9 @@ async function burn(n) {
 }
 
 // ============================================================ 3. CARÁTULA
-const claveCov = () => (S.col ? `${S.col.name}|${S.prepared ? $("cov-disc").value : ""}` : null);
+// Cambia al volver a preparar (S.prepN) o, sin preparar, al cambiar qué canciones entran: la trasera
+// lleva siempre las canciones exactas del CD
+const claveCov = () => (S.col ? `${S.col.name}|${S.prepared ? `${S.prepN || 0}|${$("cov-disc").value}` : excluidas().join(",")}` : null);
 async function entrarCaratula() {
   const info = await S.api.cover_info();
   const sel = $("cov-disc"), prev = sel.value, varios = info.discs > 1;
@@ -621,7 +623,7 @@ async function buscarCaratula(ev) {
   if (S.cov.estado === "buscando") return;
   const artist = $("cov-artist").value.trim(), title = $("cov-title").value.trim();
   if (!S.col && !artist && !title) return $("cov-artist").focus();
-  const r = await S.api.cover_search(artist, title, +($("cov-disc").hidden ? 0 : $("cov-disc").value));
+  const r = await S.api.cover_search(artist, title, +($("cov-disc").hidden ? 0 : $("cov-disc").value), excluidas());
   if (!r.ok) return tell("No se puede buscar", r.message);
   S.cov.estado = "buscando";
   $("cov-buscando-t").textContent = title ? `Buscando la carátula de «${title}»…` : "Buscando la carátula…";
@@ -754,7 +756,7 @@ function onEvent(e) {
     case "job_done":
       S.busy = false;
       if (e.cancelled) { render(); break; }
-      S.discos = e.discs; S.prepared = true;
+      S.discos = e.discs; S.prepared = true; S.prepN = e.prep || (S.prepN || 0) + 1;
       S.failed = e.failed.map((f) => f.index);
       S.blocked = new Set(e.failed.filter((f) => f.blocked).map((f) => f.index));
       for (const f of e.failed) S.errors[f.index] = f.reason;

@@ -737,3 +737,48 @@ h1{font-family:var(--f-titulo)}
 .dlg .casilla{display:flex;align-items:center;gap:8px;min-height:24px;font-size:14px;font-weight:600;margin:6px 0 0}
 .dlg .casilla input{width:18px;height:18px;margin:0;accent-color:var(--acento)}
 .dlg .fila #s-cookies-r{margin:0}
+
+/* ---- Sonido: escuchar antes de grabar, «Revisa esta», «Otra versión…» y Ajustes de sonido ---- */
+#v-discos .oir{margin:0 0 14px}
+#v-discos .oir summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;font-weight:600;font-size:15px}
+#v-discos .oir summary::-webkit-details-marker{display:none}
+#v-discos .oir summary svg{width:14px;height:14px;fill:none;stroke:var(--texto-2);stroke-width:2;transition:transform .15s;flex:none}
+#v-discos .oir[open] summary svg{transform:rotate(90deg)}
+#v-discos .oir summary:hover{background:var(--hundido)}
+#v-discos .revisa-n{font-size:12.5px;font-weight:600;color:var(--aviso);background:var(--aviso-fondo);border:1px solid var(--aviso-linea);border-radius:999px;padding:1px 9px}
+#v-discos .oir-ayuda{margin:0 16px 6px;color:var(--texto-2);font-size:13.5px}
+#v-discos .oir-cd{margin:10px 16px 2px;font-size:12.5px;font-weight:600;color:var(--texto-2)}
+#v-discos .oir-filas{list-style:none;margin:0;padding:0 0 6px}
+#v-discos .oir-f{display:flex;align-items:center;gap:12px;padding:7px 16px;border-top:1px solid var(--linea)}
+#v-discos .oir-f.revisa{background:var(--aviso-fondo);box-shadow:inset 3px 0 0 var(--aviso)}
+#v-discos .oir-f .t{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+#v-discos .oir-f .t b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#v-discos .oir-f .t > span{color:var(--texto-2);font-size:13px}
+#v-discos .oir-f .revisa-et{color:var(--aviso)!important;font-weight:600;font-size:12.5px!important}
+#v-discos .oir-f .motivo{flex-basis:100%;color:var(--aviso)!important;font-size:12.5px!important}
+#v-discos .play{flex:none;display:grid;place-content:center;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--acento);background:var(--superficie);color:var(--acento);cursor:pointer}
+#v-discos .play svg{width:14px;height:14px;fill:currentColor}
+#v-discos .play:hover{background:var(--acento-suave)}
+#v-discos .play:active{background:var(--acento-linea)}
+#v-discos .play[aria-pressed=true]{background:var(--acento);color:#fff}
+#v-discos .play:disabled{border-color:var(--linea-fuerte);color:var(--tab-off);cursor:default;background:var(--hundido)}
+#v-discos .play .gira{width:14px;height:14px;border-radius:50%;border:2px solid var(--acento-linea);border-top-color:var(--acento);animation:oir-gira .8s linear infinite}
+@keyframes oir-gira{to{transform:rotate(360deg)}}
+#v-discos .oir-f .btn.sm{flex:none}
+#v-discos .sonido-res{margin:8px 0 0;color:var(--texto-2);font-size:13.5px}
+.dlg .sonido{border:1px solid var(--linea);border-radius:var(--r-l);padding:10px 14px 12px;margin:0;display:flex;flex-direction:column;gap:6px}
+.dlg .sonido legend{font-weight:600;font-size:14px;padding:0 6px}
+.dlg .sonido .casilla{margin:4px 0 0}
+.dlg .sonido .s-sub{margin-left:26px;font-weight:400}
+.dlg-versiones{width:min(620px,92vw)}
+.dlg .versiones{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto}
+.dlg .ver{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--linea-fuerte);border-radius:var(--r-m);cursor:pointer}
+.dlg .ver:hover{background:var(--hundido)}
+.dlg .ver:has(input:checked){border-color:var(--acento);background:var(--acento-suave)}
+.dlg .ver input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--acento);flex:none}
+.dlg .ver .t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dlg .ver .t b{font-weight:600;overflow-wrap:anywhere}
+.dlg .ver .t span{font-size:13px;color:var(--texto-2)}
+.dlg .ver .ahora-et{color:var(--acento)!important;font-weight:600}
+.dlg .ver .par.dudosa{color:var(--aviso)!important;font-weight:600}
+.dlg .b:disabled{background:var(--hundido);border-color:var(--linea-fuerte);color:var(--tab-off);cursor:default}

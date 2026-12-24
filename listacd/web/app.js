@@ -369,7 +369,7 @@ function renderDiscos() {
   $("lista1").textContent = `${S.col.name}. Elige uno; puedes cambiarlo hasta pulsar «Preparar».`;
   $("tipos").innerHTML = Object.entries(TIPOS).map(([id, t]) => `<label class="tipo"><input type="radio" name="tipo" value="${id}" ${id === S.mode ? "checked" : ""} ${S.busy ? "disabled" : ""}>
     <span><b>${t.nombre}${id === "audio" ? '<span class="rec">Recomendado</span>' : ""}</b><span>${t.ayuda}</span></span></label>`).join("");
-  $("normalize").checked = S.normalize; $("normalize").disabled = S.busy; $("vol-e").textContent = S.normalize ? "Sí" : "No";
+  $("normalize").checked = S.normalize; $("normalize").disabled = S.busy; $("vol-e").textContent = S.normalize ? "Sí" : "No"; renderSonidoRes();
   $("d-cds").innerHTML = S.discos.map(tarjetaCD).join("");
   const seg = S.discos.reduce((a, d) => a + d.seconds, 0);
   $("total").textContent = `${canc(nCanc)}, ${largo(seg)}, en ${n} ${S.mode === "mp3" ? "CD MP3" : "CD de audio"}.`;
@@ -534,6 +534,7 @@ function renderGrabar() {
   $("otro-tipo").textContent = `Cambiar a ${TIPOS[otro].nombre}`;
   $("otro-tipo").disabled = S.busy;
   renderFaltan(est);
+  renderOir();
   // Pie: siempre lleva la acción principal
   const b = $("grabar-sig");
   b.hidden = !S.canBurn;
@@ -925,7 +926,7 @@ function onEvent(e) {
       const nuevaLista = S.cargando !== "add";
       S.col = e.collection; S.cargando = null; S.status = {}; S.errors = {}; S.failed = [];
       S.propios = {}; S.col.tracks.forEach((t, k) => { if (t.local) S.propios[k + 1] = t.local; });
-      S.prepared = false; S.burned.clear();
+      S.prepared = false; S.burned.clear(); S.coinc = {};
       if (nuevaLista) { S.desmarcadas.clear(); S.decision.clear(); S.recuperadas.clear(); S.dudaAbierta = null; }
       else $("url").value = "";
       // Al añadir, las decisiones de dudas que ya no existen se olvidan
@@ -961,6 +962,8 @@ function onEvent(e) {
       break;
     case "notice":
       S.avisoPrep = e.text || ""; renderEspera(); break;
+    case "match":  // qué vídeo se usa para cada canción («Revisa esta», ▶, «Otra versión…»)
+      S.coinc[e.index] = e; break;
     case "job_done":
       S.busy = false; S.esperaHasta = 0; renderEspera();
       if (e.cancelled) { render(); break; }
@@ -1017,6 +1020,144 @@ async function openSettings() {
 }
 function showCache(bytes) { $("s-cache").textContent = `Audios guardados para no volver a descargarlos: ${Math.round(bytes / 1e6)} MB`; }
 
+// ---------------------------------------------- sonido: escuchar, «Otra versión…» y Ajustes de sonido
+// S.coinc[i] = qué vídeo se usa para la canción i (evento «match»): puntuación, aviso y «revisar»
+S.coinc = {}; S.oyendo = 0; S.oirCargando = 0; S.sonido = null;
+const NIVEL_AYUDA = {
+  suave: "Más bajo y con más margen: para escuchar tranquilo o con niños.",
+  normal: "El de casi todas las canciones de la radio.",
+  fuerte: "Más alto, para que se oiga con ruido de carretera. Nunca llega a saturar.",
+};
+function parecido(score) { return score >= 0.9 ? "Muy parecida" : score >= 0.75 ? "Parecida" : "Dudosa"; }
+function diferencia(seg, ref) {
+  if (!ref || !seg) return "";
+  const d = Math.round(seg - ref);
+  if (Math.abs(d) < 3) return "dura lo mismo";
+  return `${fmt(Math.abs(d))} ${d > 0 ? "más larga" : "más corta"}`;
+}
+function porRevisar() { return S.discos.flatMap((d) => d.items).filter((i) => S.coinc[i] && S.coinc[i].revisar); }
+function renderOir() {
+  const caja = $("oir-caja");
+  if (!caja || !S.col) return;
+  const items = S.discos.flatMap((d) => d.items);
+  caja.hidden = !S.prepared || !items.length;
+  if (caja.hidden) return;
+  const rev = porRevisar();
+  $("oir-t").innerHTML = rev.length ? `Escucha antes de grabar <span class="revisa-n">${rev.length === 1 ? "Revisa 1 canción" : `Revisa ${rev.length} canciones`}</span>`
+    : "Escucha antes de grabar";
+  if (rev.length && !caja.dataset.tocado) caja.open = true;  // se abre sola si hay canciones dudosas
+  const foco = document.activeElement && document.activeElement.closest("#oir-l") ? document.activeElement.dataset : null;
+  $("oir-l").innerHTML = S.discos.map((d) => `<h3 class="oir-cd num">CD ${d.number}</h3><ul class="oir-filas">${d.items.map((i) => {
+    const t = pista(i), c = S.coinc[i] || {}, oye = S.oyendo === i, carga = S.oirCargando === i;
+    const motivo = c.aviso || (c.revisar ? "Puede que no sea la versión de Spotify." : "");
+    return `<li class="oir-f${c.revisar ? " revisa" : ""}${oye ? " oyendo" : ""}">
+      <button type="button" class="play" data-oir="${i}" aria-pressed="${oye}" aria-label="${oye ? "Parar" : "Escuchar"} «${esc(t.title)}»"${S.busy || carga ? " disabled" : ""}>${carga
+        ? '<span class="gira" aria-hidden="true"></span>' : oye ? '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1"/></svg>'
+        : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z"/></svg>'}</button>
+      <span class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.artist ? ", " : ""}${fmt(c.final || t.seconds)}${c.manual ? ", la elegiste tú" : ""}</span>
+        ${c.revisar ? `<span class="revisa-et">Revisa esta</span><span class="motivo">${esc(motivo)}</span>` : ""}</span>
+      <button type="button" class="btn sm" data-version="${i}"${S.busy || t.unknown ? " disabled" : ""}>Otra versión…</button></li>`;
+  }).join("")}</ul>`).join("");
+  if (foco && (foco.oir || foco.version)) {
+    const b = document.querySelector(foco.oir ? `[data-oir="${foco.oir}"]` : `[data-version="${foco.version}"]`);
+    if (b) b.focus();
+  }
+}
+function pararOir() {
+  const a = $("oir-audio");
+  a.pause(); a.removeAttribute("src"); S.oyendo = 0; renderOir();
+}
+async function oir(i) {
+  if (S.oyendo === i) return pararOir();
+  if (S.oyendo) pararOir();
+  S.oirCargando = i; renderOir();
+  const r = await S.api.preview(i, 0, 20);
+  S.oirCargando = 0;
+  if (!r || !r.ok) { renderOir(); return tell("No se puede escuchar", (r && r.message) || "Esa canción no está preparada."); }
+  const a = $("oir-audio");
+  a.src = r.url; a.dataset.hasta = r.seconds; S.oyendo = i; renderOir();
+  try { await a.play(); } catch (_) { /* sin altavoces o el navegador no deja: se queda parado */ }
+}
+async function otraVersion(i) {
+  if (S.busy) return;
+  const t = pista(i), d = $("dlg-versiones");
+  $("v-h").textContent = `Otra versión de «${t.title}»`;
+  $("v-sub").textContent = "Buscando versiones en YouTube Music…";
+  $("v-lista-op").innerHTML = '<p class="ayuda cargando-v" role="status">Buscando…</p>';
+  $("v-ok").disabled = true; d.returnValue = ""; d.showModal();
+  const r = await S.api.alternatives(i);
+  if (!r || !r.ok) { $("v-sub").textContent = (r && r.message) || "No se pudo buscar."; $("v-lista-op").innerHTML = ""; return; }
+  $("v-sub").textContent = `${t.artist}${t.artist ? ", " : ""}en Spotify dura ${fmt(r.seconds)}. Elige la que quieras grabar.`;
+  if (!r.options.length) { $("v-lista-op").innerHTML = '<p class="ayuda">No hay otras versiones. Puedes usar un archivo tuyo.</p>'; return; }
+  $("v-lista-op").innerHTML = r.options.map((o, k) => `<label class="ver${o.current ? " actual" : ""}${o.revisar ? " dudosa" : ""}">
+      <input type="radio" name="ver" value="${esc(o.video_id)}" ${o.current || (!r.options.some((x) => x.current) && k === 0) ? "checked" : ""}>
+      <span class="t"><b>${esc(o.title)}</b>${o.current ? '<span class="ahora-et">La que se usa ahora</span>' : ""}
+        <span class="num">${esc(o.channel || "Canal desconocido")}, ${fmt(o.duration)}${diferencia(o.duration, r.seconds) ? ` (${diferencia(o.duration, r.seconds)})` : ""}</span>
+        <span class="par ${o.score >= 0.75 ? "" : "dudosa"}">${parecido(o.score)}${o.aviso ? `. ${esc(o.aviso)}` : ""}</span></span></label>`).join("");
+  const marcar = () => {
+    const sel = d.querySelector('input[name="ver"]:checked'), act = r.options.find((o) => o.current);
+    $("v-ok").disabled = !sel || (act && sel.value === act.video_id);
+  };
+  $("v-lista-op").onchange = marcar; marcar();
+  d.addEventListener("close", async () => {
+    if (d.returnValue !== "ok") return;
+    const sel = d.querySelector('input[name="ver"]:checked');
+    if (!sel) return;
+    if (S.oyendo) pararOir();
+    const res = await S.api.choose_version(i, sel.value);
+    if (!res.ok) return tell("No se pudo cambiar la versión", res.message);
+    // Se vuelve a preparar: las demás canciones se reutilizan al momento
+    S.busy = true; S.prepared = false; S.status = {}; S.errors = {}; S.failed = []; S.burned.clear(); S.esperaHasta = 0;
+    S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - excluidas().length;
+    S.avisoPrep = ""; S.esperaTxt = ""; renderEspera(); S.pestaña = "discos"; render();
+  }, { once: true });
+}
+function textoSonido() {
+  const so = S.sonido;
+  if (!so) return "";
+  const nivel = (so.niveles.find((n) => n.value === so.volumen) || { name: "Normal" }).name;
+  const partes = [S.normalize ? `Volumen ${nivel.toLowerCase()}${so.respetarAlbum ? ", respetando cada álbum" : ""}.` : "Volumen original de cada canción."];
+  if (so.sinSilencios) partes.push(so.fundido ? "Sin silencios entre canciones y con final suave." : "Sin silencios entre canciones.");
+  else if (so.fundido) partes.push("Con final suave.");
+  if (so.quitarIntros) partes.push("Sin intros de videoclip.");
+  return partes.join(" ");
+}
+function renderSonidoRes() {
+  if (!$("sonido-res-t")) return;
+  $("sonido-res-t").textContent = textoSonido();
+  $("sonido-cambiar").disabled = S.busy;
+}
+function ayudaNivel() { $("s-volumen-a").textContent = NIVEL_AYUDA[$("s-volumen").value] || ""; }
+function rellenarSonido() {
+  const so = S.sonido;
+  if (!so) return;
+  $("s-volumen").value = so.volumen; $("s-album").checked = so.respetarAlbum; $("s-silencios").checked = so.sinSilencios;
+  $("s-fundido").checked = so.fundido; $("s-intros").checked = so.quitarIntros; ayudaNivel();
+}
+async function cargarSonido() { if (S.api.sonido) { S.sonido = await S.api.sonido(); renderSonidoRes(); } }
+function enlazarSonido() {
+  cargarSonido();
+  $("oir-l").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-oir]"), v = ev.target.closest("[data-version]");
+    if (b) oir(+b.dataset.oir); else if (v) otraVersion(+v.dataset.version);
+  });
+  $("oir-caja").addEventListener("toggle", () => { $("oir-caja").dataset.tocado = "1"; if (!$("oir-caja").open && S.oyendo) pararOir(); });
+  const a = $("oir-audio");
+  a.addEventListener("timeupdate", () => { if (a.currentTime >= +(a.dataset.hasta || 20)) pararOir(); });
+  a.addEventListener("ended", pararOir);
+  $("s-volumen").addEventListener("change", ayudaNivel);
+  $("sonido-cambiar").addEventListener("click", async () => { await openSettings(); rellenarSonido(); $("s-volumen").focus(); });
+  // Ajustes: la parte de sonido se rellena al abrir y se guarda con «Guardar»
+  $("open-settings").addEventListener("click", rellenarSonido);
+  $("dlg-settings").addEventListener("close", async () => {
+    if ($("dlg-settings").returnValue !== "save" || !S.api.guardar_sonido) return;
+    S.sonido = await S.api.guardar_sonido({ volumen: $("s-volumen").value, respetarAlbum: $("s-album").checked,
+      sinSilencios: $("s-silencios").checked, fundido: $("s-fundido").checked, quitarIntros: $("s-intros").checked });
+    renderSonidoRes();
+  });
+}
+window.oir = oir; window.otraVersion = otraVersion;
+
 // ----------------------------------------------------------------------- inicio
 async function start() {
   S.api = window.pywebview.api;
@@ -1063,7 +1204,7 @@ async function start() {
     const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
     irA(libres[(k + paso + libres.length) % libres.length]);
   });
-  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez();
+  enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarSonido();
   $("open-settings").addEventListener("click", openSettings);
   $("s-pick").addEventListener("click", async () => { const p = await S.api.choose_folder(); if (p) $("s-out").value = p; });
   $("s-dash").addEventListener("click", () => S.api.open_url("https://developer.spotify.com/dashboard"));

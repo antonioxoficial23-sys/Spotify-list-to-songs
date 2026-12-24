@@ -87,7 +87,8 @@ class Api:
             "settings": {"mode": s.mode, "normalize": s.normalize, "outputDir": s.output_dir,
                          "clientId": s.client_id, "hasSecret": bool(s.client_secret),
                          "cookies": s.cookies_browser, "workers": s.workers,
-                         "burnSpeed": s.burn_speed, "hasDiscogs": bool(s.discogs_token)},
+                         "burnSpeed": s.burn_speed, "hasDiscogs": bool(s.discogs_token),
+                         "coverWeb": bool(s.cover_web)},
         }
 
     def set_options(self, mode: str, normalize: bool):
@@ -114,6 +115,8 @@ class Api:
         if "cookies" in data:
             s.cookies_browser = data.get("cookies") or ""
         s.workers = int(data.get("workers") or s.workers)
+        if "coverWeb" in data:
+            s.cover_web = bool(data["coverWeb"])
         s.save()
         return self.init()
 
@@ -406,7 +409,7 @@ class Api:
                                    [it.seconds for it in disc.items])
                 self._emit("burn_done", disc=number, more=number < len(self._result.discs))
             except Exception as exc:
-                hint = (" También puedes grabar el archivo «.cue» de la carpeta del disco con ImgBurn."
+                hint = (" También puedes grabar el archivo «.cue» de la carpeta del disco con ImgBurn (así la radio muestra los títulos)."
                         if audio else "")
                 self._emit("burn_error", disc=number, message=f"{exc}.{hint}")
             finally:
@@ -474,9 +477,10 @@ class Api:
                     kind = "album" if info["kind"] == "album" else "playlist"
                     o = caratula.buscar(artist or col.owner, info["title"], tracks, kind=kind,
                                         upc=col.upc, spotify_cover=col.cover_url,
-                                        discogs_token=s.discogs_token, subtitulo=sub)
+                                        discogs_token=s.discogs_token, subtitulo=sub, web=bool(s.cover_web))
                 else:
-                    o = caratula.buscar(artist, title, [], kind="album", discogs_token=s.discogs_token)
+                    o = caratula.buscar(artist, title, [], kind="album", discogs_token=s.discogs_token,
+                                        web=bool(s.cover_web))
                 self._cover, self._cover_disc = o, n_disco if usar_lista else 0
                 self._cover_prep = self._prep_n if usar_lista and self._result else -1
 

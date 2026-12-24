@@ -12,7 +12,7 @@ Interfaz y mensajes al usuario en español.
 - `listacd/cd.py` reparto en discos y `.cue`. `listacd/burner.py` grabación y borrado IMAPI2 (solo Windows).
 - `listacd/disc_reader.py` lee un CD (MP3: etiquetas; audio: `.cda` → historial o MusicBrainz).
   `listacd/history.py` apunta cada disco grabado (para reconocerlo al leerlo).
-- `listacd/covers.py` busca carátulas (MusicBrainz + Cover Art Archive, Discogs, Apple Music, Deezer, Spotify); `listacd/inlay.py`
+- `listacd/covers.py` busca carátulas (MusicBrainz + Cover Art Archive, Discogs, Apple Music, Deezer, imágenes de internet con DuckDuckGo/Bing, Spotify); `listacd/inlay.py`
   compone delantera, trasera y A4 en PDF (Pillow); `listacd/caratula.py` une ambas para la pestaña «3. Carátula».
 - `listacd/web/` interfaz principal (HTML/CSS/JS; `app.css` se genera con `python3 tools/fusionar_css.py` desde `docs/bocetos/` + `extra.css`) y `listacd/webapp.py` su puente (`Api`, eventos con `poll()`).
 - `listacd/gui.py` ventana clásica de reserva (si falta WebView2). `listacd/cli.py` entrada (+ `--selftest`).

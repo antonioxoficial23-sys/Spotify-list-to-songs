@@ -458,7 +458,7 @@ def run_job(
         on_event(Event("match", index=idx, data={
             "video_id": m.video_id, "title": m.title, "artists": list(m.artists), "duration": m.duration_s,
             "final": round(dur_final or 0, 1), "score": round(m.score, 3), "manual": bool(m.manual),
-            "aviso": aviso, "revisar": revisar(m) or bool(aviso)}))
+            "aviso": aviso, "revisar": revisar(m) or (bool(aviso) and not m.manual)}))
 
     def gain_of(loud) -> float:
         return gain_for(tuple(loud) if loud else None, objetivo) if settings.normalize else 0.0

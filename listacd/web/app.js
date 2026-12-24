@@ -183,11 +183,7 @@ function renderLista() {
   // Mapa de los CD: cada tramo es una canción, a escala del disco
   $("cds").innerHTML = S.discos.map(tarjetaCD).join("");
 
-  // Aviso: el último CD va casi vacío
-  const ult = S.discos[n - 1];
-  const corto = S.mode === "audio" && n > 1 && ult.seconds < 20 * 60;
-  $("aviso-caja").hidden = !corto;
-  if (corto) $("aviso").textContent = `El CD ${n} solo lleva ${minutos(ult.seconds)} min. Desmarcando unos ${Math.max(1, minutos(ult.seconds))} min de canciones, todo cabe en ${n - 1} CD.`;
+  // El último CD casi vacío tiene una sola sugerencia (listas.js, «Quitar» o «Rellenar»)
 
   renderFilas(fuera);
   renderDudas();
@@ -199,8 +195,9 @@ function renderLista() {
   const siSigues = !todasVan ? "Si sigues, se grabarán las versiones marcadas."
     : pend === 1 && pendientes()[0].versiones.length === 2 ? "Si sigues, se grabarán las dos versiones." : "Si sigues, se grabarán todas las versiones.";
   $("pie-l").innerHTML = pend ? `<i aria-hidden="true"></i>${queda} ${siSigues}`
-    : !marcadas.length ? "No hay ninguna canción marcada." : esc(`${canc(marcadas.length)} en ${n} ${tipo}.`);
+    : !marcadas.length ? "No hay ninguna canción marcada." : esc(`${canc(marcadas.length)} en ${n} ${tipo}.`) + textoCoche();
   $("siguiente").disabled = !marcadas.length && !S.prepared;
+  renderCoche(marcadas.length);
 }
 function renderFilas(fuera) {
   const asignada = new Set(S.discos.flatMap((d) => d.items));
@@ -321,7 +318,6 @@ function enlazarLista() {
     if (ev.target.id !== "ir-rep") return;
     ev.preventDefault(); $("rep").open = true; $("rep").scrollIntoView({ block: "nearest" }); $("rep").querySelector("summary").focus();
   });
-  $("ver-cuales").addEventListener("click", () => resaltar(S.discos[S.discos.length - 1].items));
   $("hist").addEventListener("click", (ev) => { const b = ev.target.closest("[data-hist]"); if (b) abrirHistorial(b.dataset.hist); });
   $("siguiente").addEventListener("click", () => irA("discos"));
   const nombre = $("titulo");

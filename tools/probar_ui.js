@@ -388,6 +388,71 @@ caso("Mapa de discos: cada tramo dice canción y duración, y «Casi vacío» ig
   return /Bohemian Rhapsody, Queen \(5:54\)/.test(tit) && lista === 1 && discos === 1;
 });
 
+// ------------------------------------------------------------ ronda 3: pulido y «Hazme los CD»
+caso("Orden: grupo segmentado, el activo con aria-pressed y relleno", "lista", async (p) => {
+  await sleep(200);
+  const antes = await p.$$eval("#orden-barra [data-orden]:not([hidden])", (b) => b.map((x) => x.getAttribute("aria-pressed")).join());
+  await p.click('[data-orden="conducir"]'); await sleep(250);
+  return p.evaluate((antes) => {
+    const on = [...document.querySelectorAll("#orden-barra [aria-pressed=true]")].map((b) => b.dataset.orden);
+    const fondo = getComputedStyle(document.querySelector('[data-orden="conducir"]')).backgroundColor;
+    const off = getComputedStyle(document.querySelector('[data-orden="mezclar"]')).backgroundColor;
+    return antes === "false,false,true" && on.join() === "conducir" && fondo !== off && fondo === "rgb(226, 239, 240)";
+  }, antes);
+});
+caso("Orden: mover una canción a mano deja el grupo sin ninguno pulsado", "lista", async (p) => {
+  await p.focus('#filas input[data-i="2"]'); await p.keyboard.press("Alt+ArrowDown"); await sleep(250);
+  return p.evaluate(() => document.querySelectorAll("#orden-barra [aria-pressed=true]").length === 0);
+});
+caso("Modo viaje: etiqueta visible junto al título y «Quitar» lo deshace", "viaje", async (p) => {
+  await sleep(300);
+  const ver = await p.evaluate(() => !document.getElementById("etq-viaje").hidden && document.getElementById("etq-viaje-t").textContent === "Modo viaje: 1 h 30 min"
+    && !/·/.test(document.getElementById("etq-viaje").textContent));
+  await p.click("#etq-viaje-x"); await sleep(250);
+  return ver && (await p.evaluate(() => document.getElementById("etq-viaje").hidden && !LISTAS.viaje && excluidas().length === 3));
+});
+caso("Último CD casi vacío: una sola sugerencia con «Quitar n min» y «Rellenar»", "viaje", async (p) => {
+  await sleep(300);
+  const r = await p.evaluate(() => ({ cajas: document.querySelectorAll("#v-lista .panel .aviso").length + (document.getElementById("sec-rellenar").hidden ? 0 : 1),
+    t: document.getElementById("rell-t").textContent, q: document.getElementById("rell-quitar").textContent, rq: !document.getElementById("rell-quitar").hidden,
+    rb: !document.getElementById("rell-buscar").hidden }));
+  await p.click("#rell-quitar"); await sleep(250);
+  const tras = await p.evaluate(() => S.discos.length === 1 && document.getElementById("sec-rellenar").hidden
+    && /cabe en 1 CD/.test(document.getElementById("orden-nota").textContent));
+  return r.cajas === 1 && r.t === "El CD 2 solo lleva 13 min." && r.q === "Quitar 13 min" && r.rq && r.rb && tras;
+});
+caso("«Casi vacío» igual en las dos pestañas (estilos calculados)", "viaje", async (p) => {
+  await sleep(300);
+  const mira = (sel) => p.evaluate((sel) => {
+    const c = document.querySelector(`${sel} .cd.corto`); if (!c) return null;
+    const bar = [...c.querySelectorAll(".pistas i")].map((i) => getComputedStyle(i).backgroundColor);
+    const et = getComputedStyle(c.querySelector(".casi"));
+    return JSON.stringify({ bar, color: et.color, peso: et.fontWeight });
+  }, sel);
+  const lista = await mira("#cds");
+  await p.evaluate(() => irA("discos")); await sleep(200);
+  const discos = await mira("#d-cds");
+  return !!lista && lista === discos && JSON.parse(lista).color === "rgb(122, 82, 0)";
+});
+caso("«Hazme los CD» es la acción principal y se para si hay una duda", "lista", async (p) => {
+  await sleep(200);
+  const prim = await p.evaluate(() => document.getElementById("hazme").classList.contains("primario") && !document.getElementById("siguiente").classList.contains("primario"));
+  await p.evaluate(() => { window.__start = 0; S.api.start = async () => { window.__start++; return true; }; });
+  await p.click("#hazme"); await sleep(250);
+  return prim && (await p.evaluate(() => window.__start === 0 && S.pestaña === "lista" && document.activeElement.closest("#duda") !== null
+    && /Antes de hacerlos/.test(document.getElementById("orden-nota").textContent)));
+});
+caso("«Hazme los CD»: orden para conducir, volumen igualado, sin CD casi vacío y a preparar", "lista", async (p) => {
+  await sleep(200);
+  await p.evaluate(() => { window.__start = null; S.normalize = false;
+    S.api.start = async (ex, order, fijas) => { window.__start = { order, fijas }; return true; }; });
+  await p.click('#duda input[value="todas"]'); await sleep(200);
+  await p.click("#hazme"); await sleep(500);
+  return p.evaluate(() => !!window.__start && S.pestaña === "discos" && S.busy && S.normalize && LISTAS.ordenActivo === "conducir"
+    && !S.discos.some((d) => discoCorto(d)) && Object.keys(window.__start.fijas).length > 0
+    && Math.abs(S.discos[0].seconds - S.discos[S.discos.length - 1].seconds) < 8 * 60);
+});
+
 // ------------------------------------------------------------ listas inteligentes
 caso("Portapapeles: ofrece cargar la lista copiada sin cargarla sola", "portapapeles", async (p) => {
   await sleep(200);
@@ -669,7 +734,8 @@ caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajuste
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;
-  for (const c of casos) {
+  const solo = process.env.SOLO ? new RegExp(process.env.SOLO) : null;  // SOLO="texto" corre solo esos casos
+  for (const c of casos.filter((x) => !solo || solo.test(x.nombre))) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errores = [];
     page.on("pageerror", (e) => errores.push(e.message));

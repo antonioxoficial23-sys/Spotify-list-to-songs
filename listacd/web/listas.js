@@ -4,12 +4,15 @@
 //  - Reordenar: arrastrar filas, Alt+↑/↓, «Mezclar», «Para conducir», «Intercalar listas», «Orden original»
 //  - «Pasar al CD 2» en «Así quedarán tus CD»
 //  - Modo viaje: «¿Cuánto dura el viaje?» y «Solo 1 CD»
-//  - Rellenar el hueco del último CD con canciones parecidas (radio de YouTube Music)
+//  - Una sola sugerencia para el último CD casi vacío: «Quitar n min» o rellenarlo con canciones parecidas
+//  - «Hazme los CD» (modo coche): orden para conducir, volumen igualado, reparto sin CD casi vacíos y a preparar
 
 const LISTAS = {
   orden: [],          // posiciones (1..N) en el orden en que irán en los CD
   fijas: {},          // posición → CD, de las canciones pasadas a mano a otro CD
   texto: "",          // explicación del último orden aplicado
+  ordenActivo: "original", // botón de orden pulsado (null si se ha movido algo a mano)
+  quitadasCoche: null, // posiciones desmarcadas con «Quitar n min» (para «Deshacer»)
   viaje: null,        // {base: Set de desmarcadas antes del viaje, r: respuesta de trip}
   sug: null,          // {estado: buscando|lista|error, items, elegidas: Set, libre, disco, message}
   porta: null,        // enlace copiado que se ofrece cargar
@@ -22,6 +25,7 @@ const ORIGEN_N = 6;  // colores de origen (o0..o5)
 function listasNueva(n) {
   LISTAS.orden = Array.from({ length: n }, (_, k) => k + 1);
   LISTAS.fijas = {}; LISTAS.texto = ""; LISTAS.viaje = null; LISTAS.sug = null;
+  LISTAS.ordenActivo = "original"; LISTAS.quitadasCoche = null;
 }
 function listasAñadidas(n) {  // se han añadido canciones al final (otra lista o parecidas)
   const ya = new Set(LISTAS.orden.filter((i) => i <= n));
@@ -85,7 +89,7 @@ function moverA(i, j, despues) {
   if (S.busy || i === j) return;
   const o = LISTAS.orden.filter((x) => x !== i);
   o.splice(o.indexOf(j) + (despues ? 1 : 0), 0, i);
-  LISTAS.orden = o; delete LISTAS.fijas[i]; LISTAS.texto = "";
+  LISTAS.orden = o; delete LISTAS.fijas[i]; LISTAS.texto = ""; LISTAS.ordenActivo = null;
   return cambiaLista();
 }
 // Filas de canciones tal como se ven (agrupadas por CD)
@@ -101,7 +105,7 @@ async function moverConTeclado(i, paso) {
 async function reordenar(kind) {
   if (S.busy || !S.col) return;
   const r = await S.api.reorder(kind, excluidas(), LISTAS.orden);
-  LISTAS.orden = r.order; LISTAS.fijas = {}; LISTAS.texto = r.texto || "";
+  LISTAS.orden = r.order; LISTAS.fijas = {}; LISTAS.texto = r.texto || ""; LISTAS.ordenActivo = kind;
   await cambiaLista();
   avisar(LISTAS.texto);
 }
@@ -142,7 +146,10 @@ function renderOrden() {
   const barra = $("orden-barra"); if (!barra) return;
   const varias = origenes().length > 1;
   barra.querySelector('[data-orden="intercalar"]').hidden = !varias;
-  barra.querySelectorAll("button").forEach((b) => { b.disabled = S.busy; });
+  barra.querySelectorAll("button").forEach((b) => {
+    b.disabled = S.busy;
+    b.setAttribute("aria-pressed", String(b.dataset.orden === LISTAS.ordenActivo));
+  });
   $("origenes").hidden = !varias;
   $("origenes").innerHTML = varias ? origenes().map((o, k) => `<li class="o${k % ORIGEN_N}"><i aria-hidden="true"></i>${esc(o)}</li>`).join("") : "";
 }
@@ -196,11 +203,15 @@ async function viaje(texto) {
   if (!r.ok) { $("viaje-r").textContent = r.message; $("viaje-r").className = "viaje-r mal"; S.desmarcadas = antes; return; }
   const dentro = new Set(r.incluidas), fuera = new Set(excluidas());
   for (const i of LISTAS.orden) if (!fuera.has(i) && !dentro.has(i)) S.desmarcadas.add(i);
-  v.r = r; LISTAS.viaje = v; LISTAS.fijas = {};
+  v.r = r; v.etiqueta = String(texto).trim().toLowerCase() === "1cd" ? "Solo 1 CD: las mejores 80 min" : `Modo viaje: ${largo(r.objetivo)}`;
+  LISTAS.viaje = v; LISTAS.fijas = {};
   await cambiaLista();
 }
 function renderViaje() {
   const v = LISTAS.viaje;
+  $("etq-viaje").hidden = !v || !v.r;
+  if (v && v.r) $("etq-viaje-t").textContent = v.etiqueta;
+  $("etq-viaje-x").disabled = S.busy;
   $("viaje-deshacer").hidden = !v;
   $("viaje-ir").disabled = $("viaje-1cd").disabled = S.busy;
   if (!v || !v.r) { if ($("viaje-r").className !== "viaje-r mal") $("viaje-r").textContent = ""; return; }
@@ -209,10 +220,14 @@ function renderViaje() {
 function enlazarViaje() {
   $("viaje-form").addEventListener("submit", (ev) => { ev.preventDefault(); viaje($("viaje-t").value); });
   $("viaje-1cd").addEventListener("click", () => viaje("1cd"));
-  $("viaje-deshacer").addEventListener("click", () => {
-    if (!LISTAS.viaje) return;
+  const quitarViaje = () => {
+    if (!LISTAS.viaje || S.busy) return;
     S.desmarcadas = new Set(LISTAS.viaje.base); LISTAS.viaje = null;
-    $("viaje-r").textContent = "Vuelven a estar marcadas las de antes."; cambiaLista();
+    $("viaje-r").textContent = "Vuelven a estar marcadas las de antes."; return cambiaLista();
+  };
+  $("viaje-deshacer").addEventListener("click", quitarViaje);
+  $("etq-viaje-x").addEventListener("click", () => {
+    const p = quitarViaje(); if (p) p.then(() => { avisar("Modo viaje quitado: vuelven a estar marcadas las de antes."); $("titulo").focus(); });
   });
 }
 
@@ -221,17 +236,27 @@ function libreUltimo() {
   const d = S.discos[S.discos.length - 1]; if (!d) return 0;
   return S.mode === "audio" ? CAP_AUDIO - d.seconds - 2 * Math.max(0, d.items.length - 1) : (CAP_MP3 - d.size) / 40000;
 }
+// El último CD va casi vacío: menos de 20 min con más de un CD de audio
+function ultimoCorto() {
+  const n = S.discos.length, d = S.discos[n - 1];
+  return S.mode === "audio" && n > 1 && d.seconds < 20 * 60 ? d : null;
+}
 function renderRellenar() {
   const sec = $("sec-rellenar"); if (!sec) return;
-  const libre = libreUltimo(), d = S.discos[S.discos.length - 1], sug = LISTAS.sug;
+  const libre = libreUltimo(), d = S.discos[S.discos.length - 1], sug = LISTAS.sug, corto = d && ultimoCorto();
   sec.hidden = !d || (libre < 8 * 60 && !sug) || S.prepared;
   if (sec.hidden) return;
-  $("rell-t").textContent = `Al CD ${d.number} le sobran ${largo(libre)}.`;
+  const min = corto ? Math.max(1, minutos(d.seconds)) : 0;
+  $("rell-t").textContent = corto ? `El CD ${d.number} solo lleva ${min} min.` : `Al CD ${d.number} le sobran ${largo(libre)}.`;
+  $("rell-quitar").hidden = !corto || !!sug;
+  $("rell-quitar").disabled = S.busy;
+  $("rell-quitar").textContent = `Quitar ${min} min`;
   $("rell-buscar").hidden = !!sug && sug.estado !== "error";
   $("rell-buscar").disabled = S.busy;
   $("rell-buscar").textContent = sug && sug.estado === "error" ? "Volver a buscar" : "Rellenar con canciones parecidas";
   const est = $("rell-estado");
-  est.textContent = !sug ? "Te proponemos canciones parecidas a las últimas, para que elijas." : sug.estado === "buscando" ? "Buscando canciones parecidas…"
+  est.textContent = !sug ? (corto ? `Quita esas ${canc(d.items.length)} y todo cabe en ${S.discos.length - 1} CD, o rellénalo con canciones parecidas a las últimas.`
+    : "Te proponemos canciones parecidas a las últimas, para que elijas.") : sug.estado === "buscando" ? "Buscando canciones parecidas…"
     : sug.estado === "error" ? sug.message : "";
   est.className = "ayuda" + (sug && sug.estado === "error" ? " mal" : "");
   const lista = sug && sug.estado === "lista";
@@ -257,8 +282,19 @@ async function buscarParecidas() {
   renderRellenar();
   const p = document.querySelector("#rell-lista input"); if (p) p.focus();
 }
+// «Quitar n min»: desmarca las canciones del último CD (siguen en la tabla, en «No se grabarán»)
+async function quitarUltimo() {
+  const d = ultimoCorto(); if (!d || S.busy) return;
+  LISTAS.quitadasCoche = [...d.items];
+  for (const i of d.items) S.desmarcadas.add(i);
+  await cambiaLista();
+  avisar(`Quitadas ${canc(LISTAS.quitadasCoche.length)}: todo cabe en ${S.discos.length} CD. Siguen abajo, en «No se grabarán», por si quieres marcar alguna.`);
+  resaltar(LISTAS.quitadasCoche);
+  $("titulo").focus();
+}
 function enlazarRellenar() {
   $("rell-buscar").addEventListener("click", buscarParecidas);
+  $("rell-quitar").addEventListener("click", quitarUltimo);
   $("rell-lista").addEventListener("change", (ev) => {
     const k = ev.target.dataset.sug; if (k == null || !LISTAS.sug) return;
     ev.target.checked ? LISTAS.sug.elegidas.add(+k) : LISTAS.sug.elegidas.delete(+k);
@@ -273,5 +309,60 @@ function enlazarRellenar() {
   });
 }
 
+// ------------------------------------------------- «Hazme los CD» (modo coche)
+// Reparte en orden con el mismo tiempo en cada CD (sin uno casi vacío al final): {posición: CD}
+function equilibrar(discos) {
+  const n = discos.length, seq = discos.flatMap((d) => d.items);
+  if (n < 2) return {};
+  const dur = (i) => (pista(i).seconds || 210) + 2, total = seq.reduce((a, i) => a + dur(i), 0), meta = total / n;
+  const f = {}; let acum = 0;
+  for (const i of seq) { f[i] = Math.min(n, Math.floor((acum + dur(i) / 2) / meta) + 1); acum += dur(i); }
+  return f;
+}
+function textoCoche() {
+  return " «Hazme los CD» los ordena para conducir, iguala el volumen y los reparte bien.";
+}
+function renderCoche(nMarcadas) {
+  const b = $("hazme"); if (!b) return;
+  b.disabled = S.busy || !!S.cargando || !nMarcadas;
+  b.lastChild.textContent = S.coche && S.busy ? "Preparando tus CD…" : "Hazme los CD";
+}
+// Solo se para si hay algo que únicamente el usuario puede decidir (versiones dudosas)
+async function hazmeLosCD() {
+  if (S.busy || S.cargando || !S.col || !excluidasMarcadas()) return;
+  const pend = pendientes();
+  if (pend.length) {
+    S.dudaAbierta = pend[0].id; renderLista();
+    avisar(`Antes de hacerlos, dinos qué hacer con «${pend[0].titulo}»: ${pend.length === 1 ? "es la única duda" : `quedan ${pend.length} dudas`}. Después vuelve a pulsar «Hazme los CD».`);
+    const r = document.querySelector("#duda input"); if (r) r.focus();
+    return;
+  }
+  S.coche = true;
+  const b = $("hazme"); b.disabled = true; b.lastChild.textContent = "Preparando tus CD…";
+  try {
+    if (!S.normalize) { S.normalize = true; await S.api.set_options(S.mode, true); }
+    if (excluidasMarcadas() > 2 && LISTAS.ordenActivo !== "conducir") {
+      const r = await S.api.reorder("conducir", excluidas(), LISTAS.orden);
+      LISTAS.orden = r.order; LISTAS.texto = r.texto || ""; LISTAS.ordenActivo = "conducir";
+    }
+    LISTAS.fijas = {};
+    S.discos = await S.api.plan(excluidas(), LISTAS.orden, {});
+    if (S.mode === "audio" && S.discos.length > 1) {
+      LISTAS.fijas = equilibrar(S.discos);
+      S.discos = await S.api.plan(excluidas(), LISTAS.orden, LISTAS.fijas);
+      listasNormaliza();
+    }
+    S.prepared = false; S.burned.clear(); S.failed = [];
+    S.pestaña = "discos"; render();
+    await prepare();
+  } finally {
+    if (!S.busy) S.coche = false;
+    render();
+  }
+  const h = $("h-prep"); if (h && S.busy) { h.tabIndex = -1; h.focus(); }
+}
+const excluidasMarcadas = () => (S.col ? S.col.tracks.length - excluidas().length : 0);
+function enlazarCoche() { $("hazme").addEventListener("click", hazmeLosCD); }
+
 function renderListas() { renderPortapapeles(); renderOrden(); renderViaje(); renderRellenar(); }
-function enlazarListas() { enlazarPortapapeles(); enlazarOrden(); enlazarMover(); enlazarViaje(); enlazarRellenar(); }
+function enlazarListas() { enlazarPortapapeles(); enlazarOrden(); enlazarMover(); enlazarViaje(); enlazarRellenar(); enlazarCoche(); }

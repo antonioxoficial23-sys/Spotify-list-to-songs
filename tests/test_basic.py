@@ -819,12 +819,13 @@ def test_history_list_and_open(fake_env, monkeypatch, config_tmp):
     history.record("Verano", "audio", 2, col.tracks[2:], [120.0])
     history.record("Coche", "mp3", 1, col.tracks, [60.0, 60.0, 60.0])
     lista = api.history_list()
-    assert [e["name"] for e in lista] == ["Coche", "Verano (Disco 2)", "Verano"]
+    # Los dos discos de «Verano» van juntos (ronda 2: historial agrupado)
+    assert [e["name"] for e in lista] == ["Coche", "Verano"]
     assert lista[0]["mode"] == "mp3" and lista[0]["tracks"] == 3 and lista[0]["seconds"] == 180
-    assert lista[2]["tracks"] == 2 and lista[2]["fecha"]
-    assert api.history_open(lista[2]["id"])["ok"]
+    assert lista[1]["tracks"] == 3 and lista[1]["discos"] == 2 and lista[1]["fecha"]
+    assert api.history_open(lista[1]["id"])["ok"]
     loaded = _esperar(api, "loaded")["collection"]
-    assert loaded["name"] == "Verano" and [t["title"] for t in loaded["tracks"]] == ["Canción Uno", "Canción Dos"]
+    assert loaded["name"] == "Verano" and [t["title"] for t in loaded["tracks"]] == ["Canción Uno", "Canción Dos", "No Existe"]
     assert api._col.tracks[0].spotify_id == "a1"
     assert not api.history_open(99)["ok"]
     api._busy = True

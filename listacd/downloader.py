@@ -68,9 +68,28 @@ class DownloadFailed(RuntimeError):
         self.detail, self.bloqueo = detail, bloqueo
 
 
+def _no_es_bloqueo(t: str) -> bool:
+    """Problemas del propio vídeo (edad, privado, retirado): esperar o cambiar de cliente no los arregla."""
+    return (("confirm your age" in t or "age-restricted" in t or "age restricted" in t or "inappropriate" in t)
+            or "private video" in t or "unavailable" in t or "not available" in t or "removed" in t)
+
+
 def es_bloqueo(text: str) -> bool:
-    t = text.lower()
-    return any(x in t for x in ("403", "forbidden", "sign in", "not a bot", "confirm you", "429", "too many requests"))
+    """YouTube frena las descargas en general (403/429/«no eres un robot»), no un vídeo concreto."""
+    t = text.lower().replace("’", "'")
+    if _no_es_bloqueo(t):
+        return False
+    return any(x in t for x in ("403", "forbidden", "not a bot", "confirm you're", "429", "too many requests"))
+
+
+def motivo_bloqueo(text: str) -> str:
+    """Código corto del motivo de una espera para la interfaz: rate (429), bot o forbidden (403)."""
+    t = text.lower().replace("’", "'")
+    if "429" in t or "too many requests" in t:
+        return "rate"
+    if "not a bot" in t or "confirm you're" in t or "sign in" in t:
+        return "bot"
+    return "forbidden"
 
 
 # Navegadores cuya sesión de YouTube puede usar yt-dlp. Firefox primero: Chrome y Edge cifran sus cookies
@@ -111,6 +130,7 @@ def cookie_spec(valor: str) -> tuple | None:
 
 
 # Si YouTube responde 403 con un cliente, a menudo funciona con otro. None = los de yt-dlp.
+BLOQUEOS_MAX = 3
 CLIENT_ATTEMPTS: list[list[str] | None] = [
     None, ["tv"], ["web_safari"], ["android_vr"], ["mweb"], ["tv_simply"], ["ios"],
 ]
@@ -124,7 +144,13 @@ def _clean_partial(cache: Path, video_id: str) -> None:
 
 def explain_download_error(text: str) -> str:
     """Traduce los errores de yt-dlp a algo que el usuario pueda entender y resolver."""
-    t = text.lower()
+    t = text.lower().replace("’", "'")
+    if "confirm your age" in t or "age-restricted" in t or "age restricted" in t or ("age" in t and "restrict" in t):
+        return "El vídeo tiene restricción de edad. En Ajustes elige el navegador con el que entras en YouTube."
+    if "private video" in t:
+        return "El vídeo es privado y no se puede descargar. Usa un archivo tuyo o quita la canción."
+    if "unavailable" in t or "not available" in t or "removed" in t:
+        return "El vídeo ya no está disponible en YouTube."
     if "429" in t or "too many requests" in t:
         return ("YouTube ha frenado las descargas por hacer muchas seguidas. Espera unos minutos y pulsa "
                 "«Reintentar», o usa la sesión de tu navegador.")
@@ -133,10 +159,6 @@ def explain_download_error(text: str) -> str:
                 "en Ajustes elige el navegador con el que entras en YouTube.")
     if "sign in" in t or "bot" in t or "confirm" in t:
         return "YouTube pide verificar que no eres un robot. En Ajustes elige el navegador con el que entras en YouTube."
-    if "age" in t and "restrict" in t:
-        return "El vídeo tiene restricción de edad. En Ajustes elige el navegador con el que entras en YouTube."
-    if "unavailable" in t or "private" in t or "removed" in t:
-        return "El vídeo ya no está disponible en YouTube."
     if "timed out" in t or "connection" in t or "network" in t or "resolve" in t:
         return "Se cortó la conexión a internet. Pulsa «Reintentar»."
     return "No se pudo descargar de YouTube. Pulsa «Reintentar»."
@@ -246,6 +268,9 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
 
     base = _ydl_base(cache, cookies_browser)
     last = ""
+    # 403/«robot» seguidos: con BLOQUEOS_MAX es un bloqueo general (de toda la conexión) y seguir probando
+    # clientes solo alarga la espera y empeora el bloqueo; core espera y vuelve a probar más tarde
+    bloqueos = 0
     for n, clients in enumerate(CLIENT_ATTEMPTS):
         opts = dict(base)
         # 141 = AAC 256 kbps (solo con YouTube Premium y cookies). Si no, el mejor audio
@@ -273,11 +298,13 @@ def download_original(match: Match, cache: Path, cookies_browser: str = "") -> P
                 last = f"No se pudo leer la sesión del navegador: {last}"
                 _clean_partial(cache, match.video_id)
                 continue
-            low = last.lower()
-            if "unavailable" in low or "private video" in low or "removed" in low:
-                break  # no se arregla cambiando de cliente
+            if _no_es_bloqueo(last.lower().replace("’", "'")):
+                break  # edad, privado o retirado: no se arregla cambiando de cliente
             if es_demasiadas(last):
                 break  # 429: hay que esperar, no insistir
+            bloqueos = bloqueos + 1 if es_bloqueo(last) else 0
+            if bloqueos >= BLOQUEOS_MAX:
+                break
         _clean_partial(cache, match.video_id)
     raise DownloadFailed(explain_download_error(last), detail=last, bloqueo=es_bloqueo(last))
 

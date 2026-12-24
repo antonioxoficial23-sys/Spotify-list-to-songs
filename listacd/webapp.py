@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import sys
 import threading
+import uuid
 import webbrowser
 from collections import deque
 from pathlib import Path
 
-from . import __version__, burner, caratula, cd, downloader, disc_reader, duplicados, history, spotify
+from . import __version__, actualizar, burner, caratula, cd, downloader, disc_reader, duplicados, history, spotify
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
 from .core import JobResult, output_folder, run_job
 from .downloader import safe_name
@@ -44,6 +45,21 @@ def _disc_dict(d: cd.Disc, burned: bool = False) -> dict:
             "size": d.size, "burned": burned}
 
 
+def _aviso_grabados(burned: set[int], discs: list[cd.Disc]) -> str:
+    """Qué ha pasado con los discos ya grabados al volver a preparar."""
+    if not burned:
+        return ""
+    fijos = sorted(burned)
+    nuevos = [d.number for d in discs if d.number not in burned]
+    lista = lambda ns: " y ".join(", ".join(f"CD {n}" for n in ns).rsplit(", ", 1))
+    txt = (f"El {lista(fijos)} ya está grabado y no se ha tocado." if len(fijos) == 1
+           else f"Los {lista(fijos)} ya están grabados y no se han tocado.")
+    if nuevos:
+        txt += (f" Las canciones recuperadas van en el {lista(nuevos)}." if len(nuevos) == 1
+                else f" Las canciones recuperadas van en los {lista(nuevos)}.")
+    return txt
+
+
 class Api:
     def __init__(self):
         self._settings = Settings.load()
@@ -56,6 +72,7 @@ class Api:
         self._busy = False
         self._burning = False
         self._burned: set[int] = set()
+        self._trabajo = ""  # id del trabajo de preparación (agrupa sus discos en «Tus últimos CD»)
         self._drives: list[burner.Drive] = []
         self._window = None
         self._cover: caratula.Opciones | None = None
@@ -82,7 +99,7 @@ class Api:
     def init(self):
         s = self._settings
         return {
-            "version": __version__, "canBurn": burner.available(),
+            "version": __version__, "canBurn": burner.available(), "ytdlp": actualizar.descripcion(),
             "browsers": [{"value": v, "name": n} for v, n in downloader.navegadores()],
             "settings": {"mode": s.mode, "normalize": s.normalize, "outputDir": s.output_dir,
                          "clientId": s.client_id, "hasSecret": bool(s.client_secret),
@@ -98,9 +115,13 @@ class Api:
         self._settings.normalize = bool(normalize)
         self._settings.save()
         self._result = None
+        self._burned = set()  # otro tipo u otro volumen: los discos grabados ya no casan con lo preparado
         return True
 
     def save_settings(self, data: dict):
+        if self._busy:  # el trabajo en curso usa estos ajustes (carpeta, sesión…)
+            return {**self.init(), "ok": False,
+                    "message": "Espera a que termine lo que se está haciendo para cambiar los ajustes."}
         s = self._settings
         s.output_dir = (data.get("outputDir") or s.output_dir).strip()
         s.client_id = (data.get("clientId") or "").strip()
@@ -118,12 +139,14 @@ class Api:
         if "coverWeb" in data:
             s.cover_web = bool(data["coverWeb"])
         s.save()
-        return self.init()
+        return {**self.init(), "ok": True}
 
     def use_browser(self, valor: str):
         """«Usar la sesión de Firefox y reintentar»: YouTube deja descargar a quien ya tiene sesión."""
         if valor not in {n[0] for n in downloader._NAVEGADORES}:
             return {"ok": False}
+        if self._busy:
+            return {"ok": False, "message": "Espera a que termine lo que se está haciendo."}
         self._settings.cookies_browser = valor
         self._settings.save()
         return {"ok": True}
@@ -213,8 +236,6 @@ class Api:
 
     def load(self, url: str, append: bool = False):
         url = (url or "").strip()
-        if self._busy:
-            return {"ok": False, "error": "Espera: no se puede cargar otra lista mientras se preparan o graban los discos."}
         if append and not self._col:
             return {"ok": False, "error": "Primero carga una lista o lee un CD."}
         try:
@@ -222,6 +243,8 @@ class Api:
         except ValueError:
             return {"ok": False, "error": "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, "
                                           "después Compartir y Copiar enlace."}
+        if not self._claim():  # ocupado mientras se lee: así no se puede preparar a la vez
+            return {"ok": False, "error": "Espera: no se puede cargar otra lista mientras se preparan o graban los discos."}
         s = self._settings
 
         def job():
@@ -248,6 +271,8 @@ class Api:
             except Exception as exc:
                 self._emit("load_error", message=f"No se pudo leer la lista: {exc}. "
                                                  "Comprueba que es pública y que tienes internet.")
+            finally:
+                self._busy = False
 
         self._thread(job)
         return {"ok": True}
@@ -279,13 +304,20 @@ class Api:
             self._busy = True
             return True
 
-    def start(self, excluded: list[int]):
+    def start(self, excluded: list[int], burned: list[int] | None = None):
+        """Prepara los discos. `burned` = discos ya grabados que la interfaz pide conservar («Reintentar»):
+        no se tocan y lo que se recupere va a los demás o a un CD nuevo."""
         if not self._col or not self._claim():
             return False
         self._cancel.clear()
-        self._result = None
-        self._burned.clear()
         col, s = self._col, self._settings
+        prev, pedir = self._result, {int(n) for n in burned or []}
+        frozen = ([d for d in prev.discs if d.number in pedir & self._burned]
+                  if prev and prev.mode == s.mode else [])
+        self._result = None
+        self._burned = {d.number for d in frozen}
+        if not frozen:
+            self._trabajo = uuid.uuid4().hex[:12]  # agrupa en el historial los discos de este trabajo
         include = {i for i in range(1, len(col.tracks) + 1) if i not in set(excluded or [])}
 
         def on_event(e):
@@ -294,18 +326,21 @@ class Api:
             elif e.kind == "progress":
                 self._emit("progress", done=e.done, total=e.total)
             elif e.kind == "wait":  # YouTube frena: cuenta atrás hasta que se reanudan las descargas
-                self._emit("wait", seconds=round(e.seconds), text=e.text)
+                self._emit("wait", seconds=round(e.seconds), text=e.text, motivo=e.motivo)
             elif e.kind == "notice":
                 self._emit("notice", text=e.text)
 
         def job():
             try:
-                res = run_job(col, s, on_event, cancel=self._cancel, include=include)
+                res = run_job(col, s, on_event, cancel=self._cancel, include=include, frozen=frozen or None)
                 self._result = None if res.cancelled else res
-                if not res.cancelled:
+                if res.cancelled:
+                    self._result, self._burned = (prev, self._burned) if frozen else (None, set())
+                else:
                     self._prep_n += 1
                 self._emit("job_done", cancelled=res.cancelled, folder=str(res.folder), prep=self._prep_n,
-                           discs=[_disc_dict(d) for d in res.discs],
+                           discs=[_disc_dict(d, d.number in self._burned) for d in res.discs],
+                           aviso=_aviso_grabados(self._burned, res.discs) if not res.cancelled else "",
                            failed=[{"index": i, "reason": why, "blocked": i in res.blocked} for i, _, why in res.failed])
             except Exception as exc:
                 self._emit("job_error", message=str(exc))
@@ -330,6 +365,8 @@ class Api:
         drive = self._drive(drive_id) or (self._drives[0] if self._drives else None)
         if not drive or not drive.letter:
             return {"ok": False, "error": "No se encuentra ninguna unidad de CD. Conéctala y vuelve a probar."}
+        if not self._claim():
+            return {"ok": False, "error": "Espera a que termine lo que se está haciendo."}
 
         def job():
             try:
@@ -351,41 +388,39 @@ class Api:
                 self._send_collection(col, "", note)
             except Exception as exc:
                 self._emit("load_error", message=f"No se pudo leer el CD: {exc}")
+            finally:
+                self._busy = False
 
         self._thread(job)
         return {"ok": True}
 
     # ------------------------------------------------------ tus últimos CD
     def history_list(self, limit: int = 8):
-        """Los últimos discos grabados (el más reciente primero) para «Tus últimos CD»."""
-        items = history.load()
+        """Los últimos CD grabados (el más reciente primero) para «Tus últimos CD». Los discos de un mismo
+        trabajo van juntos y las copias se cuentan («grabado 3 veces»)."""
         out = []
-        for k in range(len(items) - 1, -1, -1):
-            e = items[k]
-            if not isinstance(e, dict) or not e.get("tracks"):
-                continue
-            out.append({"id": k, "name": e.get("name") or "CD sin nombre", "fecha": e.get("fecha", ""),
-                        "mode": "mp3" if e.get("mode") == "mp3" else "audio", "tracks": len(e["tracks"]),
-                        "seconds": round(sum(e.get("seconds") or []))})
-            if len(out) >= limit:
-                break
+        for g in history.grupos()[:limit]:
+            discos = [g["discos"][n] for n in sorted(g["discos"])]
+            out.append({"id": g["id"], "name": g["name"], "fecha": g["fecha"], "mode": g["mode"],
+                        "discos": len(discos), "copias": g["copias"],
+                        "tracks": sum(len(e["tracks"]) for e in discos),
+                        "seconds": round(sum(sum(e.get("seconds") or []) for e in discos))})
         return out
 
-    def history_open(self, entry_id: int):
-        """Carga un disco del historial como lista, para volver a grabarlo o añadirle canciones."""
+    def history_open(self, entry_id):
+        """Carga un trabajo del historial (todos sus discos) como lista, para grabar otra copia o añadirle canciones."""
         if self._busy:
             return {"ok": False, "error": "Espera a que termine lo que se está haciendo."}
-        items = history.load()
+        g = history.grupo(str(entry_id))
         try:
-            e = items[int(entry_id)]
-            tracks = [history.track_from_dict(t) for t in e["tracks"]]
-        except (IndexError, KeyError, TypeError, ValueError):
+            tracks = [history.track_from_dict(t) for n in sorted(g["discos"]) for t in g["discos"][n]["tracks"]]
+        except (KeyError, TypeError, ValueError):
             return {"ok": False, "error": "Ese disco ya no está en el historial."}
-        col = spotify.Collection(name=e.get("name") or "CD sin nombre", kind="playlist", tracks=tracks)
+        col = spotify.Collection(name=g["name"], kind="playlist", tracks=tracks)
         self._col, self._result = col, None
         self._burned.clear()
         self._send_collection(col, "", "")
-        return {"ok": True, "mode": "mp3" if e.get("mode") == "mp3" else "audio"}
+        return {"ok": True, "mode": g["mode"]}
 
     # ---------------------------------------------------------------- grabar
     def drives(self):
@@ -509,10 +544,11 @@ class Api:
                 if col:  # para reconocer el disco cuando se lea más adelante
                     history.record(name, self._result.mode, number,
                                    [col.tracks[it.index - 1] for it in disc.items],
-                                   [it.seconds for it in disc.items])
+                                   [it.seconds for it in disc.items], trabajo=self._trabajo)
                 self._emit("burn_done", disc=number, more=number < len(self._result.discs))
             except Exception as exc:
-                hint = (" También puedes grabar el archivo «.cue» de la carpeta del disco con ImgBurn (así la radio muestra los títulos)."
+                hint = (" También puedes grabar el archivo «.cue» de la carpeta del disco con otro programa de "
+                        "grabación (así la radio muestra los títulos)."
                         if audio else "")
                 self._emit("burn_error", disc=number, message=f"{exc}.{hint}")
             finally:
@@ -749,6 +785,7 @@ def run_web() -> None:
     import webview
 
     api = Api()
+    actualizar.comprobar_en_segundo_plano()  # yt-dlp nuevo para el próximo arranque (solo en el .exe)
     width, height = window_size()
     window = webview.create_window(
         APP_NAME, str(WEB_DIR / "index.html"), js_api=api, width=width, height=height,

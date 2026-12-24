@@ -52,7 +52,13 @@ def selftest(out: str) -> int:
     check("Versión", lambda: __version__)
     check("ffmpeg", ffmpeg_test)
     check("deno", lambda: find_binary("deno") or "no incluido")
-    check("yt-dlp", lambda: __import__("yt_dlp.version", fromlist=["x"]).__version__)
+    def ytdlp_check():
+        from . import actualizar
+
+        assert actualizar.version_cargada(), "no se pudo importar yt_dlp"
+        return actualizar.descripcion()
+
+    check("yt-dlp", ytdlp_check)
     check("yt-dlp-ejs", lambda: __import__("yt_dlp_ejs").__name__)
     check("ytmusicapi", lambda: __import__("ytmusicapi").__name__)
     check("spotipy", lambda: __import__("spotipy").__name__)
@@ -116,6 +122,9 @@ def launch_gui() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from . import actualizar
+
+    actualizar.preparar()  # antes de importar yt_dlp: en el .exe, el yt-dlp más nuevo descargado (si lo hay)
     p = argparse.ArgumentParser(prog="ListaCD", description="Listas de Spotify a CD para el coche.")
     p.add_argument("url", nargs="?", help="Enlace de Spotify (lista, álbum o canción)")
     p.add_argument("--modo", choices=["audio", "mp3"], help="audio = CD de audio (por defecto), mp3 = CD de MP3")

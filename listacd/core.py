@@ -34,6 +34,9 @@ DOWNLOAD_SLOTS = 2
 DOWNLOAD_GAP = (1.5, 4.0)
 # Si YouTube frena (403/429/«no eres un robot»), se paran TODAS las descargas y se espera cada vez más
 BLOCK_WAITS = [30, 120, 300]
+# Búsquedas en YouTube Music: también por turnos (como mucho SEARCH_SLOTS a la vez, con una pausa suave)
+SEARCH_SLOTS = 2
+SEARCH_GAP = (0.3, 1.0)
 # Ruta completa más larga que se crea (Windows falla por encima de 260 sin «rutas largas» activadas)
 MAX_PATH = 240
 # Archivos propios que se aceptan con «Usar un archivo mío…»
@@ -43,12 +46,14 @@ LOCAL_EXTS = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma", 
 @dataclass
 class Event:
     kind: str  # "track" | "log" | "progress" | "wait" (pausa por YouTube; seconds=0 al reanudar) | "notice"
+    # en "wait": rate (muchas seguidas) | forbidden (403) | bot («no eres un robot») | retry (segundo intento)
     index: int = 0
     status: str = ""
     text: str = ""
     done: int = 0
     total: int = 0
     seconds: float = 0
+    motivo: str = ""
 
 
 @dataclass
@@ -210,6 +215,50 @@ def local_id(path: Path) -> str:
 
 
 # --------------------------------------------------------- cola de descargas
+def numeros_libres(ocupados: set[int], cuantos: int) -> list[int]:
+    """Números para `cuantos` discos nuevos sin repetir los de los discos ya grabados (1, 2, 3… saltándolos)."""
+    out, n = [], 1
+    while len(out) < cuantos:
+        if n not in ocupados:
+            out.append(n)
+        n += 1
+    return out
+
+
+def conversiones(settings: Settings) -> int:
+    """Ajustes › «Conversiones a la vez»: cuántas canciones se preparan (convierten) a la vez."""
+    try:
+        return max(1, int(settings.workers))
+    except (TypeError, ValueError):
+        return 1
+
+
+class Turnos:
+    """Como mucho `slots` peticiones a la vez, separadas por una pausa al azar."""
+
+    def __init__(self, cancel: threading.Event, slots: int, gap: tuple[float, float]):
+        self.cancel, self.gap = cancel, gap
+        self.sem = threading.Semaphore(max(1, slots))
+        self.lock = threading.Lock()
+        self.last = 0.0
+
+    def __enter__(self):
+        self.sem.acquire()
+        lo, hi = self.gap
+        with self.lock:
+            now = time.monotonic()
+            start = max(now, self.last + random.uniform(lo, hi)) if self.last else now
+            self.last = start
+        if start > now and self.cancel.wait(start - now):
+            self.sem.release()
+            raise Cancelled()
+        return self
+
+    def __exit__(self, *a):
+        self.sem.release()
+        return False
+
+
 class Freno:
     """Turnos para pedirle descargas a YouTube y pausa general cuando frena.
 
@@ -232,6 +281,10 @@ class Freno:
     def reiniciar(self):
         with self.lock:
             self.level, self.agotado = 0, None
+
+    def en_pausa(self) -> bool:
+        with self.lock:
+            return self.until > time.monotonic()
 
     def esperar(self):
         """Espera mientras haya una pausa general. Lanza Cancelled si se cancela."""
@@ -269,8 +322,9 @@ class Freno:
             self.epoch += 1
             self.until = time.monotonic() + secs
             self.anunciada = True
-        self.on_event(Event("wait", seconds=secs, text=f"YouTube ha frenado las descargas: {exc} "
-                                                        "Se reanudan solas en cuanto pase la espera."))
+        # Solo el motivo (código): el texto para el usuario lo pone la interfaz, sin repetir instrucciones
+        self.on_event(Event("wait", seconds=secs, motivo=downloader.motivo_bloqueo(getattr(exc, "detail", "") or str(exc)),
+                            text="YouTube ha frenado las descargas; se reanudan solas."))
         return True
 
     def ok(self):
@@ -279,10 +333,10 @@ class Freno:
                 self.level = 0
 
 
-def _check_not_busy(folder: Path) -> None:
+def _check_not_busy(folder: Path, skip: set[str] = frozenset()) -> None:
     """Comprueba antes de empezar que las carpetas «Disco N» se pueden sustituir (en Windows, renombrar
     una carpeta falla si hay un archivo suyo abierto). Así se avisa sin haber descargado nada."""
-    for d in sorted(p for p in folder.glob("Disco *") if p.is_dir()):
+    for d in sorted(p for p in folder.glob("Disco *") if p.is_dir() and p.name not in skip):
         probe = d.with_name(d.name + ".comprobando")
         try:
             d.rename(probe)
@@ -296,7 +350,7 @@ def _check_not_busy(folder: Path) -> None:
 
 
 def _deshacer_reparto(folder: Path, old_dir: Path, moves: list[tuple[Path, Path]],
-                      placed: list[tuple[Path, Path]]) -> None:
+                      placed: list[tuple[Path, Path]], fijas: set[str] = frozenset()) -> None:
     for staged, final in reversed(placed):
         try:
             final.rename(staged)
@@ -332,8 +386,16 @@ def run_job(
     cancel: threading.Event | None = None,
     matcher: Matcher | None = None,
     include: set[int] | None = None,
+    frozen: list[cd.Disc] | None = None,
 ) -> JobResult:
-    """Procesa la lista. `include` = posiciones (1..N) a incluir; None = todas."""
+    """Procesa la lista. `include` = posiciones (1..N) a incluir; None = todas.
+
+    `frozen` = discos ya grabados: su carpeta «Disco N» no se toca y siguen en el resultado tal cual; lo
+    nuevo se reparte en los otros números (rellena los no grabados o va a un CD nuevo).
+    """
+    fijos = {d.number: d for d in frozen or []}
+    fijas = {f"Disco {n}" for n in fijos}
+    en_fijos = {it.index for d in fijos.values() for it in d.items}
     cancel = cancel or threading.Event()
     mode = settings.mode
     ffmpeg()  # falla pronto si no está
@@ -343,7 +405,7 @@ def run_job(
 
     folder = output_folder(col, settings, claim=True)
     folder.mkdir(parents=True, exist_ok=True)
-    _check_not_busy(folder)  # antes de descargar nada: si hay un archivo abierto, se avisa ya
+    _check_not_busy(folder, fijas)  # antes de descargar nada: si hay un archivo abierto, se avisa ya
     work = folder / ".trabajo"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(exist_ok=True)
@@ -355,11 +417,17 @@ def run_job(
     matcher = matcher or Matcher()
     covers: dict[int, bytes | None] = {}
     keys: dict[int, str] = {}
-    reusable = _load_reusable(folder)
+    reusable = {k: p for k, p in _load_reusable(folder).items()
+                if not (p.relative_to(folder).parts[0] in fijas)}  # lo del CD grabado no se mueve
+    try:
+        manifest_fijo = {k: v for k, v in json.loads((folder / MANIFEST).read_text(encoding="utf-8")).items()
+                         if v.split("/", 1)[0] in fijas}
+    except (OSError, ValueError, AttributeError):
+        manifest_fijo = {}
     claimed: set[str] = set()
     claim_lock = threading.Lock()
     # La red admite muchas descargas a la vez; ffmpeg usa un núcleo por conversión
-    cpu = threading.Semaphore(max(2, os.cpu_count() or 2))
+    cpu = threading.Semaphore(conversiones(settings))
     video_locks: dict[str, threading.Lock] = {}
 
     def video_lock(video_id: str) -> threading.Lock:
@@ -367,6 +435,7 @@ def run_job(
             return video_locks.setdefault(video_id, threading.Lock())
 
     freno = Freno(cancel, on_event)
+    buscas = Turnos(cancel, SEARCH_SLOTS, SEARCH_GAP)
     aviso_sesion = threading.Event()
     registro: list[str] = []  # error exacto de cada fallo (registro.txt)
 
@@ -379,7 +448,16 @@ def run_job(
             log(f"⚠ {msg} Se sigue sin la sesión.")
             on_event(Event("notice", text=msg + " Mientras tanto se descarga sin tu sesión."))
 
-    def download(match: Match) -> Path:
+    def pausa(idx: int):
+        """Espera la pausa general; mientras tanto la fila se ve «Esperando» (y vuelve a «Descargando»)."""
+        if idx and freno.en_pausa():
+            on_event(Event("track", index=idx, status=WAITING, text="Esperando a que YouTube deje seguir."))
+            freno.esperar()
+            on_event(Event("track", index=idx, status=DOWNLOADING))
+        else:
+            freno.esperar()
+
+    def download(match: Match, idx: int = 0) -> Path:
         # Dos canciones de la lista pueden apuntar al mismo vídeo: se descarga una sola vez
         with video_lock(match.video_id):
             hit = downloader.cached_original(match.video_id, cache)
@@ -387,11 +465,11 @@ def run_job(
                 return hit
             tries = 0
             while True:
-                freno.esperar()
+                pausa(idx)
                 if freno.agotado is not None:
                     raise freno.agotado  # YouTube sigue frenando: no se le pide más hasta el segundo intento
                 with freno.slots:
-                    freno.esperar()
+                    pausa(idx)
                     freno.turno()
                     epoch = freno.epoch
                     try:
@@ -407,7 +485,8 @@ def run_job(
                 return path
     items: dict[int, cd.Item] = {}
     result = JobResult(folder=folder, mode=mode)
-    selected = [(i, t) for i, t in enumerate(col.tracks, 1) if include is None or i in include]
+    selected = [(i, t) for i, t in enumerate(col.tracks, 1)
+                if (include is None or i in include) and i not in en_fijos]
     total = len(selected)
 
     def process(idx: int, t: spotify.Track) -> cd.Item:
@@ -433,7 +512,8 @@ def run_job(
             except TypeError:  # coincidencia guardada por otra versión de ListaCD
                 m = None
             if m is None:
-                m = matcher.find(t)  # SearchFailed si no hay conexión: se reintenta al final
+                with buscas:
+                    m = matcher.find(t)  # SearchFailed si no hay conexión: se reintenta al final
                 if m is None:
                     raise LookupError("No está en YouTube Music. Quítala, busca otra versión en Spotify "
                                       "o usa un archivo tuyo.")
@@ -468,16 +548,18 @@ def run_job(
         else:
             step(DOWNLOADING)
             try:
-                original = download(m)
+                original = download(m, idx)
             except DownloadFailed as first:
                 if first.bloqueo:
                     raise  # con YouTube frenando, probar otras versiones solo empeora el bloqueo
                 # Otra versión de la misma canción (p. ej. la del vídeo oficial) suele descargarse bien
-                for alt in [c for c in matcher.ranked(t) if c.video_id != m.video_id][:3]:
+                with buscas:
+                    otras = matcher.ranked(t)
+                for alt in [c for c in otras if c.video_id != m.video_id][:3]:
                     if cancel.is_set():
                         raise Cancelled()
                     try:
-                        original = download(alt)
+                        original = download(alt, idx)
                         m = alt
                         matches.put(track_key(t), m.__dict__)
                         break
@@ -525,7 +607,8 @@ def run_job(
         on_event(Event("track", index=i, status=FAILED, text=msg))
         log(f"✗ {t.artist} - {t.title}: {msg}")
 
-    with ThreadPoolExecutor(max_workers=max(1, settings.workers)) as pool:
+    # Los turnos de búsqueda/descarga limitan lo que se le pide a YouTube; el resto espera su turno en cola
+    with ThreadPoolExecutor(max_workers=max(conversiones(settings), DOWNLOAD_SLOTS + SEARCH_SLOTS)) as pool:
         futures = {pool.submit(process, i, t): (i, t) for i, t in selected}
         try:
             for fut in as_completed(futures):
@@ -554,7 +637,10 @@ def run_job(
 
     if otra_vez and not cancel.is_set():
         log(f"Reintentando {len(otra_vez)} canciones que no se pudieron descargar, de una en una…")
+        on_event(Event("wait", seconds=RETRY_PAUSE, motivo="retry",
+                       text="Se volverán a intentar las que YouTube frenó."))
         cancel.wait(RETRY_PAUSE)
+        on_event(Event("wait", seconds=0, text="Se reanudan las descargas."))
         freno.reiniciar()
         for i, t in sorted(otra_vez):
             if cancel.is_set():
@@ -586,7 +672,7 @@ def run_job(
     old_dir = folder / f".viejo-{run_id}"
     old_dir.mkdir()
     moved: list[str] = []
-    for old in sorted(p for p in folder.glob("Disco *") if p.is_dir()):
+    for old in sorted(p for p in folder.glob("Disco *") if p.is_dir() and p.name not in fijas):
         try:
             old.rename(old_dir / old.name)
             moved.append(old.name)
@@ -612,14 +698,17 @@ def run_job(
     staging.mkdir()
     moves: list[tuple[Path, Path]] = []  # (de dónde, a dónde) de cada archivo, para deshacer
     placed: list[tuple[Path, Path]] = []  # carpetas «Disco N» ya puestas en su sitio
-    manifest: dict[str, str] = {}
+    manifest: dict[str, str] = dict(manifest_fijo)
     try:
         ordered = [items[i] for i in sorted(items)]
-        result.discs = cd.plan(ordered, mode)
+        result.discs = [d for d in cd.plan(ordered, mode) if d.items]
+        for disc, n in zip(result.discs, numeros_libres(set(fijos), len(result.discs))):
+            disc.number = n
+        n_discos = len(result.discs) + len(fijos)
         for disc in result.discs:
             disc.folder = staging / f"Disco {disc.number}"
             disc.folder.mkdir()
-            album = col.name if len(result.discs) == 1 else f"{col.name} (Disco {disc.number})"
+            album = col.name if n_discos == 1 else f"{col.name} (Disco {disc.number})"
             for n, it in enumerate(disc.items, 1):
                 t = col.tracks[it.index - 1]
                 stem = _file_stem(n, t, mode, stem_budget(disc.folder, it.path.suffix))
@@ -647,12 +736,13 @@ def run_job(
             if disc.cue:
                 disc.cue = final / disc.cue.name
     except Exception as exc:
-        _deshacer_reparto(folder, old_dir, moves, placed)
+        _deshacer_reparto(folder, old_dir, moves, placed, fijas)
         shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(old_dir, ignore_errors=True)
         result.discs = []
         raise RuntimeError(f"No se pudieron montar los discos ({exc}). Los discos que ya había siguen como "
                            "estaban; pulsa «Reintentar».") from exc
+    result.discs = sorted(result.discs + list(fijos.values()), key=lambda d: d.number)
     (folder / "canciones_no_encontradas.txt").unlink(missing_ok=True)
     shutil.rmtree(staging, ignore_errors=True)
     shutil.rmtree(work, ignore_errors=True)

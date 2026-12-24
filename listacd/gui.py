@@ -789,7 +789,7 @@ class App(ctk.CTk):
         cue_hint = ""
         if self.result and self.result.mode == "audio":
             cue_hint = ("\n\nAlternativa: graba el archivo «.cue» de la carpeta del disco con "
-                        "ImgBurn (gratis): «Write image file to disc». Además incluye los títulos (CD-Text).")
+                        "un programa de grabación («Grabar imagen»). Además incluye los títulos (CD-Text).")
         messagebox.showerror(APP_NAME, f"No se pudo grabar el disco:\n{exc}{cue_hint}")
 
     # --------------------------------------------------------------- bucle de eventos

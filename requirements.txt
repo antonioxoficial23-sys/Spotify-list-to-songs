@@ -1,4 +1,6 @@
-yt-dlp[default]>=2025.11.12
+yt-dlp[default]>=2025.11.12; sys_platform != "win32"
+# En Windows, también curl_cffi (yt-dlp lo usa para imitar a un navegador y YouTube frena menos)
+yt-dlp[default,curl-cffi]>=2025.11.12; sys_platform == "win32"
 ytmusicapi>=1.8
 mutagen>=1.47
 spotipy>=2.24

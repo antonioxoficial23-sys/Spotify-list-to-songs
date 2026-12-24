@@ -248,3 +248,30 @@ def test_cargar_otra_cosa_anula_lo_programado(api, monkeypatch):
         1: {"tracks": [{"title": "Z", "artists": ["W"], "duration_ms": 1000}]}}})
     assert api.history_open("x")["ok"]
     assert not api.programa_info()["activo"]
+
+
+# ------------------------------------------------------------- 4. portada con IA: un solo cobro a la vez
+def test_cover_ai_con_cerrojo(api, monkeypatch):
+    import threading
+    import types
+    from listacd import ia
+    api._cover = types.SimpleNamespace(oficial=False, title="Mi mezcla")
+    api._settings.ia_key = "k"
+    fin = threading.Event()
+    llamadas = []
+    monkeypatch.setattr(ia, "generar", lambda *a: llamadas.append(a) or fin.wait(5) or (_ for _ in ()).throw(ia.ErrorIA("x")))
+    monkeypatch.setattr(type(api), "cover_info", lambda self: {"title": "Mi mezcla"})
+    barrera = threading.Barrier(8)
+    res = []
+
+    def pulsar():
+        barrera.wait()
+        res.append(api.cover_ai()["ok"])
+    hilos = [threading.Thread(target=pulsar) for _ in range(8)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    assert res.count(True) == 1
+    fin.set()
+    assert isinstance(api._ia_lock, type(threading.Lock()))

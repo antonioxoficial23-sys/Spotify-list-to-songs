@@ -86,6 +86,7 @@ class Api(ExtrasMixin):
         self._result: JobResult | None = None
         self._events: deque = deque()
         self._lock = threading.Lock()
+        self._ia_lock = threading.Lock()  # portada con IA: una sola petición de pago a la vez
         self._busy_lock = threading.Lock()  # pywebview atiende cada llamada en su propio hilo
         self._cancel = threading.Event()
         self._busy = False
@@ -1181,13 +1182,16 @@ class Api(ExtrasMixin):
             return {"ok": False, "sinClave": True, "web": prov.web_clave,
                     "message": f"Para hacer una portada con IA hace falta una clave de {prov.nombre}. {prov.ayuda} "
                                "Después pégala en Ajustes, «Avanzado», «Portada con IA»."}
-        if getattr(self, "_ia_busy", False):
+        if not self._ia_lock.acquire(blocking=False):  # doble clic: no se paga dos veces
             return {"ok": False, "message": "Ya se está haciendo una portada con IA."}
-        self._ia_busy = True
-        col = self._col
-        tracks = list(col.tracks) if col and o.title == self.cover_info().get("title") else []
-        prompt = ia.construir_prompt(o.title, ia.artistas(tracks))
-        clave, proveedor = s.ia_key, s.ia_provider
+        try:
+            col = self._col
+            tracks = list(col.tracks) if col and o.title == self.cover_info().get("title") else []
+            prompt = ia.construir_prompt(o.title, ia.artistas(tracks))
+            clave, proveedor = s.ia_key, s.ia_provider
+        except Exception:
+            self._ia_lock.release()
+            raise
 
         def job():
             try:
@@ -1199,7 +1203,7 @@ class Api(ExtrasMixin):
             except Exception as exc:  # nunca con la clave
                 self._emit("cover_ai_error", message=f"No se pudo hacer la portada ({type(exc).__name__}). Vuelve a probar.")
             finally:
-                self._ia_busy = False
+                self._ia_lock.release()
         self._thread(job)
         return {"ok": True}
 

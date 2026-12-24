@@ -5,11 +5,13 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _descargas_sin_esperas(monkeypatch):
-    from listacd import core, downloader
+    from listacd import core, downloader, sonido
 
     monkeypatch.setattr(core, "DOWNLOAD_GAP", (0, 0))
     monkeypatch.setattr(core, "BLOCK_WAITS", [0, 0, 0])
     monkeypatch.setattr(downloader, "YTDLP_PAUSAS", {k: 0 for k in downloader.YTDLP_PAUSAS})
     downloader.SESION_ILEGIBLE.clear()
+    # Sin red a SponsorBlock en las pruebas (se comporta como cuando no hay internet: no se corta nada)
+    monkeypatch.setattr(sonido, "segmentos_sponsorblock", lambda video_id, get=None: None)
     yield
     downloader.SESION_ILEGIBLE.clear()

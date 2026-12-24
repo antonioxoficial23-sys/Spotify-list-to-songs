@@ -14,13 +14,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import cd, downloader, spotify
+from . import cd, downloader, sonido, spotify
 from .config import Settings, cache_dir
 from .downloader import (
     DownloadFailed, car_friendly_cover, download_original, ffmpeg, fetch_image, gain_for, measure_loudness,
     safe_name, tag_mp3, tag_wav, to_cd_wav, to_mp3, wav_duration,
 )
-from .matcher import Match, Matcher, SearchFailed
+from .matcher import Match, Matcher, SearchFailed, aviso_duracion, revisar
 
 # Estados que se envían a la interfaz para cada canción
 SEARCHING, DOWNLOADING, CONVERTING, DONE, FAILED, WAITING = (
@@ -43,12 +43,14 @@ LOCAL_EXTS = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma", 
 @dataclass
 class Event:
     kind: str  # "track" | "log" | "progress" | "wait" (pausa por YouTube; seconds=0 al reanudar) | "notice"
+    #           | "match" (qué vídeo se usa para la canción: data con puntuación, aviso y «revisar»)
     index: int = 0
     status: str = ""
     text: str = ""
     done: int = 0
     total: int = 0
     seconds: float = 0
+    data: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -109,9 +111,12 @@ def track_key(t: spotify.Track) -> str:
 MANIFEST = ".convertidas.json"
 
 
-def _out_key(video_id: str, mode: str, gain: float) -> str:
-    """Identifica un archivo ya convertido: misma fuente, mismo formato y mismo volumen."""
-    return f"{video_id}|{mode}|{gain:.2f}"
+def _out_key(video_id: str, mode: str, gain: float, recorte: str = "") -> str:
+    """Identifica un archivo ya convertido: misma fuente, mismo formato, mismo volumen y mismo recorte.
+
+    `recorte` = firma de los cortes/fundidos (listacd.sonido.firma); sin recorte, la clave de siempre.
+    """
+    return f"{video_id}|{mode}|{gain:.2f}" + (f"|{recorte}" if recorte else "")
 
 
 def _load_reusable(folder: Path) -> dict[str, Path]:
@@ -410,7 +415,85 @@ def run_job(
     selected = [(i, t) for i, t in enumerate(col.tracks, 1) if include is None or i in include]
     total = len(selected)
 
-    def process(idx: int, t: spotify.Track) -> cd.Item:
+    # ---- Sonido (listacd.sonido): nivel, álbum, intros de videoclip y silencios. Todo va en la única
+    # conversión desde el original; lo que cambie el resultado entra en la clave de .convertidas.json.
+    op = sonido.opciones(settings)
+    objetivo = sonido.objetivo(getattr(settings, "volumen", "normal"))
+    sb_cache = JsonCache(cache / "sponsorblock.json")
+    bordes_cache = JsonCache(cache / "bordes.json")
+    albumes = (sonido.grupos_album(col.tracks, {i for i, _ in selected})
+               if settings.normalize and getattr(settings, "respetar_album", False) else {})
+    pendientes: dict[int, dict] = {}  # canciones de un álbum: se convierten al final con la ganancia del álbum
+
+    def segmentos_de(src_id: str) -> list:
+        if not op.quitar_intros or src_id.startswith("local-"):
+            return []
+        segs = sb_cache.get(src_id)
+        if segs is None:
+            segs = sonido.segmentos_sponsorblock(src_id)
+            if segs is None:
+                return []  # sin red a SponsorBlock: se ignora en silencio (se volverá a preguntar otro día)
+            sb_cache.put(src_id, [list(s) for s in segs])
+        return [tuple(s) for s in segs]
+
+    def filtro_de(src_id: str, original: Path | None) -> tuple[str, float] | None:
+        """(filtros previos, duración resultante o 0). None = hace falta el original para medirlo."""
+        segs = segmentos_de(src_id)
+        if not (segs or op.sin_silencios or op.fundido):
+            return "", 0.0
+        b = bordes_cache.get(src_id)
+        if b is None:
+            if original is None:
+                return None
+            b = sonido.medir_bordes(original)
+            if not b:
+                return "", 0.0
+            bordes_cache.put(src_id, b)
+        return sonido.plan_filtro(b, segs, op)
+
+    def avisar_coincidencia(idx: int, t: spotify.Track, m: Match | None, dur_final: float):
+        if m is None:
+            return
+        aviso = aviso_duracion(t.duration_s, dur_final or m.duration_s)
+        on_event(Event("match", index=idx, data={
+            "video_id": m.video_id, "title": m.title, "artists": list(m.artists), "duration": m.duration_s,
+            "final": round(dur_final or 0, 1), "score": round(m.score, 3), "manual": bool(m.manual),
+            "aviso": aviso, "revisar": revisar(m) or bool(aviso)}))
+
+    def gain_of(loud) -> float:
+        return gain_for(tuple(loud) if loud else None, objetivo) if settings.normalize else 0.0
+
+    def reutilizar(key: str) -> Path | None:
+        with claim_lock:
+            old = reusable.get(key) if key not in claimed else None
+            if old is not None:
+                claimed.add(key)
+        return old
+
+    def item_de(idx: int, t: spotify.Track, m: Match | None, out: Path, convertido: bool) -> cd.Item:
+        if mode == "audio":
+            seconds = wav_duration(out)
+            if convertido and seconds > cd.AUDIO_CD_SECONDS:
+                out.unlink(missing_ok=True)
+                raise ValueError(f"La versión de YouTube dura {cd.fmt_time(seconds)} y no cabe en un CD "
+                                 "de audio. Quítala o usa el modo CD MP3.")
+        else:
+            covers[idx] = car_friendly_cover(fetch_image(t.cover_url or (m.thumbnail if m else "")))
+            seconds = t.duration_s or (m.duration_s if m else 0) or _mp3_seconds(out)
+        return cd.Item(idx, seconds, out.stat().st_size, out, t.title, t.artist)
+
+    def convertir(idx: int, t: spotify.Track, m: Match | None, original: Path, src_id: str,
+                  gain: float, pre: str) -> cd.Item:
+        key = _out_key(src_id, mode, gain, sonido.firma(pre))
+        keys[idx] = key
+        old = reutilizar(key)  # p. ej. ya convertida antes de «Reintentar» o de elegir otra versión de otra
+        if old is not None:
+            return item_de(idx, t, m, old, False)
+        dst = work / f"{idx:04d}.{'wav' if mode == 'audio' else 'mp3'}"
+        out = (to_cd_wav if mode == "audio" else to_mp3)(original, dst, gain, pre=pre)
+        return item_de(idx, t, m, out, True)
+
+    def process(idx: int, t: spotify.Track) -> cd.Item | None:
         def step(status: str):
             if cancel.is_set():
                 raise Cancelled()
@@ -440,28 +523,17 @@ def run_job(
                 matches.put(track_key(t), m.__dict__)
             src_id = m.video_id
 
-        def gain_of(loud) -> float:
-            return gain_for(tuple(loud) if loud else None) if settings.normalize else 0.0
-
-        def cover_of() -> bytes | None:
-            return car_friendly_cover(fetch_image(t.cover_url or (m.thumbnail if m else "")))
-
-        # ¿Ya se convirtió en una ejecución anterior (p. ej. antes de «Reintentar»)? Se reutiliza.
+        # ¿Ya se convirtió en una ejecución anterior (p. ej. antes de «Reintentar»)? Se reutiliza sin descargar.
         known = loudness.get(src_id)
-        if not settings.normalize or known is not None:
-            key = _out_key(src_id, mode, gain_of(known))
-            with claim_lock:
-                old = reusable.get(key) if key not in claimed else None
+        if idx not in albumes and (not settings.normalize or known is not None):
+            plan = filtro_de(src_id, None)
+            if plan is not None:
+                key = _out_key(src_id, mode, gain_of(known), sonido.firma(plan[0]))
+                old = reutilizar(key)
                 if old is not None:
-                    claimed.add(key)
-            if old is not None:
-                keys[idx] = key
-                if mode == "audio":
-                    seconds = wav_duration(old)
-                else:
-                    covers[idx] = cover_of()
-                    seconds = t.duration_s or (m.duration_s if m else 0) or _mp3_seconds(old)
-                return cd.Item(idx, seconds, old.stat().st_size, old, t.title, t.artist)
+                    keys[idx] = key
+                    avisar_coincidencia(idx, t, m, plan[1])
+                    return item_de(idx, t, m, old, False)
 
         if local is not None:
             original = local  # el archivo del usuario hace de original: una sola conversión, sin YouTube
@@ -496,21 +568,43 @@ def run_job(
                 loud = measure_loudness(original)
                 if loud is not None:
                     loudness.put(src_id, list(loud))
-            gain = gain_of(loud)
-            keys[idx] = _out_key(src_id, mode, gain)
-            if mode == "audio":
-                out = to_cd_wav(original, work / f"{idx:04d}.wav", gain)
-                seconds = wav_duration(out)
-                if seconds > cd.AUDIO_CD_SECONDS:
-                    out.unlink(missing_ok=True)
-                    raise ValueError(f"La versión de YouTube dura {cd.fmt_time(seconds)} y no cabe en un CD "
-                                     "de audio. Quítala o usa el modo CD MP3.")
-            else:
-                out = to_mp3(original, work / f"{idx:04d}.mp3", gain)
-        if mode == "mp3":
-            covers[idx] = cover_of()
-            seconds = t.duration_s or (m.duration_s if m else 0) or _mp3_seconds(out)
-        return cd.Item(idx, seconds, out.stat().st_size, out, t.title, t.artist)
+            pre, dur_final = filtro_de(src_id, original) or ("", 0.0)
+            avisar_coincidencia(idx, t, m, dur_final)
+            if idx in albumes and loud is not None:
+                # Se convierte al final, cuando se conozca el volumen de todo el álbum
+                pendientes[idx] = {"t": t, "m": m, "original": original, "src_id": src_id, "pre": pre,
+                                   "loud": (float(loud[0]), float(loud[1]), dur_final or t.duration_s
+                                            or (m.duration_s if m else 0))}
+                return None
+            return convertir(idx, t, m, original, src_id, gain_of(loud), pre)
+
+    def convertir_albumes():
+        """«Respetar el álbum»: misma ganancia para todas las canciones preparadas de cada álbum."""
+        grupos: dict[str, list[int]] = {}
+        for i in pendientes:
+            grupos.setdefault(albumes[i], []).append(i)
+        ganancia = {alb: sonido.ganancia_album([pendientes[i]["loud"] for i in idx], objetivo)
+                    for alb, idx in grupos.items()}
+
+        def uno(i: int):
+            p = pendientes[i]
+            with cpu:
+                if cancel.is_set():
+                    raise Cancelled()
+                return convertir(i, p["t"], p["m"], p["original"], p["src_id"], ganancia[albumes[i]], p["pre"])
+
+        with ThreadPoolExecutor(max_workers=max(2, os.cpu_count() or 2)) as conv:
+            futs = {conv.submit(uno, i): i for i in sorted(pendientes)}
+            for fut in as_completed(futs):
+                i = futs[fut]
+                t = col.tracks[i - 1]
+                try:
+                    items[i] = fut.result()
+                    on_event(Event("track", index=i, status=DONE))
+                except Cancelled:
+                    pass
+                except Exception as exc:
+                    fallo(i, t, exc)
 
     log(f"Preparando «{col.name}» ({total} canciones) en {folder}")
     done = 0
@@ -531,8 +625,10 @@ def run_job(
             for fut in as_completed(futures):
                 i, t = futures[fut]
                 try:
-                    items[i] = fut.result()
-                    on_event(Event("track", index=i, status=DONE))
+                    hecho = fut.result()
+                    if hecho is not None:  # None = de un álbum: se convierte al final
+                        items[i] = hecho
+                        on_event(Event("track", index=i, status=DONE))
                 except Cancelled:
                     pass
                 except (DownloadFailed, SearchFailed) as exc:
@@ -560,14 +656,19 @@ def run_job(
             if cancel.is_set():
                 break
             try:
-                items[i] = process(i, t)
-                on_event(Event("track", index=i, status=DONE))
+                hecho = process(i, t)
+                if hecho is not None:
+                    items[i] = hecho
+                    on_event(Event("track", index=i, status=DONE))
             except Cancelled:
                 break
             except Exception as exc:
                 fallo(i, t, exc)
             done += 1
             on_event(Event("progress", done=done, total=total))
+
+    if pendientes and not cancel.is_set():
+        convertir_albumes()
 
     if cancel.is_set():
         result.cancelled = True

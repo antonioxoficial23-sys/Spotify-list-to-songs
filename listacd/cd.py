@@ -51,8 +51,82 @@ def _data_cost(item: Item) -> int:
     return math.ceil(item.size / SECTOR) * SECTOR + SECTOR
 
 
-def plan(items: list[Item], mode: str) -> list[Disc]:
-    """Reparte en orden. mode = 'audio' (por duración) o 'mp3' (por tamaño)."""
+def plan(items: list[Item], mode: str, fijas: dict[int, int] | None = None) -> list[Disc]:
+    """Reparte en orden. mode = 'audio' (por duración) o 'mp3' (por tamaño).
+
+    fijas = {posición: número de CD} para las canciones que el usuario ha pasado a mano a un CD
+    («Pasar al CD 2»). Esas van en su CD (si caben; si no, se reparten como las demás) y el resto
+    llena los huecos en orden, sin volver atrás. Los CD que se quedan vacíos desaparecen.
+    """
+    fijas = {int(k): int(v) for k, v in (fijas or {}).items() if int(v) >= 1}
+    if not fijas:
+        return _plan_seguido(items, mode)
+    present = {it.index for it in items}
+    fijas = {i: n for i, n in fijas.items() if i in present}
+    if not fijas:
+        return _plan_seguido(items, mode)
+    orden = {it.index: k for k, it in enumerate(items)}
+    discs = [Disc(n) for n in range(1, max(fijas.values()) + 1)]
+    used = [0.0] * len(discs)
+    sueltas: list[Item] = []
+    for it in items:
+        n = fijas.get(it.index)
+        if n is None:
+            continue
+        k = n - 1
+        cost = _cost(it, mode, not discs[k].items)
+        if _cabe(discs[k], used[k], cost, mode):
+            discs[k].items.append(it)
+            used[k] += cost
+        else:
+            sueltas.append(it)
+    sueltas_ids = {it.index for it in sueltas}
+    ptr = 0
+    for it in items:
+        if it.index in fijas and it.index not in sueltas_ids:
+            continue
+        while True:
+            if ptr >= len(discs):
+                discs.append(Disc(len(discs) + 1))
+                used.append(0.0)
+            cost = _cost(it, mode, not discs[ptr].items)
+            if _cabe(discs[ptr], used[ptr], cost, mode) or (not discs[ptr].items):
+                discs[ptr].items.append(it)
+                used[ptr] += cost
+                break
+            ptr += 1
+    out = []
+    for d in discs:
+        if d.items:
+            d.items.sort(key=lambda it: orden[it.index])
+            d.number = len(out) + 1
+            out.append(d)
+    return out
+
+
+def _cost(it: Item, mode: str, first: bool) -> float:
+    return _audio_cost(it, first) if mode == "audio" else _data_cost(it)
+
+
+def _cabe(disc: Disc, used: float, cost: float, mode: str) -> bool:
+    if mode == "audio":
+        return used + cost <= AUDIO_CD_SECONDS and len(disc.items) < MAX_AUDIO_TRACKS
+    return used + cost <= DATA_CD_BYTES and len(disc.items) < MAX_MP3_FILES
+
+
+def libre(disc: Disc, mode: str) -> float:
+    """Lo que le queda libre a un CD: segundos (audio) o bytes (MP3)."""
+    if mode == "audio":
+        return AUDIO_CD_SECONDS - sum(_audio_cost(it, k == 0) for k, it in enumerate(disc.items))
+    return DATA_CD_BYTES - sum(_data_cost(it) for it in disc.items)
+
+
+def capacidad_segundos(mode: str) -> float:
+    """Cuánta música cabe en un CD (MP3: estimado a 320 kbps)."""
+    return AUDIO_CD_SECONDS if mode == "audio" else DATA_CD_BYTES / 40_000
+
+
+def _plan_seguido(items: list[Item], mode: str) -> list[Disc]:
     discs: list[Disc] = []
     cur = Disc(1)
     used = 0.0
@@ -75,14 +149,15 @@ def plan(items: list[Item], mode: str) -> list[Disc]:
     return discs
 
 
-def estimate(durations_s: list[float] | list[tuple[int, float]], mode: str) -> list[Disc]:
+def estimate(durations_s: list[float] | list[tuple[int, float]], mode: str,
+             fijas: dict[int, int] | None = None) -> list[Disc]:
     """Estimación antes de descargar (MP3 320 kbps = 40.000 bytes/s).
 
     Acepta duraciones o pares (posición, duración) si se han quitado canciones.
     """
     pairs = [d if isinstance(d, tuple) else (i, d) for i, d in enumerate(durations_s, 1)]
     items = [Item(i, d, size=int(d * 40_000) + 60_000) for i, d in pairs]
-    return plan(items, mode)
+    return plan(items, mode, fijas)
 
 
 def fmt_time(seconds: float) -> str:

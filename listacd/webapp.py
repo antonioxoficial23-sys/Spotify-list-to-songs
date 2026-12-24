@@ -12,7 +12,7 @@ import webbrowser
 from collections import deque
 from pathlib import Path
 
-from . import __version__, burner, caratula, cd, downloader, disc_reader, duplicados, history, spotify
+from . import __version__, burner, caratula, cd, downloader, disc_reader, duplicados, fuentes, history, listas, spotify
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
 from .core import JobResult, output_folder, run_job
 from .downloader import safe_name
@@ -39,6 +39,24 @@ def merge_tracks(base: list[spotify.Track], extra: list[spotify.Track]) -> tuple
     return out, added
 
 
+def _fijas(fijas) -> dict[int, int]:
+    """{posición: CD} que llega de JavaScript (claves en texto) a enteros; lo raro se ignora."""
+    out = {}
+    for k, v in (fijas or {}).items():
+        try:
+            out[int(k)] = int(v)
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def _ytmusic():
+    """Cliente de YouTube Music (sin cuenta). Aparte para poder cambiarlo por un doble en las pruebas."""
+    from ytmusicapi import YTMusic
+
+    return YTMusic()
+
+
 def _disc_dict(d: cd.Disc, burned: bool = False) -> dict:
     return {"number": d.number, "items": [it.index for it in d.items], "seconds": round(d.seconds),
             "size": d.size, "burned": burned}
@@ -63,6 +81,7 @@ class Api:
         self._cover_busy = False
         self._cover_prep = 0
         self._prep_n = 0  # sube cada vez que se preparan los discos (la carátula usa sus canciones)
+        self._peek: dict[str, str] = {}  # nombre de las listas copiadas (para no volver a pedirlo)
 
     # ---------------------------------------------------------------- utilidades
     def _emit(self, kind: str, **data):
@@ -208,8 +227,10 @@ class Api:
             "name": col.name, "owner": col.owner, "kind": col.kind, "cover": col.cover_url,
             "warning": warning, "note": note, "duplicados": duplicados.analizar(col.tracks),
             "tracks": [{"title": t.title, "artist": t.artist, "seconds": round(t.duration_s),
-                        "unknown": t.unknown, "local": Path(t.local_path).name if t.local_path else ""}
-                       for t in col.tracks]})
+                        "unknown": t.unknown, "local": Path(t.local_path).name if t.local_path else "",
+                        "origen": t.origen}
+                       for t in col.tracks],
+            "origenes": list(dict.fromkeys(t.origen for t in col.tracks if t.origen))})
 
     def load(self, url: str, append: bool = False):
         url = (url or "").strip()
@@ -217,17 +238,16 @@ class Api:
             return {"ok": False, "error": "Espera: no se puede cargar otra lista mientras se preparan o graban los discos."}
         if append and not self._col:
             return {"ok": False, "error": "Primero carga una lista o lee un CD."}
-        try:
-            spotify.parse_input(url)
-        except ValueError:
+        fuente = self._fuente(url)
+        if fuente is None:
             return {"ok": False, "error": "Ese enlace no es de Spotify. En Spotify, pulsa ⋯ en la lista, "
-                                          "después Compartir y Copiar enlace."}
+                                          "después Compartir y Copiar enlace. También puedes escribir "
+                                          "las canciones, una por línea: «Artista - Canción»."}
         s = self._settings
 
         def job():
             try:
-                col = spotify.fetch(url, s.client_id, s.client_secret,
-                                    progress=lambda d, t: self._emit("load_progress", done=d, total=t))
+                col = self._leer_fuente(url, fuente)
                 warn = col.warning
                 if col.truncated:
                     warn = ("Spotify solo deja leer las primeras 100 canciones con el enlace de la lista. "
@@ -235,6 +255,10 @@ class Api:
                             "canción, después Ctrl+A y Ctrl+C, y vuelve aquí y pulsa Pegar.")
                 note = ""
                 if append and self._col:
+                    for t in self._col.tracks:  # de qué lista viene cada canción (para intercalar)
+                        t.origen = t.origen or self._col.name
+                    for t in col.tracks:
+                        t.origen = t.origen or col.name
                     merged, added = merge_tracks(self._col.tracks, col.tracks)
                     skipped = len(col.tracks) - added
                     col = spotify.Collection(name=self._col.name, kind=self._col.kind, owner=self._col.owner,
@@ -263,12 +287,274 @@ class Api:
         self._result = None
         return {"name": name, "changed": True}
 
-    def plan(self, excluded: list[int]):
+    def plan(self, excluded: list[int], order: list[int] | None = None, fijas: dict | None = None):
+        """Cómo quedarían los CD. order = orden elegido (posiciones); fijas = {posición: CD} a mano."""
         if not self._col:
             return []
-        ex = set(excluded or [])
-        pairs = [(i, t.duration_s) for i, t in enumerate(self._col.tracks, 1) if i not in ex]
-        return [_disc_dict(d) for d in cd.estimate(pairs, self._settings.mode)]
+        return [_disc_dict(d) for d in self._estimar(excluded, order, fijas)]
+
+    # ------------------------------------------------------ listas inteligentes
+    def _fuente(self, texto: str):
+        """Qué se ha pegado: ('spotify', None), ('ytm', (tipo, id)), ('texto', [canciones]) o None."""
+        try:
+            spotify.parse_input(texto)
+            return "spotify", None
+        except ValueError:
+            pass
+        ytm = fuentes.parse_ytm(texto)
+        if ytm:
+            return "ytm", ytm
+        tracks = fuentes.parse_texto_libre(texto)
+        return ("texto", tracks) if tracks else None
+
+    def _leer_fuente(self, texto: str, fuente) -> spotify.Collection:
+        from . import core
+
+        tipo, dato = fuente
+        prog = lambda d, t: self._emit("load_progress", done=d, total=t)  # noqa: E731
+        if tipo == "spotify":
+            s = self._settings
+            return spotify.fetch(texto, s.client_id, s.client_secret, progress=prog)
+        cache = core.JsonCache(core.cache_dir() / "coincidencias.json")
+        if tipo == "ytm":
+            col, coinc = fuentes.fetch_ytm(dato[0], dato[1], _ytmusic())
+        else:
+            col = spotify.Collection(name=spotify.pasted_name(), kind="tracks", tracks=dato)
+            try:
+                hallas, coinc = fuentes.completar(col.tracks, core.Matcher(), prog)
+            except Exception:
+                hallas, coinc = 0, {}
+            faltan = len(col.tracks) - hallas
+            if faltan:
+                col.warning = (f"{faltan} {'canción no se ha encontrado' if faltan == 1 else 'canciones no se han encontrado'}"
+                               " en YouTube Music por ahora: su duración es aproximada y se volverán a buscar al preparar.")
+            covers = [t.cover_url for t in col.tracks if t.cover_url]
+            col.cover_url = covers[0] if covers else ""
+        for k, v in coinc.items():
+            cache.put(k, v)
+        return col
+
+    def _orden(self, order) -> list[int]:
+        """El orden pedido, sin posiciones raras ni repetidas, con las que falten al final."""
+        n = len(self._col.tracks) if self._col else 0
+        out, vistos = [], set()
+        for i in order or []:
+            try:
+                i = int(i)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= i <= n and i not in vistos:
+                out.append(i)
+                vistos.add(i)
+        return out + [i for i in range(1, n + 1) if i not in vistos]
+
+    def _estimar(self, excluded, order=None, fijas=None) -> list[cd.Disc]:
+        ex = {int(i) for i in excluded or []}
+        tracks = self._col.tracks
+        pairs = [(i, tracks[i - 1].duration_s or listas.DURACION_DESCONOCIDA)
+                 for i in self._orden(order) if i not in ex]
+        return cd.estimate(pairs, self._settings.mode, _fijas(fijas))
+
+    def _pistas(self, indices) -> list[listas.Pista]:
+        """Datos de cada canción para ordenar: también lo fuerte que suena si ya se preparó."""
+        from . import core
+
+        lufs: dict[int, float] = {}
+        try:
+            coinc = core.JsonCache(core.cache_dir() / "coincidencias.json")
+            vol = core.JsonCache(core.cache_dir() / "volumen.json")
+            for i in indices:
+                m = coinc.get(core.track_key(self._col.tracks[i - 1]))
+                v = vol.get(m.get("video_id")) if isinstance(m, dict) else None
+                if v:
+                    lufs[i] = float(v[0])
+        except Exception:
+            lufs = {}
+        out = []
+        for i in indices:
+            t = self._col.tracks[i - 1]
+            out.append(listas.Pista(i, t.artist, t.duration_s, t.popularity, lufs.get(i), t.origen))
+        return out
+
+    def reorder(self, kind: str, excluded: list[int] | None = None, order: list[int] | None = None):
+        """«Mezclar», «Orden para conducir», «Intercalar» u «Orden original». {order, texto}
+
+        Solo se reordenan las canciones que se van a grabar; las demás quedan al final.
+        """
+        if not self._col:
+            return {"order": [], "texto": ""}
+        ex = {int(i) for i in excluded or []}
+        actual = self._orden(order)
+        van = [i for i in actual if i not in ex]
+        texto = ""
+        if kind == "mezclar":
+            nuevo = listas.mezclar(self._pistas(van))
+            texto = "Mezcladas al azar, sin dos seguidas del mismo artista."
+        elif kind == "conducir":
+            nuevo, texto = listas.orden_conducir(self._pistas(van))
+        elif kind == "intercalar":
+            nuevo = listas.intercalar(self._pistas(sorted(van)))
+            texto = "Intercaladas: una canción de cada lista por turnos."
+        else:
+            nuevo = sorted(van)
+        return {"order": nuevo + [i for i in actual if i in ex], "texto": texto}
+
+    def move_to_disc(self, index: int, disc: int, excluded: list[int] | None = None,
+                     order: list[int] | None = None, fijas: dict | None = None):
+        """«Pasar al CD 2»: deja el reparto como está y pasa esa canción a otro CD (0 = uno nuevo).
+
+        Devuelve {ok, message, fijas, discs}. Si no cabe, no cambia nada y dice cuánto sobra.
+        """
+        if not self._col:
+            return {"ok": False, "message": "Primero carga una lista."}
+        index, disc = int(index), int(disc)
+        actuales = self._estimar(excluded, order, fijas)
+        nuevas = {it.index: d.number for d in actuales for it in d.items}
+        if index not in nuevas:
+            return {"ok": False, "message": "Esa canción no se va a grabar."}
+        if disc <= 0 or disc > len(actuales):
+            disc = len(actuales) + 1
+        t = self._col.tracks[index - 1]
+        if disc <= len(actuales) and disc != nuevas[index]:
+            destino = actuales[disc - 1]
+            mode = self._settings.mode
+            prueba = cd.Disc(disc, list(destino.items) + [cd.Item(index, t.duration_s or listas.DURACION_DESCONOCIDA,
+                                                               size=int((t.duration_s or 210) * 40_000) + 60_000)])
+            if cd.libre(prueba, mode) < 0 or len(prueba.items) > (cd.MAX_AUDIO_TRACKS if mode == "audio" else cd.MAX_MP3_FILES):
+                queda = cd.libre(destino, mode)
+                cuanto = (f"le quedan {cd.fmt_time(max(0, queda))} libres" if mode == "audio"
+                          else f"le quedan {max(0, round(queda / 1e6))} MB libres")
+                return {"ok": False, "message": f"«{t.title}» no cabe en el CD {disc}: {cuanto} y la canción dura "
+                                                f"{cd.fmt_time(t.duration_s)}. Pasa antes alguna canción del CD {disc} a otro CD.",
+                        "fijas": {str(k): v for k, v in _fijas(fijas).items()}, "discs": [_disc_dict(d) for d in actuales]}
+        nuevas[index] = disc
+        discos = self._estimar(excluded, order, nuevas)
+        normal = {it.index: d.number for d in discos for it in d.items}
+        return {"ok": True, "message": "", "fijas": {str(k): v for k, v in normal.items()},
+                "discs": [_disc_dict(d) for d in discos]}
+
+    def trip(self, texto, excluded: list[int] | None = None, order: list[int] | None = None):
+        """Modo viaje: «3 h 40» (o segundos) → qué canciones grabar. {ok, incluidas, discos, texto…}
+
+        «1cd» = solo un CD: las mejores que quepan en 80 min (o en un CD MP3).
+        """
+        if not self._col:
+            return {"ok": False, "message": "Primero carga una lista."}
+        mode = self._settings.mode
+        if str(texto).strip().lower() == "1cd":
+            objetivo = cd.capacidad_segundos(mode)
+        elif isinstance(texto, (int, float)):
+            objetivo = int(texto)
+        else:
+            objetivo = listas.parse_duracion(str(texto))
+        if not objetivo:
+            return {"ok": False, "message": "No se entiende cuánto dura el viaje. Escríbelo así: «3 h 40» o «2:15»."}
+        ex = {int(i) for i in excluded or []}
+        van = [i for i in self._orden(order) if i not in ex]
+        if not van:
+            return {"ok": False, "message": "No hay ninguna canción marcada."}
+        r = listas.elegir_viaje(self._pistas(van), objetivo, mode)
+        return {"ok": True, **r}
+
+    def suggestions(self, excluded: list[int] | None = None, order: list[int] | None = None,
+                    fijas: dict | None = None):
+        """Canciones parecidas para el hueco del último CD (radio de YouTube Music).
+
+        {ok, message, libre, disco, items: [{id, title, artist, seconds, thumb}]}
+        """
+        from . import core
+
+        if not self._col:
+            return {"ok": False, "message": "Primero carga una lista."}
+        discos = self._estimar(excluded, order, fijas)
+        if not discos:
+            return {"ok": False, "message": "No hay ninguna canción marcada."}
+        ult = discos[-1]
+        libre = cd.libre(ult, self._settings.mode)
+        libre_s = libre if self._settings.mode == "audio" else libre / 40_000
+        if libre_s < 8 * 60:
+            return {"ok": False, "message": f"Al CD {ult.number} ya casi no le cabe nada.", "libre": round(libre_s)}
+        semillas = []
+        try:
+            coinc = core.JsonCache(core.cache_dir() / "coincidencias.json")
+            buscador = None
+            for it in reversed(ult.items[-3:]):
+                t = self._col.tracks[it.index - 1]
+                m = coinc.get(core.track_key(t))
+                vid = m.get("video_id") if isinstance(m, dict) else None
+                if not vid:
+                    buscador = buscador or core.Matcher()
+                    found = buscador.find(t)
+                    if found is not None:
+                        coinc.put(core.track_key(t), found.__dict__)
+                        vid = found.video_id
+                if vid:
+                    semillas.append(vid)
+            items = fuentes.parecidas(semillas, _ytmusic(), self._col.tracks) if semillas else []
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudieron buscar canciones parecidas ({exc}). "
+                                            "Comprueba la conexión a internet."}
+        if not items:
+            return {"ok": False, "message": "No se han encontrado canciones parecidas. Comprueba la conexión a internet."}
+        return {"ok": True, "message": "", "libre": round(libre_s), "disco": ult.number, "items": items}
+
+    def add_suggestions(self, items: list[dict]):
+        """Añade a la lista las canciones parecidas elegidas (con su vídeo ya encontrado)."""
+        from . import core
+        from .matcher import Match
+
+        if not self._col or self._busy:
+            return {"ok": False, "message": "Espera a que termine lo que se está haciendo."}
+        cache = core.JsonCache(core.cache_dir() / "coincidencias.json")
+        nuevas = []
+        for it in items or []:
+            try:
+                titulo, seg, vid = str(it["title"]), int(it["seconds"]), str(it["id"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            artistas = [a.strip() for a in str(it.get("artist") or "").split(",") if a.strip()]
+            t = spotify.Track(title=titulo, artists=artistas, duration_ms=seg * 1000,
+                              cover_url=str(it.get("thumb") or ""), origen="Parecidas")
+            cache.put(core.track_key(t), Match(vid, titulo, artistas, seg, 1.0, t.cover_url).__dict__)
+            nuevas.append(t)
+        if not nuevas:
+            return {"ok": False, "message": "No has elegido ninguna canción."}
+        self._col.tracks.extend(nuevas)
+        self._result = None
+        self._send_collection(self._col, self._col.warning,
+                              f"Se han añadido {len(nuevas)} canciones parecidas al final.")
+        return {"ok": True, "added": len(nuevas)}
+
+    def clipboard_check(self):
+        """¿Hay un enlace de Spotify (o de YouTube Music) copiado? {found, url, label, count}
+
+        Solo mira si el texto copiado parece un enlace de música; no guarda ni manda nada más.
+        """
+        texto = (self.paste() or "").strip()
+        if not texto or len(texto) > 200_000:
+            return {"found": False}
+        try:
+            kind, sid = spotify.parse_input(texto)
+        except ValueError:
+            ytm = fuentes.parse_ytm(texto)
+            if not ytm:
+                return {"found": False}
+            url = fuentes.YTM_RE.search(texto).group(0)
+            return {"found": True, "url": "https://" + url, "label": "", "count": 0,
+                    "kind": "Álbum de YouTube Music" if ytm[0] == "album" else "Lista de YouTube Music"}
+        if kind == "tracks":
+            return {"found": True, "url": "\n".join(f"https://open.spotify.com/track/{i}" for i in sid),
+                    "label": "", "count": len(sid), "kind": "canciones"}
+        url = f"https://open.spotify.com/{kind}/{sid}"
+        nombre = self._peek.get(url)
+        if nombre is None:
+            try:
+                nombre = spotify.peek_name(kind, sid)
+            except Exception:
+                nombre = ""
+            self._peek[url] = nombre
+        return {"found": True, "url": url, "label": nombre, "count": 0,
+                "kind": {"playlist": "lista", "album": "álbum", "track": "canción"}[kind]}
 
     # ---------------------------------------------------------------- preparar
     def _claim(self) -> bool:
@@ -279,7 +565,7 @@ class Api:
             self._busy = True
             return True
 
-    def start(self, excluded: list[int]):
+    def start(self, excluded: list[int], order: list[int] | None = None, fijas: dict | None = None):
         if not self._col or not self._claim():
             return False
         self._cancel.clear()
@@ -287,6 +573,7 @@ class Api:
         self._burned.clear()
         col, s = self._col, self._settings
         include = {i for i in range(1, len(col.tracks) + 1) if i not in set(excluded or [])}
+        orden, fijas = self._orden(order), _fijas(fijas)
 
         def on_event(e):
             if e.kind == "track":
@@ -300,7 +587,7 @@ class Api:
 
         def job():
             try:
-                res = run_job(col, s, on_event, cancel=self._cancel, include=include)
+                res = run_job(col, s, on_event, cancel=self._cancel, include=include, order=orden, fijas=fijas)
                 self._result = None if res.cancelled else res
                 if not res.cancelled:
                     self._prep_n += 1

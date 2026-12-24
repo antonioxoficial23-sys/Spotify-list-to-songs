@@ -337,6 +337,95 @@ caso("Mapa de discos: cada tramo dice canción y duración, y «Casi vacío» ig
   return /Bohemian Rhapsody, Queen \(5:54\)/.test(tit) && lista === 1 && discos === 1;
 });
 
+// ------------------------------------------------------------ listas inteligentes
+caso("Portapapeles: ofrece cargar la lista copiada sin cargarla sola", "portapapeles", async (p) => {
+  await sleep(200);
+  const ofrece = await p.evaluate(() => !document.getElementById("l-porta").hidden && /Verano 2026/.test(document.getElementById("l-porta-t").textContent) && !S.cargando);
+  await p.click("#l-porta-si"); await sleep(100);
+  return ofrece && (await p.evaluate(() => S.cargando === "load" && document.getElementById("l-porta").hidden));
+});
+caso("Portapapeles: «Ahora no» no vuelve a preguntar por el mismo enlace", "portapapeles", async (p) => {
+  await sleep(200);
+  await p.click("#l-porta-no");
+  await p.evaluate(() => window.dispatchEvent(new Event("focus"))); await sleep(150);
+  return p.evaluate(() => document.getElementById("l-porta").hidden);
+});
+caso("Reordenar: Alt+↓ baja la canción, el reparto y lo que se prepara siguen ese orden", "lista", async (p) => {
+  let pedido = null;
+  await p.exposeFunction("apuntar", (o) => { pedido = o; });
+  await p.evaluate(() => { const st = S.api.start; S.api.start = async (ex, o, f) => { window.apuntar(o); return st(ex, o, f); }; });
+  await p.focus('#filas input[data-i="1"]'); await p.keyboard.press("Alt+ArrowDown"); await sleep(200);
+  const filas = await p.$$eval("#filas tr[data-i]", (r) => r.slice(0, 2).map((x) => +x.dataset.i));
+  const foco = await p.evaluate(() => document.activeElement.dataset.i === "1" && /puesto 2/.test(document.getElementById("orden-nota").textContent));
+  await p.evaluate(() => prepare()); await sleep(100);
+  return filas.join() === "2,1" && foco && pedido && pedido[0] === 2 && pedido[1] === 1;
+});
+caso("Reordenar: arrastrar una fila la cambia de sitio", "lista", async (p) => {
+  await p.dragAndDrop("#t5", "#t1", { targetPosition: { x: 50, y: 4 } }); await sleep(200);
+  return p.evaluate(() => LISTAS.orden[0] === 5 && document.querySelector("#filas tr[data-i]").dataset.i === "5");
+});
+caso("«Para conducir» reordena y explica en qué se basa", "lista", async (p) => {
+  await p.click('[data-orden="conducir"]'); await sleep(200);
+  const nota = await p.textContent("#orden-nota");
+  const orig = await p.evaluate(() => LISTAS.orden.join() !== Array.from({ length: S.col.tracks.length }, (_, k) => k + 1).join());
+  await p.click('[data-orden="original"]'); await sleep(200);
+  return /duración/.test(nota) && orig && (await p.evaluate(() => LISTAS.orden[0] === 1));
+});
+caso("Varias listas: «Intercalar» y origen de cada canción con color y texto", "mezcla", async (p) => {
+  await sleep(300);
+  const r = await p.evaluate(() => ({ dos: document.querySelectorAll("#origenes li").length, inter: !document.querySelector('[data-orden="intercalar"]').hidden,
+    filas: [...document.querySelectorAll("#filas tr[data-i]")].slice(0, 2).map((x) => x.querySelector(".origen .sr").textContent) }));
+  return r.dos === 2 && r.inter && /Viaje/.test(r.filas[0]) && /Rock/.test(r.filas[1]);
+});
+caso("Modo viaje: elige canciones y «Deshacer» vuelve a como estaba", "viaje", async (p) => {
+  await sleep(300);
+  const r = await p.evaluate(() => ({ txt: document.getElementById("viaje-r").textContent, fuera: S.desmarcadas.size }));
+  await p.click("#viaje-deshacer"); await sleep(200);
+  const despues = await p.evaluate(() => S.desmarcadas.size);
+  return /Para 1 h 30 min/.test(r.txt) && r.fuera > 1 && despues === 1;
+});
+caso("Modo viaje: una duración rara se explica", "lista", async (p) => {
+  await p.evaluate(() => { document.getElementById("viaje").open = true; });
+  await p.fill("#viaje-t", "mucho"); await p.click("#viaje-ir"); await sleep(150);
+  return /No se entiende/.test(await p.textContent("#viaje-r"));
+});
+caso("Rellenar el último CD: marca las que caben y las añade al final", "rellenar", async (p) => {
+  await sleep(300);
+  const marcadas = await p.$$eval("#rell-lista input:checked", (l) => l.length);
+  const n0 = await p.evaluate(() => S.col.tracks.length);
+  await p.click("#rell-add"); await sleep(250);
+  return marcadas > 0 && (await p.evaluate((n0) => S.col.tracks.length > n0 && LISTAS.orden.length === S.col.tracks.length
+    && document.getElementById("rell-lista").hidden, n0));
+});
+caso("Rellenar: sin conexión se explica y deja volver a buscar", "lista", async (p) => {
+  await p.evaluate(() => { window.SUG_ERROR = true; }); await p.click("#rell-buscar"); await sleep(150);
+  return p.evaluate(() => /conexión/.test(document.getElementById("rell-estado").textContent) && document.getElementById("rell-buscar").textContent === "Volver a buscar");
+});
+caso("Pasar una canción al CD 2 (y avisar si no cabe)", "mover", async (p) => {
+  await sleep(200);
+  const i = await p.evaluate(() => S.discos[0].items[0]);
+  await p.selectOption(`[data-mover="${i}"]`, "2"); await sleep(200);
+  const ok = await p.evaluate((i) => S.discos[1].items.includes(i) && /CD 2/.test(document.getElementById("d-mover-nota").textContent)
+    && !document.getElementById("d-mover-auto").hidden, i);
+  const grande = await p.evaluate(() => S.discos[1].items.find((x) => pista(x).seconds > 300) || S.discos[1].items[0]);
+  await p.evaluate(() => { const d = S.discos[0]; });
+  // Llenar el CD 1 a tope y pasarle otra: no cabe
+  await p.evaluate(() => { S.api.move_to_disc = async () => ({ ok: false, message: "«X» no cabe en el CD 1: le quedan 0:40 libres." }); });
+  await p.selectOption(`[data-mover="${grande}"]`, "1"); await sleep(200);
+  const aviso = await p.evaluate(() => document.getElementById("dlg-msg").open && /no cabe/.test(document.getElementById("m-text").textContent));
+  return ok && aviso;
+});
+caso("Texto libre pegado con saltos de línea se carga entero", "vacia", async (p) => {
+  let pedido = "";
+  await p.exposeFunction("apuntar", (u) => { pedido = u; });
+  await p.evaluate(() => { const l = S.api.load; S.api.load = async (u, a) => { window.apuntar(u); return l(u, a); }; });
+  await p.focus("#url");
+  await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text", "Queen - Bohemian Rhapsody\nEagles - Hotel California");
+    document.getElementById("url").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await sleep(150);
+  return pedido === "Queen - Bohemian Rhapsody\nEagles - Hotel California";
+});
+
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;

@@ -49,6 +49,8 @@ class Track:
     spotify_id: str = ""
     unknown: bool = False  # pista de un CD de audio sin identificar: no se sabe qué canción es
     local_path: str = ""  # archivo de audio del usuario («Usar un archivo mío…»): se usa en vez de YouTube
+    popularity: int = 0  # 0-100 según Spotify (solo con claves); sirve para el modo viaje y el orden
+    origen: str = ""  # de qué lista viene (al mezclar varias listas)
 
     @property
     def artist(self) -> str:
@@ -140,6 +142,7 @@ def _track_from_api(t: dict, album: dict | None = None) -> Track:
         isrc=(t.get("external_ids") or {}).get("isrc", ""),
         cover_url=_best_image(album.get("images")),
         spotify_id=t.get("id") or "",
+        popularity=int(t.get("popularity") or 0),
     )
 
 
@@ -327,3 +330,11 @@ def parse_embed_html(html: str, kind: str) -> Collection:
         )
     col.truncated = len(col.tracks) >= 100
     return col
+
+
+def peek_name(kind: str, sid: str, timeout: float = 6) -> str:
+    """Solo el nombre de una lista, álbum o canción (para «¿Cargar "Verano 2026"?» al copiar un enlace)."""
+    r = requests.get(f"https://open.spotify.com/embed/{kind}/{sid}",
+                     headers={"User-Agent": USER_AGENT, "Accept-Language": "es-ES,es;q=0.9"}, timeout=timeout)
+    r.raise_for_status()
+    return parse_embed_html(r.text, kind).name

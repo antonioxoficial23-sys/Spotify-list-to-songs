@@ -32,7 +32,7 @@
   <form class="enlace" id="link-form">
     <label for="url">Enlace de la lista de Spotify</label>
     <input id="url" class="campo" type="text" autocomplete="off" spellcheck="false"
-           placeholder="Pega el enlace de tu lista o sus canciones copiadas">
+           placeholder="Pega el enlace de tu lista, sus canciones copiadas o escribe «Artista - Canción»">
     <button type="button" class="btn" id="paste">Pegar</button>
     <button type="submit" class="btn primario-sm" id="load">Cargar lista</button>
     <button type="button" class="btn" id="add" hidden title="Suma las canciones de este enlace a la lista actual">Añadir otra lista</button>
@@ -40,6 +40,12 @@
 
   <div class="estado" id="l-estado">
     <div class="error" id="l-error" role="alert" hidden><span><b>No se pudo cargar la lista</b><span id="l-error-t"></span></span></div>
+    <div class="tarjeta porta" id="l-porta" role="status" hidden>
+      <div class="cdr mini" style="--lleno:.6" aria-hidden="true"></div>
+      <p id="l-porta-t"></p>
+      <button type="button" class="btn primario-sm" id="l-porta-si">Cargarla</button>
+      <button type="button" class="btn" id="l-porta-no">Ahora no</button>
+    </div>
     <div class="tarjeta" id="l-vacia">
       <h2>Cómo copiar el enlace</h2>
       <ol class="pasos-vacia">
@@ -50,6 +56,8 @@
       <p class="ayuda">Las canciones repetidas se quitan solas. Si hay dudas, te preguntamos.</p>
       <p class="ayuda"><b>¿Más de 100 canciones?</b> En Spotify para ordenador, abre la lista, pulsa en una canción y después
         <kbd>Ctrl</kbd>+<kbd>A</kbd> y <kbd>Ctrl</kbd>+<kbd>C</kbd>. Vuelve aquí y pulsa <b>Pegar</b>: se leerán todas, una a una.</p>
+      <p class="ayuda"><b>¿Sin Spotify?</b> Escribe o pega las canciones, una por línea: <i>Queen - Bohemian Rhapsody</i>.
+        También vale el enlace de un álbum o una lista de YouTube Music.</p>
       <p class="ayuda" id="l-leer" hidden><b>¿Qué tiene un CD?</b> Mételo en la grabadora y pulsa <b>Leer un CD</b>.
         Después puedes añadirle canciones con <b>Añadir otra lista</b>.</p>
     </div>
@@ -75,6 +83,16 @@
         </div>
       </div>
       <div class="cds" id="cds" aria-label="Discos"></div>
+      <div class="orden-barra" id="orden-barra" role="toolbar" aria-label="Orden de las canciones">
+        <span class="orden-t">Orden:</span>
+        <button type="button" class="btn sm" data-orden="conducir" title="Empiezan animadas, suben y acaban tranquilas">Para conducir</button>
+        <button type="button" class="btn sm" data-orden="mezclar" title="Al azar, sin dos seguidas del mismo artista">Mezclar</button>
+        <button type="button" class="btn sm" data-orden="intercalar" title="Una de cada lista por turnos" hidden>Intercalar listas</button>
+        <button type="button" class="btn sm" data-orden="original">Original</button>
+        <span class="orden-ayuda">Arrastra una canción o usa <kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></span>
+        <ul class="origenes" id="origenes" aria-label="Listas mezcladas" hidden></ul>
+      </div>
+      <p class="orden-nota" id="orden-nota" role="status" hidden></p>
       <div class="tabla-caja">
         <table>
           <thead><tr><th class="c-chk"><span class="sr">Grabar</span></th><th class="c-n">N.º</th><th class="c-tit">Canción</th><th>Artista</th><th class="c-dur">Duración</th></tr></thead>
@@ -100,6 +118,33 @@
         </details>
         <p class="sin-rep" id="sin-rep" hidden>No hay canciones repetidas.</p>
       </section>
+
+      <div class="sec sec-rellenar" id="sec-rellenar" hidden>
+        <h2 id="rell-t"></h2>
+        <p class="ayuda" id="rell-estado" role="status"></p>
+        <button type="button" class="btn" id="rell-buscar">Rellenar con canciones parecidas</button>
+        <ul class="rell-lista" id="rell-lista" aria-label="Canciones parecidas" hidden></ul>
+        <div class="rell-pie" id="rell-pie" hidden>
+          <p id="rell-cuenta" class="num" role="status"></p>
+          <button type="button" class="btn primario-sm" id="rell-add">Añadir las marcadas</button>
+          <button type="button" class="btn" id="rell-no">No, gracias</button>
+        </div>
+      </div>
+
+      <div class="sec sec-viaje">
+        <details id="viaje">
+          <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>Modo viaje: ¿cuánto dura?</summary>
+          <p class="ayuda">Elegimos las canciones que llenan el viaje sin pasarse y te decimos cuántos CD hacen falta.</p>
+          <form class="viaje-form" id="viaje-form">
+            <label for="viaje-t">Duración del viaje</label>
+            <input id="viaje-t" class="campo" type="text" autocomplete="off" placeholder="Por ejemplo: 3 h 40">
+            <button type="submit" class="btn" id="viaje-ir">Elegir canciones</button>
+          </form>
+          <p class="viaje-otros"><button type="button" class="btn sm" id="viaje-1cd">Solo 1 CD: las mejores 80 min</button>
+            <button type="button" class="btn sm" id="viaje-deshacer" hidden>Deshacer</button></p>
+          <p class="viaje-r" id="viaje-r" role="status"></p>
+        </details>
+      </div>
     </aside>
   </main>
 
@@ -129,6 +174,13 @@
           <h2 id="h-rep">Así quedarán tus CD</h2>
           <div class="cds num" id="d-cds"></div>
           <p class="total num" id="total"></p>
+          <details class="mover" id="d-mover">
+            <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>Cambiar canciones de CD</summary>
+            <p class="ayuda">Pasa una canción a otro CD. Si no cabe, te avisamos.
+              <button type="button" class="btn sm" id="d-mover-auto" hidden>Repartir solas otra vez</button></p>
+            <p class="ayuda num" id="d-mover-nota" role="status"></p>
+            <div class="mover-l" id="d-mover-l"></div>
+          </details>
         </div>
       </section>
 
@@ -382,6 +434,7 @@
       <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Cambiar de pestaña (con una pestaña seleccionada)</dd>
       <dt><kbd>Ctrl</kbd>+<kbd>P</kbd></dt><dd>Imprimir la carátula (en «3. Carátula»)</dd>
       <dt><kbd>Intro</kbd></dt><dd>Cargar el enlace escrito</dd>
+      <dt><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Subir o bajar la canción marcada (en la tabla de «1. Lista»)</dd>
       <dt><kbd>?</kbd></dt><dd>Ver estos atajos</dd>
     </dl>
     <div class="acciones"><button value="ok" class="b p">Entendido</button></div>
@@ -399,6 +452,7 @@
   </form>
 </dialog>
 
+<script src="listas.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

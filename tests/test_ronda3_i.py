@@ -275,3 +275,42 @@ def test_cover_ai_con_cerrojo(api, monkeypatch):
     assert res.count(True) == 1
     fin.set()
     assert isinstance(api._ia_lock, type(threading.Lock()))
+
+
+# ------------------------------------------------------------- 5. «Respetar el álbum» en reintentos
+def _album(fake_env, monkeypatch):
+    from pathlib import Path
+    from listacd import downloader
+    col, s, FakeMatcher = fake_env
+    for t in col.tracks:
+        t.album = "Álbum"
+    s.normalize, s.respetar_album, s.quitar_intros, s.sin_silencios = True, True, False, False
+    vol = {"vida1": (-20.0, -10.0), "vida2": (-10.0, -4.0), "vida3": (-14.0, -8.0)}
+    monkeypatch.setattr(core, "measure_loudness", lambda p: vol[Path(p).stem])
+    ganancias, bajadas = {}, []
+    real = downloader.to_cd_wav
+    monkeypatch.setattr(core, "to_cd_wav", lambda src, dst, gain=0.0, **k: ganancias.__setitem__(Path(src).stem, gain)
+                        or real(src, dst, gain, **k))
+    real_dl = core.download_original
+    monkeypatch.setattr(core, "download_original", lambda m, c, k: bajadas.append(m.video_id) or real_dl(m, c, k))
+    return col, s, FakeMatcher, ganancias, bajadas
+
+
+def test_cancion_recuperada_lleva_la_ganancia_del_album_grabado(fake_env, monkeypatch):
+    col, s, FakeMatcher, ganancias, _ = _album(fake_env, monkeypatch)
+    res = core.run_job(col, s, matcher=FakeMatcher())
+    g = ganancias["vida1"]
+    assert ganancias["vida2"] == g and len(res.failed) == 1
+    ganancias.clear()
+    core.run_job(col, s, matcher=_todas(FakeMatcher)(), include={3}, frozen=[res.discs[0]])
+    assert ganancias == {"vida3": g}
+
+
+def test_canciones_del_album_se_reutilizan_sin_descargar(fake_env, monkeypatch):
+    col, s, FakeMatcher, ganancias, bajadas = _album(fake_env, monkeypatch)
+    core.run_job(col, s, matcher=_todas(FakeMatcher)())
+    assert len(ganancias) == 3 and len(set(ganancias.values())) == 1
+    ganancias.clear()
+    bajadas.clear()
+    res = core.run_job(col, s, matcher=_todas(FakeMatcher)())
+    assert ganancias == {} and bajadas == [] and len(res.discs[0].items) == 3

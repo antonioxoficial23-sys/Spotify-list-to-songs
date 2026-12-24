@@ -525,8 +525,29 @@ def run_job(
     objetivo = sonido.objetivo(getattr(settings, "volumen", "normal"))
     sb_cache = JsonCache(cache / "sponsorblock.json")
     bordes_cache = JsonCache(cache / "bordes.json")
-    albumes = (sonido.grupos_album(col.tracks, {i for i, _ in selected})
-               if settings.normalize and getattr(settings, "respetar_album", False) else {})
+    # Los álbumes se cuentan con las canciones de los CD ya grabados: una canción recuperada en un reintento
+    # sigue siendo de su álbum aunque sea la única que se prepara ahora
+    respetar = settings.normalize and getattr(settings, "respetar_album", False)
+    todos_alb = sonido.grupos_album(col.tracks, {i for i, _ in selected} | en_fijos) if respetar else {}
+    albumes = {i: a for i, a in todos_alb.items() if i not in en_fijos}
+    con_grabadas = {a for i, a in todos_alb.items() if i in en_fijos}
+    lista_id = col.source_id or col.name
+
+    def clave_album(alb: str) -> str:
+        return f"album|{lista_id}|{alb}|{objetivo:g}"
+
+    def ganancia_guardada(alb: str, miembros: set[str]) -> float | None:
+        """Ganancia de álbum ya usada (volumen.json). Vale si cubre a todas sus canciones de ahora, o si
+        el álbum tiene canciones en un CD ya grabado (tienen que sonar igual que esas)."""
+        g = loudness.get(clave_album(alb))
+        if not isinstance(g, dict) or not isinstance(g.get("gain"), (int, float)):
+            return None
+        if alb in con_grabadas or miembros <= set(g.get("miembros") or []):
+            return float(g["gain"])
+        return None
+
+    def miembros_de(alb: str) -> set[str]:
+        return {track_key(col.tracks[i - 1]) for i, a in todos_alb.items() if a == alb}
     pendientes: dict[int, dict] = {}  # canciones de un álbum: se convierten al final con la ganancia del álbum
 
     def segmentos_de(src_id: str) -> list:
@@ -630,10 +651,12 @@ def run_job(
 
         # ¿Ya se convirtió en una ejecución anterior (p. ej. antes de «Reintentar»)? Se reutiliza sin descargar.
         known = loudness.get(src_id)
-        if idx not in albumes and (not settings.normalize or known is not None):
+        g_alb = ganancia_guardada(albumes[idx], miembros_de(albumes[idx])) if idx in albumes else None
+        if (idx not in albumes or g_alb is not None) and (not settings.normalize or known is not None):
             plan = filtro_de(src_id, None)
             if plan is not None:
-                key = _out_key(src_id, mode, gain_of(known), sonido.firma(plan[0]))
+                g = g_alb if g_alb is not None else gain_of(known)
+                key = _out_key(src_id, mode, g, sonido.firma(plan[0]))
                 old = reutilizar(key)
                 if old is not None:
                     keys[idx] = key
@@ -690,8 +713,14 @@ def run_job(
         grupos: dict[str, list[int]] = {}
         for i in pendientes:
             grupos.setdefault(albumes[i], []).append(i)
-        ganancia = {alb: sonido.ganancia_album([pendientes[i]["loud"] for i in idx], objetivo)
-                    for alb, idx in grupos.items()}
+        ganancia = {}
+        for alb, idx in grupos.items():
+            miembros = miembros_de(alb)
+            g = ganancia_guardada(alb, miembros)
+            if g is None:
+                g = sonido.ganancia_album([pendientes[i]["loud"] for i in idx], objetivo)
+                loudness.put(clave_album(alb), {"gain": g, "miembros": sorted(miembros)})
+            ganancia[alb] = g
 
         def uno(i: int):
             p = pendientes[i]

@@ -1,0 +1,140 @@
+/* Animaciones firma de ListaCD. Solo variables de la marca (--acento, --texto, --superficie…): si cambia la
+   marca, las animaciones la siguen. Cada agente tiene su bloque; lo decorativo lleva aria-hidden en el HTML. */
+
+/* L ===================================================================================================
+   1–3 al cargar (anim/cargar.js), 4–5 reparto (anim/repartir.js), 6–7 preparando (anim/preparar.js),
+   13–15 detalles (anim/detalles.js). */
+/* Rotulador: Caveat Brush (SIL OFL 1.1, fuentes/CaveatBrush-OFL.txt), solo latín, empaquetada en la app */
+@font-face{font-family:"ListaCD Rotulador";src:url("fuentes/CaveatBrush-latin.woff2") format("woff2");font-display:swap}
+:root{
+  --anim-tinta:color-mix(in oklab,var(--texto) 88%,var(--acento));          /* rotulador sobre la etiqueta */
+  --anim-velo:color-mix(in srgb,var(--superficie) 72%,transparent);         /* fondo de la capa al cargar */
+  --anim-lcd:color-mix(in oklab,var(--texto) 90%,var(--acento));            /* display de radio */
+  --anim-lcd-luz:color-mix(in oklab,var(--acento) 45%,var(--superficie));   /* segmentos encendidos */
+  --anim-brillo:color-mix(in srgb,var(--superficie) 85%,transparent);
+  --anim-sombra:color-mix(in srgb,var(--texto) 30%,transparent);
+  --anim-muelle:cubic-bezier(.3,1.7,.5,1);                                  /* rebote corto (botones) */
+  --anim-rotulador:"ListaCD Rotulador","Segoe Print","Comic Sans MS",cursive;
+}
+
+/* ---- Capa a pantalla completa (se salta con clic o Esc) ---- */
+.anim-capa{position:fixed;inset:0;z-index:60;display:grid;place-items:center;cursor:pointer;overflow:hidden}
+
+/* ---- 1. Portadas en espiral que tiñen el CD ---- */
+.anim-carga{background:var(--anim-velo);animation:anim-velo .25s ease-out both}
+.anim-carga.sale{animation:anim-velo-fuera .42s ease-in both}
+@keyframes anim-velo{from{opacity:0}}
+@keyframes anim-velo-fuera{to{background:transparent}}
+.anim-carga-cd{--d:min(300px,46vmin);position:relative;width:var(--d);height:var(--d);border-radius:50%;
+  background:radial-gradient(closest-side,var(--hundido) 0 28%,var(--superficie) 29% 96%,var(--linea-fuerte) 97% 100%);
+  box-shadow:0 2px 3px var(--anim-sombra),0 24px 60px -24px var(--anim-sombra);will-change:transform}
+.anim-cd-tinte{position:absolute;inset:0;border-radius:50%;opacity:.9;transition:background .2s;
+  -webkit-mask:radial-gradient(closest-side,transparent 0 76%,black 77% 96%,transparent 97%);mask:radial-gradient(closest-side,transparent 0 76%,black 77% 96%,transparent 97%)}
+.anim-cd-brillo{position:absolute;inset:0;border-radius:50%;mix-blend-mode:soft-light;
+  background:conic-gradient(from 30deg,var(--anim-brillo),transparent 12%,var(--anim-brillo) 25%,transparent 40%,var(--anim-brillo) 55%,transparent 70%,var(--anim-brillo) 84%,transparent);
+  animation:gira 7s linear infinite}
+.anim-cd-hueco{position:absolute;left:50%;top:50%;width:13%;height:13%;margin:-6.5% 0 0 -6.5%;border-radius:50%;background:var(--anim-velo);box-shadow:inset 0 0 0 2px var(--linea-fuerte)}
+.anim-etiqueta{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.anim-rotulo{font-family:var(--anim-rotulador);font-size:30px;font-weight:400;fill:var(--anim-tinta);stroke:var(--anim-tinta);stroke-width:.6;paint-order:stroke}
+.anim-rotulo.peq{font-size:15.5px;stroke-width:.2}
+.anim-subrayado{fill:none;stroke:var(--acento);stroke-width:3;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.anim-subrayado.ya{transition:stroke-dashoffset .28s ease-out;stroke-dashoffset:0}
+.anim-portadas{position:absolute;left:50%;top:50%;width:0;height:0}
+.anim-portada{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:var(--r-s,4px);overflow:hidden;display:grid;place-items:center;
+  background:var(--c);box-shadow:0 8px 18px -8px var(--anim-sombra);will-change:transform,opacity}
+.anim-portada img{width:100%;height:100%;object-fit:cover}
+.anim-portada b{font-size:30px;font-weight:800;color:var(--sobre-acento)}
+
+/* ---- 3. El título sintoniza en un display de radio ---- */
+#titulo.anim-sintoniza{color:transparent;transition:color .3s}
+.anim-dial{position:fixed;z-index:30;display:flex;align-items:center;gap:14px;padding:4px 16px 4px 12px;pointer-events:none;
+  border-radius:var(--r-m,6px);background:var(--anim-lcd);color:var(--anim-lcd-luz);overflow:hidden;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--anim-lcd-luz) 25%,transparent),inset 0 10px 24px -14px var(--anim-lcd-luz);
+  animation:anim-dial-entra .18s ease-out both}
+.anim-dial::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent 0 2px,color-mix(in srgb,var(--anim-lcd) 55%,transparent) 2px 3px)}
+.anim-dial-fm{display:flex;flex-direction:column;align-items:flex-start;font:600 11px/1.1 var(--f);opacity:.85}
+.anim-dial-fm b{font-weight:800;letter-spacing:.04em}
+.anim-dial-mhz{font-variant-numeric:tabular-nums;font-size:13px}
+.anim-dial-t{position:relative;font:700 26px/1.2 "Cascadia Mono","Consolas",ui-monospace,monospace;letter-spacing:.06em;white-space:pre;
+  text-shadow:0 0 6px color-mix(in srgb,var(--anim-lcd-luz) 70%,transparent),0 0 1px var(--anim-lcd-luz)}
+.anim-dial-t::before{content:attr(data-fondo);position:absolute;inset:0;color:var(--anim-lcd-luz);opacity:.1;text-shadow:none}
+.anim-dial-aguja{position:absolute;left:calc(12px + var(--anim-p,0) * (100% - 24px));top:3px;bottom:3px;width:2px;border-radius:1px;background:var(--acento);
+  box-shadow:0 0 8px var(--acento);opacity:calc(1 - var(--anim-p,0) * .9)}
+.anim-dial.fija .anim-dial-t{animation:anim-fija .5s steps(2,end) 1}
+.anim-dial.fuera{transition:opacity .3s,transform .3s;opacity:0;transform:translateY(-4px)}
+@keyframes anim-dial-entra{from{opacity:0;transform:scaleY(.2)}}
+@keyframes anim-fija{50%{opacity:.55}}
+
+/* ---- 4. Tetris de canciones y sello «¡Cabe!» ---- */
+.anim-espera .cd .pistas i{opacity:0}
+.anim-espera .cd .cdr{--lleno:0!important}
+.cd .pistas.anim-tetris{overflow:visible;background:color-mix(in srgb,var(--pista-vacia) 70%,transparent)}
+.cd .pistas.anim-tetris i{border-radius:2px;will-change:transform}
+.cd.anim-con-sello{position:relative}
+.anim-cabe{position:absolute;right:2px;top:-8px;padding:1px 8px;border:2px solid var(--acento);border-radius:var(--r-s,4px);
+  font-weight:800;font-size:12.5px;line-height:18px;color:var(--acento);background:var(--superficie);pointer-events:none;transform-origin:center}
+.anim-cabe.corto{border-color:var(--aviso);color:var(--aviso)}
+
+/* ---- 5. CD que sale de su caja + inclinación con brillo ---- */
+.anim-estuche{position:absolute;z-index:2;width:calc(var(--d,56px) * 1.14);height:calc(var(--d,56px) * 1.06);margin-left:calc(var(--d,56px) * -.07);
+  border-radius:3px;pointer-events:none;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--superficie) 70%,transparent),color-mix(in srgb,var(--acento) 12%,transparent) 55%,color-mix(in srgb,var(--superficie) 40%,transparent));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--texto) 22%,transparent),inset 6px 0 0 -3px color-mix(in srgb,var(--texto) 18%,transparent);
+  backdrop-filter:blur(1px)}
+#d-cds .cd{position:relative}
+.cdr.anim-inclina{transform:perspective(420px) rotateX(var(--anim-rx)) rotateY(var(--anim-ry));transition:transform .12s ease-out;position:relative}
+.cdr.anim-inclina::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;mix-blend-mode:soft-light;
+  background:radial-gradient(circle at var(--anim-gx) var(--anim-gy),var(--anim-brillo),transparent 46%),
+    conic-gradient(from var(--anim-giro),transparent,color-mix(in srgb,var(--acento) 45%,transparent) 15%,transparent 30%,var(--anim-brillo) 50%,transparent 65%,color-mix(in srgb,var(--acento) 45%,transparent) 82%,transparent)}
+.cd .cdr,.prep-cd .cdr,.exito-discos .cdr,.cdr.grande{transition:transform .35s var(--anim-muelle)}
+
+/* ---- 6 y 7. Taller de «Preparando»: surcos con la onda de cada canción y carretera ---- */
+.anim-taller{position:relative;height:clamp(150px,22vh,196px);margin:4px 0 14px}
+.anim-taller[hidden]{display:none}
+.anim-taller-cv{display:block}
+.anim-meta{position:fixed;z-index:40;pointer-events:none;border-radius:var(--r-l,8px);background:var(--superficie);box-shadow:0 0 0 1px var(--linea),0 18px 40px -18px var(--anim-sombra);animation:anim-velo .2s ease-out both}
+.anim-meta.fuera{transition:opacity .35s,transform .35s;opacity:0;transform:translateY(-10px)}
+.anim-meta-t{position:absolute;right:12px;top:4px;padding:3px 12px;border-radius:var(--r-m,6px);font-weight:800;font-size:15px;
+  color:var(--sobre-acento);background:var(--acento);animation:anim-sello .5s var(--anim-muelle) .2s both}
+@keyframes anim-sello{from{opacity:0;transform:scale(1.8) rotate(-8deg)}}
+
+/* ---- 13. Cursor-disco (los fotogramas los pone detalles.js en --anim-cursor) ---- */
+html.anim-cursor body{cursor:var(--anim-cursor,default)}
+html.anim-cursor :is(button,a,[role=tab],summary,label,select,.chk,.interr,input[type=checkbox],input[type=radio]):not(:disabled){cursor:var(--anim-cursor-mano,pointer)}
+html.anim-cursor :is(input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=plaintext-only],[contenteditable=true]){cursor:text}
+html.anim-cursor :disabled{cursor:not-allowed}
+
+/* ---- 14. Botones con presión física: se hunden al pulsar y rebotan al soltar ---- */
+html[data-anim=si] :is(.btn,.btn-q,.tab,.segmentado button,.ex-hist-b){transition:transform .38s var(--anim-muelle),background-color .15s,border-color .15s,color .15s,box-shadow .2s}
+html[data-anim=si] .btn:not(.enlace){box-shadow:0 2px 0 -1px color-mix(in srgb,var(--texto) 22%,transparent)}
+html[data-anim=si] .btn.primario{box-shadow:0 3px 0 -1px var(--acento-pulsado,var(--acento))}
+html[data-anim=si] :is(.btn,.btn-q,.tab,.segmentado button,.ex-hist-b):not(:disabled):active{transform:translateY(2px) scale(.965);transition-duration:.06s;box-shadow:0 0 0 0 transparent}
+html[data-anim=si] .btn.grande:not(:disabled):active,html[data-anim=si] .btn.heroe:not(:disabled):active{transform:translateY(2px) scale(.98)}
+html[data-anim=si] .anim-suelta:not(:active){animation:anim-muelle .4s var(--anim-muelle)}
+@keyframes anim-muelle{0%{transform:translateY(2px) scale(.965)}55%{transform:translateY(-1px) scale(1.025)}100%{transform:none}}
+
+/* ---- 15. Cambio de pestaña como cambio de pista ---- */
+.vista.anim-pista-sale{z-index:20;pointer-events:none;background:var(--fondo);transform-origin:calc(50% - var(--anim-dir) * 50%) 50%;
+  animation:anim-pista-sale .42s cubic-bezier(.5,0,.75,.3) both;backface-visibility:hidden}
+.vista.anim-pista-entra{transform-origin:calc(50% + var(--anim-dir) * 50%) 50%;animation:anim-pista-entra .5s cubic-bezier(.2,.7,.2,1) both}
+@keyframes anim-pista-sale{to{transform:perspective(1400px) translateX(calc(var(--anim-dir) * -18%)) rotateY(calc(var(--anim-dir) * 28deg)) scale(.92);opacity:0;filter:brightness(.92)}}
+@keyframes anim-pista-entra{from{transform:perspective(1400px) translateX(calc(var(--anim-dir) * 22%)) rotateY(calc(var(--anim-dir) * -30deg)) scale(.94);opacity:0}}
+.anim-rotulo-pista{position:fixed;z-index:61;left:50%;top:52px;display:flex;align-items:center;gap:8px;padding:5px 14px 5px 10px;pointer-events:none;
+  border-radius:var(--r-m,6px);background:var(--anim-lcd);color:var(--anim-lcd-luz);font:600 13px/1.2 var(--f);transform:translateX(-50%);
+  animation:anim-rotulo .9s ease-out both}
+.anim-rotulo-pista b{font:700 15px/1 "Cascadia Mono","Consolas",ui-monospace,monospace;text-shadow:0 0 6px var(--anim-lcd-luz)}
+.anim-rotulo-pista span{opacity:.7;letter-spacing:-.1em}
+@keyframes anim-rotulo{0%{opacity:0;transform:translate(-50%,-6px)}15%,70%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+
+/* ---- Fundidos (reducir movimiento): sustituyen a todo lo anterior ---- */
+.anim-fundido{animation:anim-fundido .35s ease-out both}
+@keyframes anim-fundido{from{opacity:0}}
+html[data-anim=fundido] .vista.anim-pista-entra{animation:anim-fundido .25s ease-out both}
+html[data-anim=fundido] .anim-rotulo-pista{animation:anim-fundido .25s ease-out reverse both;animation-delay:.6s}
+@media (prefers-reduced-motion:reduce){
+  .anim-cd-brillo,.anim-dial,.anim-meta-t,.anim-suelta{animation:none!important}
+  .vista.anim-pista-sale{display:none}
+}
+html[data-anim=no] :is(.anim-capa,.anim-dial,.anim-taller,.anim-rotulo-pista,.anim-pista-sale,.anim-meta,.anim-cabe,.anim-estuche){display:none!important}
+/* /L */

@@ -107,3 +107,23 @@ def test_borrar_cache_desde_la_interfaz_olvida_las_coincidencias(api):
     assert (core.cache_dir() / "coincidencias.json").exists()
     assert api.clear_cache()["ok"]
     assert not (core.cache_dir() / "coincidencias.json").exists()
+
+
+def test_forma_de_onda_del_archivo_convertido(api):
+    """Api.waveform: ~200 picos normalizados del archivo ya convertido (animación de «Preparando»)."""
+    assert api.waveform(1) == {"ok": False, "picos": []}  # aún no hay nada preparado
+    api.start([3])
+    ev = _esperar(api)
+    listas = [e for e in ev if e["type"] == "track" and e["status"] == "Lista"]
+    assert listas and all("path" not in e for e in listas)  # la ruta no viaja a la interfaz
+    r = api.waveform(1)
+    assert r["ok"] and len(r["picos"]) == 200
+    assert all(0 <= v <= 1 for v in r["picos"]) and max(r["picos"]) == 1.0
+    assert len(api.waveform(1, 64)["picos"]) == 64
+    assert api.waveform(3)["ok"] is False and api.waveform("x")["ok"] is False
+    # Mientras prepara (antes de terminar) también vale: la ruta del archivo de trabajo llega con el evento
+    # «Lista» (al terminar se mueve a la carpeta del disco, por eso aquí se simula con la definitiva)
+    assert set(api._rutas_onda) == {1, 2}
+    final = str(api._item(1).path)
+    api._result, api._rutas_onda = None, {1: final}
+    assert api.waveform(1)["ok"]

@@ -788,6 +788,76 @@ caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajuste
   return aviso && (await p.evaluate(() => window.__aj && window.__aj.iaKey === "sk-prueba" && window.__aj.iaProvider === "openai"));
 });
 
+// ---------------------------------------------------------------- animaciones (listacd/web/anim, L)
+const hechas = (p) => p.evaluate(() => (window.ANIM && window.ANIM.hechas) || []);
+caso("Animaciones: apagadas en la demo normal (capturas y pruebas no dependen de ellas)", "lista", async (p) => {
+  return p.evaluate(() => !!window.ANIM && !window.ANIM.activas() && document.documentElement.dataset.anim === "no" && !document.querySelector(".anim-capa"));
+});
+caso("Animaciones: al cargar, portadas en espiral, rotulador, dial de radio y tetris", "anim-cargar", async (p) => {
+  await esperarA(p, () => document.querySelectorAll(".anim-carga .anim-portada").length >= 10, 4000);
+  const conPortada = await p.evaluate(() => document.querySelectorAll(".anim-carga .anim-portada img").length > 0
+    && document.querySelector(".anim-carga").getAttribute("aria-hidden") === "true");
+  await esperarA(p, () => document.querySelector(".anim-carga.escribe"), 4000);
+  await esperarA(p, () => document.querySelector(".anim-dial"), 4000);
+  await esperarA(p, () => !document.querySelector(".anim-carga") && !document.querySelector(".anim-dial"), 5000);
+  const h = await hechas(p);
+  return conPortada && ["cargar", "sintonizar", "tetris"].every((x) => h.includes(x))
+    && (await p.evaluate(() => document.getElementById("titulo").textContent === "Viaje a la playa 2026" && !document.getElementById("titulo").classList.contains("anim-sintoniza")));
+});
+caso("Animaciones: Esc salta la de carga al momento y no bloquea los botones", "anim-cargar", async (p) => {
+  await esperarA(p, () => document.querySelector(".anim-carga"), 4000);
+  await p.keyboard.press("Escape"); await sleep(60);
+  const fuera = await p.evaluate(() => !document.querySelector(".anim-carga"));
+  await p.click("#siguiente", { timeout: 1200 });
+  return fuera && (await p.evaluate(() => S.pestaña === "discos"));
+});
+caso("Animaciones: con «reducir movimiento» solo hay fundidos", "anim-cargar:reducido", async (p) => {
+  let capa = false;
+  for (let k = 0; k < 20; k++) { capa = capa || (await p.evaluate(() => !!document.querySelector(".anim-capa, .anim-dial, .anim-cabe"))); await sleep(150); }
+  const h = await hechas(p);
+  return !capa && h.includes("cargar:fundido") && h.every((x) => x.endsWith(":fundido"))
+    && (await p.evaluate(() => document.documentElement.dataset.anim === "fundido" && !ANIM.activas()));
+});
+caso("Animaciones: cambio de pestaña como cambio de pista y CD que salen de su caja", "anim-discos", async (p) => {
+  await esperarA(p, () => ANIM.hechas.includes("pestaña") && ANIM.hechas.includes("cajas"), 4000);
+  const durante = await p.evaluate(() => !!document.querySelector("#v-lista.anim-pista-sale") && document.getElementById("v-lista").inert
+    && !!document.querySelector(".anim-rotulo-pista") && !!document.querySelector("#d-cds .anim-estuche"));
+  await sleep(1600);
+  return durante && (await p.evaluate(() => document.getElementById("v-lista").hidden && !document.getElementById("v-lista").inert
+    && !document.querySelector(".anim-pista-sale, .anim-estuche") && !document.getElementById("v-lista").style.position));
+});
+caso("Animaciones: cada canción enrolla su onda en el disco, la carretera avanza y el coche llega a meta", "anim-preparar&paso=70", async (p) => {
+  await esperarA(p, () => ANIM.hechas.filter((x) => x === "onda").length >= 5, 5000);
+  const vivo = await p.evaluate(() => { const t = ANIM.taller; return !!t.caja && t.caja.getAttribute("aria-hidden") === "true" && t.carteles.length >= 5; });
+  await esperarA(p, () => ANIM.hechas.includes("meta"), 6000);
+  const real = await p.evaluate(() => { const c = Object.entries(ANIM.taller.cache); return c.some(([i, v]) => i % 2 && v.real) && c.some(([i, v]) => !(i % 2) && !v.real); });
+  const estable = await p.evaluate(() => JSON.stringify(ANIM.ondaSintetica(4)) === JSON.stringify(ANIM.ondaSintetica(4)));
+  return vivo && real && estable && (await p.evaluate(() => !!document.querySelector(".anim-meta")));
+});
+caso("Animaciones: el cursor-disco gira más deprisa mientras trabaja", "anim-preparar&paso=400", async (p) => {
+  await esperarA(p, () => S.busy, 4000);
+  const cuenta = async () => { const v = new Set(); for (let k = 0; k < 10; k++) { await p.mouse.move(300 + k * 7, 300); v.add(await p.evaluate(() => ANIM.cursor.fotograma())); await sleep(60); } return v.size; };
+  const rapido = await cuenta();
+  const cursor = await p.evaluate(() => document.documentElement.classList.contains("anim-cursor") && getComputedStyle(document.body).cursor.includes("svg"));
+  const enCampo = await p.evaluate(() => { const i = document.createElement("input"); document.body.append(i); const c = getComputedStyle(i).cursor; i.remove(); return c; });
+  return rapido >= 4 && cursor && enCampo === "text";
+});
+caso("Animaciones: los botones se hunden al pulsar y rebotan al soltar", "lista&anim=1", async (p) => {
+  const b = await p.$("#siguiente"), r = await b.boundingBox();
+  await p.mouse.move(r.x + 20, r.y + 10); await p.mouse.down(); await sleep(120);
+  const hundido = await p.evaluate(() => getComputedStyle(document.getElementById("siguiente")).transform !== "none");
+  await p.mouse.up();
+  return hundido && (await p.evaluate(() => document.getElementById("siguiente").classList.contains("anim-suelta")));
+});
+caso("Animaciones: el ajuste «Animaciones» las apaga y se guarda", "ajustes&anim=1", async (p) => {
+  await sleep(300);
+  await p.click("#aj-t-extras");
+  const marcado = await p.evaluate(() => document.getElementById("anim-s").checked);
+  await p.click("#anim-s"); await p.click('#dlg-settings button[value="save"]'); await sleep(150);
+  return marcado && (await p.evaluate(() => !ANIM.activas() && document.documentElement.dataset.anim === "no" && window.__ex.ajustes.animaciones === false
+    && localStorage.getItem("listacd.animaciones") === "0"));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;
@@ -797,7 +867,9 @@ caso("Ajustes: la clave de la IA se guarda y avisa de lo que se envía", "ajuste
     const errores = [];
     page.on("pageerror", (e) => errores.push(e.message));
     await page.addInitScript({ path: path.join(root, "tools", "web_demo.js") });
-    await page.goto(pathToFileURL(path.join(root, "listacd", "web", "index.html")).href + `?estado=${c.estado}`);
+    const [estado, modo] = c.estado.split(":");  // «estado:reducido» = con «reducir movimiento»
+    if (modo === "reducido") await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(pathToFileURL(path.join(root, "listacd", "web", "index.html")).href + `?estado=${estado}`);
     await sleep(500);
     let ok = false;
     try { ok = await c.fn(page); } catch (e) { errores.push(e.message); }

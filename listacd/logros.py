@@ -20,7 +20,7 @@ from . import history
 from .config import config_dir
 
 _LOCK = threading.Lock()
-AJUSTES = {"sonidos": True, "logros": True, "bandeja": True}
+AJUSTES = {"sonidos": True, "logros": True, "bandeja": True, "animaciones": True}
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
          "octubre", "noviembre", "diciembre"]
 DIAS = ["los lunes", "los martes", "los miércoles", "los jueves", "los viernes", "los sábados", "los domingos"]

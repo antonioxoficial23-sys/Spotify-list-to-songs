@@ -91,9 +91,9 @@ def test_archivo_roto_no_rompe(datos):
 
 def test_ajustes_por_defecto_activados_y_se_guardan(datos):
     a = logros.ajustes()
-    assert a == {"sonidos": True, "logros": True, "bandeja": True}
+    assert a == {"sonidos": True, "logros": True, "bandeja": True, "animaciones": True}
     logros.guardar_ajustes({"sonidos": False, "otra": 1})
-    assert logros.ajustes() == {"sonidos": False, "logros": True, "bandeja": True}
+    assert logros.ajustes() == {"sonidos": False, "logros": True, "bandeja": True, "animaciones": True}
 
 
 # ----------------------------------------------------------- resumen del año

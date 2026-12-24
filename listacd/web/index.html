@@ -236,7 +236,8 @@
         <button type="button" class="btn" id="reintentar">Reintentar</button></span></div>
       <div class="aviso propios-caja" id="propios-caja" data-paso="grabar nada" hidden>
         <p>¿Tienes alguna de estas canciones en tu PC (MP3, FLAC, WAV o M4A)? Úsala en vez de la de YouTube y pulsa «Reintentar».</p>
-        <ul class="propios" id="propios" aria-label="Canciones que faltan"></ul></div>
+        <details class="detalle propios-det" id="propios-det" open><summary id="propios-sum" hidden></summary>
+        <ul class="propios" id="propios" aria-label="Canciones que faltan"></ul></details></div>
 
       <section data-paso="hecho" class="exito" aria-labelledby="h-hecho">
         <div class="exito-discos" id="exito-discos" aria-hidden="true"></div>
@@ -361,7 +362,12 @@
       <ul class="cov-avisos" id="cov-avisos" aria-label="Avisos"></ul>
       <section class="sec" data-lado="front" aria-labelledby="h-cov-f">
         <h2 id="h-cov-f">Delantera</h2>
+        <div class="cov-estilos" id="cov-estilos" role="radiogroup" aria-label="Elige la portada" hidden></div>
         <p class="fuente" id="cov-front-src"></p>
+        <div class="cov-ia" id="cov-ia" hidden>
+          <button type="button" class="btn" id="cov-ia-btn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/></svg>Generar con IA</button>
+          <span class="ayuda" id="cov-ia-t">Con tu clave (Ajustes). Se envían el nombre de la lista y sus artistas.</span>
+        </div>
         <div class="propia" role="group" aria-label="Usar otra imagen para la delantera">
           <button type="button" class="btn" data-pegar="front">Pegar imagen</button>
           <button type="button" class="btn" data-elegir="front">Elegir archivo</button>
@@ -379,13 +385,32 @@
           <input type="file" accept="image/*" id="cov-back-file" hidden>
         </div>
       </section>
+      <section class="sec cov-etiqueta" aria-labelledby="h-cov-e">
+        <h2 id="h-cov-e">Etiqueta del disco</h2>
+        <div class="cov-et-fila">
+          <img id="cov-label-img" class="cov-label-img" alt="Vista previa de la etiqueta del disco">
+          <div class="cov-et-ops">
+            <fieldset><legend>Canciones</legend>
+              <label class="casilla"><input type="radio" name="cov-et-texto" value="arco" checked>En arco, por el borde</label>
+              <label class="casilla"><input type="radio" name="cov-et-texto" value="centrado">En el centro</label>
+            </fieldset>
+            <label class="f">Agujero de la pegatina
+              <select id="cov-et-agujero"><option value="41">Grande (41 mm, el normal)</option><option value="17">Pequeño (17 mm)</option></select></label>
+            <label class="casilla"><input type="checkbox" id="cov-et-guia">Guía para escribir a rotulador (papel normal)</label>
+          </div>
+        </div>
+        <p class="ayuda">Para hojas de pegatinas de CD de 2 por A4 (117 mm, tipo Avery o Apli).</p>
+      </section>
       <p class="cov-ayuda-propia">¿La has encontrado tú en internet? En el navegador, botón derecho sobre la imagen y «Copiar imagen». Aquí, «Pegar imagen», <kbd>Ctrl</kbd>+<kbd>V</kbd> o arrástrala encima.</p>
     </aside>
   </main>
 
   <footer class="pie">
     <p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4"/></svg><span>Al imprimir, elige «Tamaño real» o «100 %» (no «Ajustar a la página»).</span></p>
+    <span class="cov-botones">
+    <button type="button" class="btn" id="cov-label-pdf" disabled>Imprimir la etiqueta del disco</button>
     <button type="button" class="primario" id="cov-pdf" disabled aria-keyshortcuts="Control+P">Imprimir la carátula</button>
+    </span>
   </footer>
 </div>
 
@@ -433,6 +458,14 @@
         <p><button type="button" class="b l" id="s-discogs-web">Abrir la página de Discogs</button></p>
         <label class="f">Clave de Discogs<input id="s-discogs" type="password" autocomplete="off"></label>
         <label class="quitar" id="s-discogs-quitar-l" hidden><input type="checkbox" id="s-discogs-quitar">Quitar la clave guardada</label>
+        <h3>Portada con IA (opcional)</h3>
+        <p class="ayuda">Solo para tus listas y mezclas: un álbum que ya existe lleva siempre su carátula original.
+          Necesita una clave de pago del servicio (unos céntimos por portada). Al generarla se envían al servicio
+          el nombre de la lista y los nombres de sus artistas; nada más.</p>
+        <label class="f">Servicio<select id="s-ia-prov"></select></label>
+        <p><button type="button" class="b l" id="s-ia-web">Conseguir una clave</button></p>
+        <label class="f">Clave del servicio<input id="s-ia" type="password" autocomplete="off"></label>
+        <label class="quitar" id="s-ia-quitar-l" hidden><input type="checkbox" id="s-ia-quitar">Quitar la clave guardada</label>
         <h3>Descargas</h3>
         <label class="f">Canciones a la vez
           <select id="s-workers"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select>

@@ -12,7 +12,7 @@ import webbrowser
 from collections import deque
 from pathlib import Path
 
-from . import __version__, burner, caratula, cd, downloader, disc_reader, duplicados, fuentes, history, listas, spotify
+from . import __version__, burner, caratula, ia, cd, downloader, disc_reader, duplicados, fuentes, history, listas, spotify
 from .extras_api import ExtrasMixin
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
 from .core import JobResult, output_folder, run_job
@@ -110,7 +110,10 @@ class Api(ExtrasMixin):
                          "clientId": s.client_id, "hasSecret": bool(s.client_secret),
                          "cookies": s.cookies_browser, "workers": s.workers,
                          "burnSpeed": s.burn_speed, "hasDiscogs": bool(s.discogs_token),
-                         "coverWeb": bool(s.cover_web)},
+                         "coverWeb": bool(s.cover_web),
+                         "hasIaKey": bool(s.ia_key), "iaProvider": s.ia_provider},
+            "iaProviders": [{"value": p.clave, "name": p.nombre, "web": p.web_clave, "ayuda": p.ayuda}
+                            for p in ia.PROVEEDORES.values()],
         }
 
     def set_options(self, mode: str, normalize: bool):
@@ -139,6 +142,7 @@ class Api(ExtrasMixin):
         s.workers = int(data.get("workers") or s.workers)
         if "coverWeb" in data:
             s.cover_web = bool(data["coverWeb"])
+        self._save_ia_settings(data)
         s.save()
         return self.init()
 
@@ -882,7 +886,7 @@ class Api(ExtrasMixin):
                 self._cover_prep = self._prep_n if usar_lista and self._result else -1
 
                 self._emit("cover_ready", artist=o.artist, title=o.title, subtitulo=o.subtitulo,
-                           warnings=o.warnings, **self._cover_vistas(o))
+                           warnings=o.warnings, oficial=o.oficial, **self._cover_vistas(o))
             except Exception as exc:
                 self._emit("cover_error", message=f"Algo falló al preparar las imágenes ({exc}). Vuelve a probar.")
             finally:
@@ -893,7 +897,7 @@ class Api(ExtrasMixin):
     @staticmethod
     def _cover_vistas(o) -> dict:
         def lista(ops, pieza):
-            return [{"label": op.label, "nota": op.nota, "aviso": op.aviso,
+            return [{"label": op.label, "nota": op.nota, "aviso": op.aviso, "estilo": op.estilo, "ia": op.ia,
                      "img": caratula.vista(pieza(o, i))} for i, op in enumerate(ops)]
         return {"fronts": lista(o.fronts, caratula.delantera), "backs": lista(o.backs, caratula.trasera)}
 
@@ -1109,6 +1113,95 @@ class Api(ExtrasMixin):
         ok = self.start(list(getattr(self, "_excluded", None) or []))
         return {"ok": bool(ok), "index": index,
                 "message": "" if ok else "No se pudo volver a preparar ahora. Pulsa «Reintentar»."}
+    # ------------------------------------------------- portada con IA y etiqueta del disco
+    def _save_ia_settings(self, data: dict) -> None:
+        """Clave del servicio de IA: como las de Spotify y Discogs (vacía = no cambiar; nunca se devuelve)."""
+        s = self._settings
+        if data.get("iaProvider") in ia.PROVEEDORES:
+            s.ia_provider = data["iaProvider"]
+        if data.get("iaClear"):
+            s.ia_key = ""
+        elif (data.get("iaKey") or "").strip():
+            s.ia_key = data["iaKey"].strip()
+
+    def cover_ai(self):
+        """«Generar con IA»: solo para listas propias o mezclas, nunca para un álbum que ya existe.
+        Responde con el evento cover_ai_ready (todas las delanteras) o cover_ai_error."""
+        o, s = self._cover, self._settings
+        prov = ia.PROVEEDORES.get(s.ia_provider) or ia.PROVEEDORES["openai"]
+        if not o:
+            return {"ok": False, "message": "Primero busca la carátula."}
+        if o.oficial:
+            return {"ok": False, "oficial": True,
+                    "message": "Es un álbum que ya existe: se usa siempre su carátula original."}
+        if not s.ia_key:
+            return {"ok": False, "sinClave": True, "web": prov.web_clave,
+                    "message": f"Para hacer una portada con IA hace falta una clave de {prov.nombre}. {prov.ayuda} "
+                               "Después pégala en Ajustes, «Avanzado», «Portada con IA»."}
+        if getattr(self, "_ia_busy", False):
+            return {"ok": False, "message": "Ya se está haciendo una portada con IA."}
+        self._ia_busy = True
+        col = self._col
+        tracks = list(col.tracks) if col and o.title == self.cover_info().get("title") else []
+        prompt = ia.construir_prompt(o.title, ia.artistas(tracks))
+        clave, proveedor = s.ia_key, s.ia_provider
+
+        def job():
+            try:
+                img = ia.generar(proveedor, clave, prompt)
+                caratula.anadir_ia(o, img, prov.nombre.split(" (")[0])
+                self._emit("cover_ai_ready", fronts=self._cover_vistas(o)["fronts"])
+            except ia.ErrorIA as exc:
+                self._emit("cover_ai_error", message=str(exc).replace(clave, "…"))
+            except Exception as exc:  # nunca con la clave
+                self._emit("cover_ai_error", message=f"No se pudo hacer la portada ({type(exc).__name__}). Vuelve a probar.")
+            finally:
+                self._ia_busy = False
+        self._thread(job)
+        return {"ok": True}
+
+    def _cover_destino(self, nombre: str) -> Path:
+        """Dónde se guarda un PDF de la carátula: junto a «Carátula.pdf» (misma regla que cover_pdf)."""
+        o, n = self._cover, self._cover_disc
+        if self._col and o.title == self.cover_info()["title"] and (n or self._cover_prep == -1):
+            if n and self._result and self._cover_prep != self._prep_n:
+                tracks, o.subtitulo, _ = self._cover_tracks(n)
+                o.tracks = [(t.title, t.duration_s) for t in tracks]
+                self._cover_prep = self._prep_n
+            varios = bool(self._result) and len(self._result.discs) > 1
+            return self._carpeta_caratulas() / (f"{nombre} - Disco {n}.pdf" if n and varios else f"{nombre}.pdf")
+        titulo = " - ".join(x for x in (o.artist, o.title) if x)
+        return Path(self._settings.output_dir).expanduser() / f"{nombre} - {safe_name(titulo, 80)}.pdf"
+
+    def cover_label(self, front_i: int = 0, texto: str = "arco", agujero: int = 41, guia: bool = False,
+                    preview: bool = False):
+        """Etiqueta redonda del CD (o guía para rotulador): vista previa o PDF A4 de 2 etiquetas."""
+        o = self._cover
+        if not o:
+            return {"ok": False, "message": "Primero busca la carátula."}
+        texto = texto if texto in ("arco", "centrado") else "arco"
+        try:
+            agujero = int(agujero)
+        except (TypeError, ValueError):
+            agujero = 41
+        try:
+            if preview:
+                pieza = (caratula._etiqueta.guia_rotulador(o.title, o.tracks, o.subtitulo, agujero) if guia
+                         else caratula.etiqueta(o, int(front_i), texto, agujero))
+                return {"ok": True, "img": caratula.vista_png(pieza)}
+            path = self._cover_destino("Guía para escribir el disco" if guia else "Etiqueta del disco")
+            caratula.guardar_etiqueta_pdf(o, int(front_i), texto, agujero, bool(guia), path)
+        except PermissionError:
+            return {"ok": False, "message": "No se pudo guardar el PDF: ¿está abierto en otro programa? "
+                                            "Ciérralo y vuelve a probar."}
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo preparar la etiqueta: {exc}"}
+        open_path(path)
+        papel = ("en papel normal" if guia else
+                 "en una hoja de pegatinas para CD (2 por hoja). Prueba antes en papel normal")
+        return {"ok": True, "path": str(path),
+                "message": f"Guardada en {path}. Imprímela {papel}, a «Tamaño real» o «100 %» "
+                           "(no «Ajustar a la página»)."}
 
     # ------------------------------------------------------------ escritorio
     def open_folder(self):

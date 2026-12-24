@@ -506,3 +506,24 @@ h1{font-family:var(--f-titulo)}
 .dlg .ver .ahora-et{color:var(--acento)!important;font-weight:600}
 .dlg .ver .par.dudosa{color:var(--aviso)!important;font-weight:600}
 .dlg .b:disabled{background:var(--hundido);border-color:var(--linea-fuerte);color:var(--tab-off);cursor:default}
+/* ---- Carátula: galería de estilos, IA y etiqueta del disco (ronda 2, agente F) ---- */
+#v-caratula .cov-estilos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 12px}
+#v-caratula .cov-estilo{display:flex;flex-direction:column;gap:4px;padding:4px;border:2px solid transparent;border-radius:var(--r-m);background:var(--fondo);cursor:pointer;font:inherit;font-size:12px;color:var(--texto);text-align:center}
+#v-caratula .cov-estilo img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;display:block;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+#v-caratula .cov-estilo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-caratula .cov-estilo:hover{border-color:var(--linea-fuerte)}
+#v-caratula .cov-estilo[aria-checked=true]{border-color:var(--acento);font-weight:600}
+#v-caratula .cov-estilo:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+#v-caratula .cov-ia{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+#v-caratula .cov-ia .btn{align-self:flex-start;display:inline-flex;align-items:center;gap:6px}
+#v-caratula .cov-ia svg{width:14px;height:14px;fill:currentColor}
+#v-caratula .cov-ia .ayuda{font-size:12px;color:var(--texto-2)}
+#v-caratula .cov-et-fila{display:flex;gap:12px;align-items:flex-start}
+#v-caratula .cov-label-img{width:112px;height:112px;flex:none;border-radius:50%;background:var(--fondo)}
+#v-caratula .cov-et-ops{display:flex;flex-direction:column;gap:8px;font-size:13px;min-width:0}
+#v-caratula .cov-et-ops fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+#v-caratula .cov-et-ops legend{font-weight:600;padding:0;margin-bottom:2px}
+#v-caratula .cov-et-ops select{max-width:100%}
+#v-caratula .cov-etiqueta .ayuda{font-size:12px;color:var(--texto-2);margin:8px 0 0}
+#v-caratula .cov-botones{display:flex;gap:10px;align-items:center}
+.propios-det>summary{cursor:pointer;margin:4px 0}

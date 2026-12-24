@@ -95,6 +95,13 @@ def selftest(out: str) -> int:
     check("carátulas", caratula_test)
     if sys.platform == "win32":
         check("IMAPI2", burner.self_test)
+        def bandeja_test():  # la bandeja del sistema (pystray) tiene que ir dentro del .exe
+            from . import bandeja
+
+            assert bandeja.disponible(), "pystray no se puede cargar"
+            return "pystray OK"
+
+        check("bandeja del sistema", bandeja_test)
     Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return 0 if ok else 1
 

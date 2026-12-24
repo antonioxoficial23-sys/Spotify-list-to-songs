@@ -9,9 +9,34 @@
 //          mover (2. Discos con «Cambiar canciones de CD» abierto)
 //          escuchar (grabar con «Escucha antes de grabar» abierto y canciones para revisar),
 //          versiones (diálogo «Otra versión…»), ajustes-sonido (Ajustes con la parte de sonido a la vista)
+// Extras (extras.js): logro (aviso con confeti), logros (vitrina), año (resumen; &carta=N), año-vacio,
+//          cerrar (cerrar mientras graba), luego (diálogo «Preparar más tarde»), programado
 // Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
 (() => {
-  const state = new URLSearchParams(location.search).get("estado") || "vacia";
+  const params = new URLSearchParams(location.search);
+  const pedido = params.get("estado") || "vacia";
+  const EXTRA = { logro: "hecho", logros: "vacia", "año": "vacia", "año-vacio": "primera-vez", cerrar: "grabando", luego: "elegir", programado: "elegir" };
+  const state = EXTRA[pedido] || pedido;
+  // Lo que la página pide a los extras queda apuntado aquí (tools/probar_ui.js)
+  const ex = window.__ex = { guardado: null, ajustes: { sonidos: true, logros: true, bandeja: true }, titulos: [], segundoPlano: 0, cerrar: 0, programa: { activo: false } };
+  const LOGROS = [
+    ["primer-cd", "Primer CD", "Grabaste tu primer CD con ListaCD.", "1", 1, 1, "2026-03-02T19:10:00"],
+    ["diez-cd", "10 CD grabados", "Ya tienes la guantera bien surtida.", "10", 4, 10, ""],
+    ["cien-canciones", "100 canciones", "Has grabado 100 canciones en total.", "100", 100, 100, "2026-11-02T18:20:00"],
+    ["maraton", "Maratón", "Una lista con más de 5 horas de música grabada en CD.", "5 h", 1, 1, "2026-11-02T18:20:00"],
+    ["saga", "Trilogía", "Una lista repartida en 3 CD o más.", "3+", 2, 3, ""],
+    ["al-limite", "Hasta el borde", "Un CD de audio de más de 78 minutos: aprovechado al segundo.", "79′", 0, 1, ""],
+    ["sin-repetidas", "Sin repetidas", "Preparaste una lista y te quitamos las canciones repetidas.", "2→1", 1, 1, "2026-09-14T11:05:00"],
+    ["rescatador", "Rescatador", "Usaste un archivo tuyo para una canción que faltaba.", "SOS", 0, 1, ""],
+    ["primera-caratula", "Hecho a mano", "Imprimiste tu primera carátula.", "A4", 0, 1, ""],
+    ["coleccionista", "Coleccionista de carátulas", "Cinco carátulas impresas para tus cajas.", "×5", 0, 5, ""],
+    ["buho", "Búho", "Grabaste un CD entre las 0:00 y las 6:00.", "☾", 0, 1, ""],
+    ["navidad", "Villancicos en la guantera", "Grabaste un CD en Navidad (del 24 de diciembre al 6 de enero).", "★", 0, 1, ""],
+  ].map(([id, titulo, texto, sello, a, b, fecha]) => ({ id, titulo, texto, sello, desbloqueado: !!fecha, fecha, progreso: [a, b] }));
+  const RESUMEN = { año: new Date().getFullYear(), discos: 14, canciones: 263, segundos: 66120, artistas: 118, listas: 6,
+    artista: { nombre: "Queen", canciones: 17 }, cancion: { titulo: "Bohemian Rhapsody", artista: "Queen", veces: 4 },
+    mes: { nombre: "julio", discos: 5 }, modo: { audio: 11, mp3: 3 }, mas_largo: { name: "Clásicos del rock para el coche de papá", seconds: 20100 },
+    franja: "por la tarde", dia: "los domingos", primero: { name: "Primavera en la sierra", fecha: `${new Date().getFullYear()}-03-02T19:10:00` }, logros: 5 };
   const SONGS = [["Bohemian Rhapsody","Queen",354],["Hotel California","Eagles",391],["Sweet Child O' Mine","Guns N' Roses",356],
     ["Billie Jean","Michael Jackson",294],["Despechá","ROSALÍA",157],["Tití Me Preguntó","Bad Bunny",243],
     ["Cuando zarpa el amor","Camela",232],["Wonderwall","Oasis",258],["Despechá (Remastered)","ROSALÍA",158],
@@ -194,10 +219,42 @@
           aviso: "Este vídeo dura 0:40 más que la canción: puede tener intro o final de videoclip.", revisar: true }] };
     },
     choose_version: async (i, v) => { window.DEMO_ELEGIDA = [i, v]; return { ok: true, index: i, message: "" }; },
+    // extras (listacd/extras_api.py)
+    extras_info: async () => ({ ajustes: { ...ex.ajustes }, bandeja: true, años: state === "primera-vez" ? [] : [RESUMEN.año, RESUMEN.año - 1],
+      logros: { hechos: LOGROS.filter((l) => l.desbloqueado).length, total: 20 }, programa: ex.programa }),
+    extras_guardar: async (d) => { Object.assign(ex.ajustes, d); return { ajustes: { ...ex.ajustes }, bandeja: true, años: [RESUMEN.año], logros: { hechos: 5, total: 20 }, programa: ex.programa }; },
+    logros_vitrina: async () => (state === "primera-vez" ? LOGROS.map((l) => ({ ...l, desbloqueado: false, fecha: "", progreso: [0, l.progreso[1]] })) : LOGROS),
+    logros_comprobar: async () => [],
+    resumen_anual: async (año) => (state === "primera-vez" ? { año: año || RESUMEN.año, discos: 0 } : { ...RESUMEN, año: año || RESUMEN.año }),
+    resumen_guardar: async (url, año) => { ex.guardado = url; return { ok: true, path: `C:\\Users\\Antonio\\Music\\ListaCD\\Tu ${año} en CD.png`, message: `Guardada en C:\\Users\\Antonio\\Music\\ListaCD\\Tu ${año} en CD.png.` }; },
+    resumen_abrir_carpeta: async () => {},
+    set_window_title: async (t) => { ex.titulos.push(t); },
+    segundo_plano: async () => { ex.segundoPlano++; return { ok: true }; },
+    cerrar_ya: async () => { ex.cerrar++; },
+    programar: async (hora, fuera) => {
+      if (!/^\d{2}:\d{2}$/.test(hora || "")) return { ok: false, message: "Escribe la hora así: 02:30." };
+      ex.programa = { activo: true, hora, excluded: fuera, cuando: "", texto: `Se preparará a las ${hora} (dentro de 3 h 10 min). Deja el ordenador encendido.` };
+      return { ok: true, ...ex.programa };
+    },
+    programa_info: async () => ex.programa,
+    programa_cancelar: async () => { ex.programa = { activo: false }; return { ok: true }; },
   } };
+  window.EXTRAS_DEMO = async (emit, S) => {  // lo propio de cada estado de los extras, sobre su estado base
+    const ir = (sel) => document.querySelector(sel).click();
+    if (pedido === "logro") emit({ type: "logros", nuevos: [LOGROS[0], LOGROS[3]].map((l) => ({ ...l, desbloqueado: true })) });
+    if (pedido === "logros") ir("#ex-hist-logros");
+    if (pedido === "año" || pedido === "año-vacio") {
+      await window.EXTRAS.abrirAño();
+      for (let k = 0; k < +(params.get("carta") || 0); k++) ir("#ex-sig");
+    }
+    if (pedido === "cerrar") emit({ type: "cerrar", grabando: true, programa: false });
+    if (pedido === "luego") ir("#ex-luego");
+    if (pedido === "programado") { ir("#ex-luego"); await sleep(50); ir("#ex-l-ok"); await sleep(50); ir("#ex-prog-chip"); }
+  };
   const pulsar = (sel) => document.querySelector(sel).click();
   window.LISTACD_DEMO = async (emit, S, render) => {
     emitir = emit;
+    if (EXTRA[pedido]) setTimeout(() => window.EXTRAS_DEMO(emit, S), 380);
     const url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M";
     if (state === "vacia") return;
     if (state.startsWith("caratula")) {

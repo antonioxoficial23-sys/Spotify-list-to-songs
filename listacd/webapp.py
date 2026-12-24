@@ -13,6 +13,7 @@ from collections import deque
 from pathlib import Path
 
 from . import __version__, burner, caratula, cd, downloader, disc_reader, duplicados, fuentes, history, listas, spotify
+from .extras_api import ExtrasMixin
 from .config import APP_NAME, Settings, cache_size, clear_cache, open_path, resource_dir
 from .core import JobResult, output_folder, run_job
 from .downloader import safe_name
@@ -62,7 +63,7 @@ def _disc_dict(d: cd.Disc, burned: bool = False) -> dict:
             "size": d.size, "burned": burned}
 
 
-class Api:
+class Api(ExtrasMixin):
     def __init__(self):
         self._settings = Settings.load()
         self._col: spotify.Collection | None = None
@@ -82,11 +83,13 @@ class Api:
         self._cover_prep = 0
         self._prep_n = 0  # sube cada vez que se preparan los discos (la carátula usa sus canciones)
         self._peek: dict[str, str] = {}  # nombre de las listas copiadas (para no volver a pedirlo)
+        self._extras_init()  # logros, bandeja, «Preparar más tarde» (extras_api.py)
 
     # ---------------------------------------------------------------- utilidades
     def _emit(self, kind: str, **data):
         with self._lock:
             self._events.append({"type": kind, **data})
+        self._extras_visto(kind, data)
 
     def _thread(self, fn):
         threading.Thread(target=fn, daemon=True).start()
@@ -189,6 +192,7 @@ class Api:
             return {"ok": False, "message": "No se encuentra ese archivo (o está vacío)."}
         t.local_path = str(p)
         propios.put(key, str(p))  # lo preparado sigue valiendo; se usará al pulsar «Reintentar»
+        self._extras_evento("rescate")
         return {"ok": True, "index": index, "name": p.name}
 
     def choose_file(self, index: int):
@@ -968,6 +972,7 @@ class Api:
         except Exception as exc:
             return {"ok": False, "message": f"No se pudo guardar el PDF: {exc}"}
         open_path(path)
+        self._extras_evento("caratula")
         return {"ok": True, "path": str(path),
                 "message": f"Guardado en {path}. Al imprimir, elige «Tamaño real» o «100 %» "
                            "(no «Ajustar a la página»)."}
@@ -1136,6 +1141,9 @@ class Api:
             webbrowser.open(url)
 
     def _on_closing(self):
+        r = self._extras_cerrar()  # con trabajo: «Seguir en segundo plano» (bandeja)
+        if r is not None:
+            return r
         if self._burning:
             ok = self._window.create_confirmation_dialog(
                 "Se está grabando un disco",

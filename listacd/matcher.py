@@ -27,6 +27,7 @@ class Match:
     duration_s: float
     score: float
     thumbnail: str = ""
+    manual: bool = False  # la eligió el usuario con «Otra versión…»
 
     @property
     def url(self) -> str:
@@ -83,6 +84,25 @@ def score(track: Track, title: str, artists: list[str], duration_s: float) -> fl
         if re.search(rf"\b{w}\b", cand) and not re.search(rf"\b{w}\b", orig):
             s -= 0.15
     return s
+
+
+# Por debajo de esta puntuación se marca «Revisa esta» (se graba igual, pero conviene escucharla)
+REVISAR_SCORE = 0.75
+
+
+def revisar(m: Match) -> bool:
+    return not m.manual and m.score < REVISAR_SCORE
+
+
+def aviso_duracion(cancion_s: float, video_s: float) -> str:
+    """«Este vídeo dura 1:10 más que la canción…» si el vídeo es bastante más largo (intro de videoclip)."""
+    if not cancion_s or not video_s:
+        return ""
+    extra = video_s - cancion_s
+    if extra < max(15.0, 0.1 * cancion_s):
+        return ""
+    m, s = divmod(int(round(extra)), 60)
+    return f"Este vídeo dura {m}:{s:02d} más que la canción: puede tener intro o final de videoclip."
 
 
 def _best_thumb(thumbs) -> str:

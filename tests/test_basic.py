@@ -203,10 +203,11 @@ def test_clear_cache(tmp_path, monkeypatch):
     from listacd import config
     monkeypatch.setenv("LISTACD_CACHE", str(tmp_path))
     (tmp_path / "a.opus").write_bytes(b"x" * 10)
-    (tmp_path / "coincidencias.json").write_text("{}")
+    (tmp_path / "volumen.json").write_text("{}")
     assert config.cache_size() == 12
     config.clear_cache()
-    assert [p.name for p in tmp_path.iterdir()] == ["coincidencias.json"]
+    # el volumen medido se conserva; las coincidencias se borran (test_sonido)
+    assert [p.name for p in tmp_path.iterdir()] == ["volumen.json"]
 
 
 def test_webapp_bridge(fake_env, monkeypatch):

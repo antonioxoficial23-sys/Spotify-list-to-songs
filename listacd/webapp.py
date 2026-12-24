@@ -572,6 +572,7 @@ class Api:
         self._result = None
         self._burned.clear()
         col, s = self._col, self._settings
+        self._excluded = list(excluded or [])  # para volver a preparar al elegir «Otra versión…»
         include = {i for i in range(1, len(col.tracks) + 1) if i not in set(excluded or [])}
         orden, fijas = self._orden(order), _fijas(fijas)
 
@@ -584,6 +585,8 @@ class Api:
                 self._emit("wait", seconds=round(e.seconds), text=e.text)
             elif e.kind == "notice":
                 self._emit("notice", text=e.text)
+            elif e.kind == "match":  # qué vídeo se usa (▶, «Otra versión…», «Revisa esta»)
+                self._emit("match", index=e.index, **e.data)
 
         def job():
             try:
@@ -968,6 +971,139 @@ class Api:
         return {"ok": True, "path": str(path),
                 "message": f"Guardado en {path}. Al imprimir, elige «Tamaño real» o «100 %» "
                            "(no «Ajustar a la página»)."}
+
+    # ------------------------------------------------------------- sonido
+    def sonido(self):
+        """Ajustes de sonido: nivel de volumen con nombre, álbum, silencios, fundido e intros de videoclip."""
+        from . import sonido as so
+
+        s = self._settings
+        return {"volumen": s.volumen if s.volumen in so.NIVELES else "normal",
+                "niveles": [{"value": k, "name": n, "lufs": v} for k, (n, v) in so.NIVELES.items()],
+                "respetarAlbum": bool(s.respetar_album), "sinSilencios": bool(s.sin_silencios),
+                "fundido": bool(s.fundido), "quitarIntros": bool(s.quitar_intros), "normalize": bool(s.normalize)}
+
+    def guardar_sonido(self, data: dict):
+        """Se aplica la próxima vez que se preparen los discos (lo ya preparado no cambia)."""
+        from . import sonido as so
+
+        s, data = self._settings, data or {}
+        if data.get("volumen") in so.NIVELES:
+            s.volumen = data["volumen"]
+        for clave, attr in (("respetarAlbum", "respetar_album"), ("sinSilencios", "sin_silencios"),
+                            ("fundido", "fundido"), ("quitarIntros", "quitar_intros")):
+            if clave in data:
+                setattr(s, attr, bool(data[clave]))
+        s.save()
+        return self.sonido()
+
+    def _item(self, index) -> "cd.Item | None":
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return None
+        for d in (self._result.discs if self._result else []):
+            for it in d.items:
+                if it.index == index and Path(it.path).is_file():
+                    return it
+        return None
+
+    def preview(self, index, start=0, seconds=20):
+        """▶ Escuchar: un trozo del archivo YA convertido (lo que irá al CD) como data URL de MP3 ligero.
+
+        Es solo para oírlo en la app: no se guarda ni se graba (el archivo del disco no se toca).
+        """
+        import base64
+        import subprocess
+
+        from .config import NO_WINDOW
+
+        it = self._item(index)
+        if it is None:
+            return {"ok": False, "message": "Esa canción todavía no está preparada."}
+        try:
+            start, seconds = max(0.0, float(start or 0)), max(1.0, min(30.0, float(seconds or 20)))
+        except (TypeError, ValueError):
+            start, seconds = 0.0, 20.0
+        if it.seconds and start >= it.seconds - 1:
+            start = max(0.0, it.seconds - seconds)
+        try:
+            r = subprocess.run([downloader.ffmpeg(), "-hide_banner", "-loglevel", "error", "-ss", f"{start:.2f}",
+                                "-t", f"{seconds:.2f}", "-i", str(it.path), "-vn", "-ac", "2", "-c:a", "libmp3lame",
+                                "-b:a", "128k", "-f", "mp3", "pipe:1"], capture_output=True, timeout=60, **NO_WINDOW)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"ok": False, "message": f"No se pudo preparar el trozo para escucharlo: {exc}"}
+        if r.returncode != 0 or len(r.stdout) < 500:
+            return {"ok": False, "message": "No se pudo preparar el trozo para escucharlo."}
+        return {"ok": True, "url": "data:audio/mpeg;base64," + base64.b64encode(r.stdout).decode("ascii"),
+                "start": start, "seconds": min(seconds, max(1.0, (it.seconds or seconds) - start))}
+
+    def _matcher(self):
+        from . import core
+
+        if getattr(self, "_matcher_obj", None) is None:
+            self._matcher_obj = core.Matcher()
+        return self._matcher_obj
+
+    def alternatives(self, index):
+        """«Otra versión…»: versiones de YouTube Music para esa canción (duración, canal y puntuación)."""
+        from . import core
+        from .matcher import aviso_duracion, revisar
+
+        if not self._col:
+            return {"ok": False, "message": "Primero carga una lista."}
+        try:
+            index = int(index)
+            t = self._col.tracks[index - 1]
+        except (TypeError, ValueError, IndexError):
+            return {"ok": False, "message": "Esa canción no está en la lista."}
+        if index < 1 or t.unknown:
+            return {"ok": False, "message": "Esa canción no se puede buscar."}
+        actual = (core.JsonCache(core.cache_dir() / "coincidencias.json").get(core.track_key(t)) or {})
+        try:
+            opciones = list(self._matcher().ranked(t, limit=8))
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo buscar en YouTube Music: {exc}"}
+        if actual.get("video_id") and all(o.video_id != actual["video_id"] for o in opciones):
+            try:
+                opciones.insert(0, core.Match(**actual))
+            except TypeError:
+                pass
+        if not hasattr(self, "_alts") or self._alts is None:
+            self._alts = {}
+        self._alts[index] = {o.video_id: o for o in opciones}
+        return {"ok": True, "index": index, "title": t.title, "artist": t.artist, "seconds": round(t.duration_s),
+                "local": bool(t.local_path),
+                "options": [{"video_id": o.video_id, "title": o.title, "channel": ", ".join(o.artists),
+                             "duration": round(o.duration_s), "score": round(o.score, 3),
+                             "current": o.video_id == actual.get("video_id"),
+                             "aviso": aviso_duracion(t.duration_s, o.duration_s),
+                             "revisar": revisar(o), "thumbnail": o.thumbnail} for o in opciones]}
+
+    def choose_version(self, index, video_id: str):
+        """Usa otra versión para esa canción (se recuerda) y vuelve a preparar: solo esa se descarga y convierte."""
+        from dataclasses import replace
+
+        from . import core
+
+        if self._busy:
+            return {"ok": False, "message": "Espera a que termine lo que se está haciendo."}
+        try:
+            index = int(index)
+            elegida = (getattr(self, "_alts", None) or {}).get(index, {}).get(video_id)
+            t = self._col.tracks[index - 1] if self._col else None
+        except (TypeError, ValueError, IndexError):
+            elegida, t = None, None
+        if elegida is None or t is None:
+            return {"ok": False, "message": "Esa versión ya no está en la lista: vuelve a abrir «Otra versión…»."}
+        core.JsonCache(core.cache_dir() / "coincidencias.json").put(core.track_key(t),
+                                                                     replace(elegida, manual=True).__dict__)
+        if t.local_path:  # tenía un archivo propio: al elegir una versión de YouTube se deja de usar
+            t.local_path = ""
+            core.JsonCache(core.cache_dir() / core.PROPIOS).delete(core.track_key(t))
+        ok = self.start(list(getattr(self, "_excluded", None) or []))
+        return {"ok": bool(ok), "index": index,
+                "message": "" if ok else "No se pudo volver a preparar ahora. Pulsa «Reintentar»."}
 
     # ------------------------------------------------------------ escritorio
     def open_folder(self):

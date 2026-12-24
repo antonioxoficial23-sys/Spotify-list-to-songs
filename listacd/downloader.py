@@ -343,11 +343,12 @@ def measure_loudness(src: Path) -> tuple[float, float] | None:
     return float(i.group(1)), float(pk.group(1)) if "inf" not in pk.group(1) else -99.0
 
 
-def gain_for(loudness: tuple[float, float] | None) -> float:
+def gain_for(loudness: tuple[float, float] | None, target: float = TARGET_LUFS) -> float:
+    """Ganancia (dB) para llevar la canción a `target` LUFS sin que el pico pase de MAX_TRUE_PEAK."""
     if loudness is None:
         return 0.0
     lufs, peak = loudness
-    gain = TARGET_LUFS - lufs
+    gain = target - lufs
     gain = min(gain, MAX_TRUE_PEAK - peak)  # no provocar saturación
     return round(gain, 2)
 
@@ -364,9 +365,12 @@ def _soxr() -> bool:
     return _SOXR_OK
 
 
-def _filter_chains(gain_db: float, sample_fmt: str, dither: bool) -> list[str]:
-    """Cadenas de filtros de mejor a peor; se usa la primera que acepte este ffmpeg."""
-    vol = f"volume={gain_db}dB," if abs(gain_db) >= 0.05 else ""
+def _filter_chains(gain_db: float, sample_fmt: str, dither: bool, pre: str = "") -> list[str]:
+    """Cadenas de filtros de mejor a peor; se usa la primera que acepte este ffmpeg.
+
+    `pre` = recortes y fundidos (listacd.sonido), en la misma pasada: una sola conversión.
+    """
+    vol = (f"{pre}," if pre else "") + (f"volume={gain_db}dB," if abs(gain_db) >= 0.05 else "")
     fmt = f"aformat=sample_fmts={sample_fmt}:channel_layouts=stereo"
     dith = ":dither_method=triangular" if dither else ""
     chains = []
@@ -378,11 +382,11 @@ def _filter_chains(gain_db: float, sample_fmt: str, dither: bool) -> list[str]:
 
 
 def _convert(src: Path, dst: Path, gain_db: float, codec_args: list[str],
-             sample_fmt: str, dither: bool) -> Path:
+             sample_fmt: str, dither: bool, pre: str = "") -> Path:
     global LAST_FILTER
     tmp = dst.with_name(dst.stem + ".tmp" + dst.suffix)
     err = ""
-    for chain in _filter_chains(gain_db, sample_fmt, dither):
+    for chain in _filter_chains(gain_db, sample_fmt, dither, pre):
         cmd = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
                "-map", "0:a:0", "-vn", "-sn", "-map_metadata", "-1",
                "-af", chain, *codec_args, str(tmp)]
@@ -396,12 +400,12 @@ def _convert(src: Path, dst: Path, gain_db: float, codec_args: list[str],
     raise RuntimeError(f"ffmpeg falló: {err[-600:]}")
 
 
-def to_cd_wav(src: Path, dst: Path, gain_db: float = 0.0) -> Path:
+def to_cd_wav(src: Path, dst: Path, gain_db: float = 0.0, pre: str = "") -> Path:
     """WAV PCM 16 bits / 44,1 kHz / estéreo: exactamente el formato de un CD de audio."""
-    return _convert(src, dst, gain_db, ["-c:a", "pcm_s16le", "-f", "wav"], "s16", dither=True)
+    return _convert(src, dst, gain_db, ["-c:a", "pcm_s16le", "-f", "wav"], "s16", dither=True, pre=pre)
 
 
-def to_mp3(src: Path, dst: Path, gain_db: float = 0.0) -> Path:
+def to_mp3(src: Path, dst: Path, gain_db: float = 0.0, pre: str = "") -> Path:
     """MP3 320 kbps CBR a 44,1 kHz con el codificador LAME en su modo más preciso.
 
     CBR en lugar de VBR porque algunas radios de coche antiguas no llevan bien el VBR.
@@ -409,7 +413,7 @@ def to_mp3(src: Path, dst: Path, gain_db: float = 0.0) -> Path:
     return _convert(src, dst, gain_db,
                     ["-c:a", "libmp3lame", "-b:a", "320k", "-compression_level", "0",
                      "-id3v2_version", "0", "-f", "mp3"],
-                    "s16p|fltp|s16", dither=False)
+                    "s16p|fltp|s16", dither=False, pre=pre)
 
 
 def wav_duration(path: Path) -> float:

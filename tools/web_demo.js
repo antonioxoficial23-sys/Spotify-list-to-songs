@@ -7,6 +7,8 @@
 //          portapapeles (vacía con un enlace copiado), mezcla (dos listas mezcladas, con su origen),
 //          viaje (modo viaje de 1 h 30 aplicado), rellenar (canciones parecidas para el último CD),
 //          mover (2. Discos con «Cambiar canciones de CD» abierto)
+//          escuchar (grabar con «Escucha antes de grabar» abierto y canciones para revisar),
+//          versiones (diálogo «Otra versión…»), ajustes-sonido (Ajustes con la parte de sonido a la vista)
 // Con window.COV_IMGS = {fronts:[...], backs:[...]} (data URLs) se ven carátulas reales en vez de muestras.
 (() => {
   const state = new URLSearchParams(location.search).get("estado") || "vacia";
@@ -50,6 +52,17 @@
     return discs;
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sonido = { volumen: "normal", respetarAlbum: false, sinSilencios: true, fundido: false, quitarIntros: true, normalize: true };
+  // 0,2 s de silencio en WAV (el ▶ de la demo no necesita sonar)
+  const wavCorto = () => {
+    const n = 88200, b = new DataView(new ArrayBuffer(44 + n * 2));
+    const w = (o, t) => [...t].forEach((c, k) => b.setUint8(o + k, c.charCodeAt(0)));
+    w(0, "RIFF"); b.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true);
+    b.setUint16(22, 1, true); b.setUint32(24, 44100, true); b.setUint32(28, 88200, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true);
+    w(36, "data"); b.setUint32(40, n * 2, true);
+    let bin = ""; new Uint8Array(b.buffer).forEach((x) => { bin += String.fromCharCode(x); });
+    return "data:audio/wav;base64," + btoa(bin);
+  };
   let emitir = () => {}, demoCol = null;
   const muestra = (w, h, color, texto) => {
     const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -167,6 +180,20 @@
     clipboard_check: async () => (state === "portapapeles" || window.PORTAPAPELES
       ? { found: true, url: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", label: "Verano 2026", count: 0, kind: "lista" } : { found: false }),
     paste: async () => "", open_url: async () => {}, open_folder: async () => {}, choose_folder: async () => null,
+    // ---- sonido (listacd/sonido.py y webapp.Api.sonido/preview/alternatives/choose_version)
+    sonido: async () => ({ ...sonido, niveles: [{ value: "suave", name: "Suave" }, { value: "normal", name: "Normal" }, { value: "fuerte", name: "Fuerte para coche ruidoso" }] }),
+    guardar_sonido: async (d) => { Object.assign(sonido, d); return window.pywebview.api.sonido(); },
+    preview: async (i) => { window.DEMO_PREVIEW = i; return { ok: true, url: wavCorto(), start: 0, seconds: 20 }; },
+    alternatives: async (i) => {
+      const t = tracks[i - 1];
+      return { ok: true, index: i, title: t.title, artist: t.artist, seconds: t.seconds, local: false, options: [
+        { video_id: "vid1", title: `${t.title} (Official Music Video)`, channel: `${t.artist}VEVO`, duration: t.seconds + 72, score: 0.71, current: true,
+          aviso: "Este vídeo dura 1:12 más que la canción: puede tener intro o final de videoclip.", revisar: true },
+        { video_id: "vid2", title: t.title, channel: t.artist, duration: t.seconds + 1, score: 0.96, current: false, aviso: "", revisar: false },
+        { video_id: "vid3", title: `${t.title} (Live at Wembley)`, channel: t.artist, duration: t.seconds + 40, score: 0.58, current: false,
+          aviso: "Este vídeo dura 0:40 más que la canción: puede tener intro o final de videoclip.", revisar: true }] };
+    },
+    choose_version: async (i, v) => { window.DEMO_ELEGIDA = [i, v]; return { ok: true, index: i, message: "" }; },
   } };
   const pulsar = (sel) => document.querySelector(sel).click();
   window.LISTACD_DEMO = async (emit, S, render) => {
@@ -184,6 +211,10 @@
       return;
     }
     if (state === "ajustes") { setTimeout(() => pulsar("#open-settings"), 100); return; }
+    if (state === "ajustes-sonido") {
+      setTimeout(() => { pulsar("#open-settings"); setTimeout(() => document.getElementById("s-sonido").scrollIntoView(), 150); }, 100);
+      return;
+    }
     if (state === "cargando" || state === "error") {
       document.getElementById("url").value = url; pulsar("#load");
       if (state === "cargando") { await sleep(50); emit({ type: "load_progress", done: 37, total: 112 }); }
@@ -273,10 +304,22 @@
         failed: plan(ex).flatMap((d) => d.items).map((index) => ({ index, reason: "YouTube bloqueó la descarga (error 403).", blocked: true })) });
       return;
     }
-    // grabar, grabando, sin-grabadora, hecho
+    // grabar, grabando, sin-grabadora, hecho, escuchar, versiones
     const discs = plan([...ex, 4]);
+    // Qué vídeo se usa para cada canción: dos dudosas («Revisa esta»)
+    discs.flatMap((d) => d.items).forEach((i) => {
+      const t = tracks[i - 1], larga = i === 2, dudosa = i === 11;
+      emit({ type: "match", index: i, video_id: `v${i}`, title: t.title, artists: [t.artist], duration: t.seconds + (larga ? 70 : 0),
+        final: t.seconds - (i % 3), score: dudosa ? 0.62 : 0.95, manual: false,
+        aviso: larga ? "Este vídeo dura 1:10 más que la canción: puede tener intro o final de videoclip." : "", revisar: larga || dudosa });
+    });
     emit({ type: "job_done", cancelled: false, folder: "", discs, failed: [{ index: 4, reason: "YouTube bloqueó la descarga (error 403)." }] });
     await sleep(80);
+    if (state === "escuchar" || state === "versiones") {
+      const caja = document.getElementById("oir-caja"); caja.open = true; caja.scrollIntoView();
+      if (state === "versiones") { await window.otraVersion(2); }
+      return;
+    }
     S.burned.add(1); render();
     if (state === "hecho") { await sleep(80); emit({ type: "burn_done", disc: 2, more: false }); }
     if (state === "grabando") { S.busy = S.burning = true; S.burnDisc = 2; S.burnT0 = Date.now() - 190000; render(); emit({ type: "burn_progress", disc: 2, text: "Grabando la pista 4 de 6…", frac: 0.62 }); }

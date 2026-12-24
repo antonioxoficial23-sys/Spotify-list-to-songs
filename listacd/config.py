@@ -45,10 +45,16 @@ def cache_size() -> int:
     return sum(p.stat().st_size for p in cache_dir().glob("*") if p.is_file())
 
 
+# Se borran con la caché: qué vídeo es cada canción (si YouTube dio uno equivocado, «Vaciar» lo arregla)
+# y los tramos de SponsorBlock (la comunidad los va mejorando). El volumen medido y los archivos propios
+# que eligió el usuario se conservan.
+BORRAR_CON_CACHE = {"coincidencias.json", "sponsorblock.json"}
+
+
 def clear_cache() -> None:
-    """Borra los audios originales (no las coincidencias ni el volumen medido, que pesan poco)."""
+    """Borra los audios originales y las coincidencias (no el volumen medido ni los archivos propios)."""
     for p in cache_dir().glob("*"):
-        if p.is_file() and p.suffix != ".json":
+        if p.is_file() and (p.suffix != ".json" or p.name in BORRAR_CON_CACHE):
             try:
                 p.unlink()
             except OSError:
@@ -108,6 +114,11 @@ class Settings:
     cover_web: bool = True  # carátulas: buscar también imágenes en internet (DuckDuckGo/Bing)
     burn_speed: int = 0  # velocidad de grabación en sectores/s (CD: 1x = 75); 0 = la que elija la grabadora
     workers: int = 6  # canciones descargándose a la vez (la conversión usa los núcleos del PC)
+    volumen: str = "normal"  # nivel al igualar: "suave" | "normal" | "fuerte" (listacd.sonido.NIVELES)
+    respetar_album: bool = False  # misma ganancia para las canciones del mismo álbum
+    sin_silencios: bool = True  # recortar silencios largos al principio y al final de cada canción
+    fundido: bool = False  # fundido de salida corto al final de cada canción
+    quitar_intros: bool = True  # cortar intros/finales de videoclip (SponsorBlock «music_offtopic»)
     version: int = 0  # formato del archivo de ajustes
 
     @classmethod

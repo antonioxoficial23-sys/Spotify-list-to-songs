@@ -170,6 +170,7 @@
           <input type="checkbox" class="interr" role="switch" id="normalize" checked aria-describedby="vol-a">
           <span class="estado-int" aria-hidden="true" id="vol-e">Sí</span>
         </label>
+        <p class="sonido-res" id="sonido-res"><span id="sonido-res-t"></span> <button type="button" class="b l" id="sonido-cambiar">Cambiar el sonido</button></p>
         <div class="reparto" aria-labelledby="h-rep">
           <h2 id="h-rep">Así quedarán tus CD</h2>
           <div class="cds num" id="d-cds"></div>
@@ -214,6 +215,12 @@
         <div class="tipo-grab" id="tipo-grab"><span id="tipo-grab-t"></span>
           <button type="button" class="btn" id="otro-tipo"></button></div>
         <ol class="caja discos num" id="discos" aria-label="Discos"></ol>
+        <details class="caja oir" id="oir-caja">
+          <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg><span id="oir-t">Escucha antes de grabar</span></summary>
+          <p class="oir-ayuda">Pulsa ▶ para oír 20 segundos de cómo quedará en el CD. Si no es la versión que querías, pulsa «Otra versión…».</p>
+          <div id="oir-l"></div>
+          <audio id="oir-audio" preload="none" hidden></audio>
+        </details>
       </section>
 
       <section data-paso="nada" aria-labelledby="h-nada">
@@ -396,6 +403,20 @@
         <span class="ayuda" id="s-cookies-r" role="status"></span></p>
       <label class="casilla" id="s-cover-web-l"><input type="checkbox" id="s-cover-web">Buscar carátulas en internet</label>
       <p class="ayuda">Si no aparece la carátula original del disco, se buscan también imágenes en la web (DuckDuckGo y Bing).</p>
+      <fieldset class="sonido" id="s-sonido">
+        <legend>Sonido para el coche</legend>
+        <label class="f">Volumen al igualar
+          <select id="s-volumen"><option value="suave">Suave</option><option value="normal">Normal</option><option value="fuerte">Fuerte para coche ruidoso</option></select>
+        </label>
+        <p class="ayuda" id="s-volumen-a">El de casi todas las canciones de la radio.</p>
+        <label class="casilla"><input type="checkbox" id="s-album">Respetar el álbum</label>
+        <p class="ayuda">Las canciones del mismo disco llevan el mismo ajuste: la balada sigue sonando más bajita que el éxito, como en el disco original.</p>
+        <label class="casilla"><input type="checkbox" id="s-silencios">Sin silencios entre canciones</label>
+        <p class="ayuda">Quita los silencios largos del principio y del final. A veces cabe una canción más en cada CD.</p>
+        <label class="casilla s-sub"><input type="checkbox" id="s-fundido">Bajar el volumen poco a poco al final (2,5 s)</label>
+        <label class="casilla"><input type="checkbox" id="s-intros">Quitar las intros de los videoclips</label>
+        <p class="ayuda">Si la canción sale de un videoclip, corta la parte de película del principio o del final (datos de SponsorBlock). Sin internet, se graba entera.</p>
+      </fieldset>
       <details class="avanzado" id="s-avanzado">
         <summary><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3l4 4-4 4"/></svg>Avanzado</summary>
         <h3>Claves de Spotify (opcional)</h3>
@@ -438,6 +459,19 @@
       <dt><kbd>?</kbd></dt><dd>Ver estos atajos</dd>
     </dl>
     <div class="acciones"><button value="ok" class="b p">Entendido</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-versiones" aria-labelledby="v-h" aria-describedby="v-sub">
+  <form method="dialog" class="dlg dlg-versiones">
+    <h2 id="v-h">Otra versión</h2>
+    <p class="ayuda" id="v-sub"></p>
+    <div class="versiones" id="v-lista-op" role="radiogroup" aria-labelledby="v-h"></div>
+    <p class="ayuda" id="v-nota">Solo se vuelve a preparar esta canción; las demás se quedan como están.</p>
+    <div class="acciones">
+      <button value="cancel" class="b">Cancelar</button>
+      <button value="ok" class="b p" id="v-ok">Usar esta versión</button>
+    </div>
   </form>
 </dialog>
 

@@ -425,6 +425,58 @@ caso("Texto libre pegado con saltos de línea se carga entero", "vacia", async (
   await sleep(150);
   return pedido === "Queen - Bohemian Rhapsody\nEagles - Hotel California";
 });
+// ---- Sonido: escuchar antes de grabar, «Revisa esta», «Otra versión…» y Ajustes de sonido
+caso("Escuchar: «Revisa esta» en ámbar en las dudosas y la caja se abre sola", "grabar", async (p) => {
+  await sleep(200);
+  return p.evaluate(() => document.getElementById("oir-caja").open
+    && document.querySelectorAll("#oir-l .oir-f.revisa").length === 2
+    && /Revisa 2 canciones/.test(document.getElementById("oir-t").textContent)
+    && /dura 1:10 más/.test(document.querySelector("#oir-l .oir-f.revisa").textContent));
+});
+caso("Escuchar: ▶ pide el trozo de esa canción y se puede parar", "escuchar", async (p) => {
+  await sleep(200);
+  await p.click('[data-oir="1"]'); await sleep(250);
+  const sonando = await p.evaluate(() => window.DEMO_PREVIEW === 1 && S.oyendo === 1
+    && document.querySelector('[data-oir="1"]').getAttribute("aria-pressed") === "true"
+    && document.getElementById("oir-audio").src.startsWith("data:audio/"));
+  await p.click('[data-oir="1"]'); await sleep(150);
+  return sonando && (await p.evaluate(() => S.oyendo === 0 && document.activeElement.dataset.oir === "1"));
+});
+caso("Otra versión: muestra duración, canal y parecido, y prepara solo con otra elegida", "versiones", async (p) => {
+  await sleep(300);
+  const antes = await p.evaluate(() => document.getElementById("dlg-versiones").open && document.getElementById("v-ok").disabled
+    && document.querySelectorAll("#v-lista-op .ver").length === 3
+    && /La que se usa ahora/.test(document.querySelector("#v-lista-op .ver.actual").textContent)
+    && /1:12 más larga/.test(document.querySelector("#v-lista-op .ver.actual").textContent));
+  await p.click('#v-lista-op input[value="vid2"]'); await sleep(50);
+  const activo = await p.evaluate(() => !document.getElementById("v-ok").disabled);
+  await p.click("#v-ok"); await sleep(200);
+  return antes && activo && (await p.evaluate(() => JSON.stringify(window.DEMO_ELEGIDA) === '[2,"vid2"]'
+    && S.busy && estadoDiscos() === "preparando" && !document.getElementById("dlg-versiones").open));
+});
+caso("Otra versión: «Cancelar» no cambia nada", "versiones", async (p) => {
+  await sleep(300);
+  await p.click('#v-lista-op input[value="vid3"]');
+  await p.keyboard.press("Escape"); await sleep(150);
+  return p.evaluate(() => window.DEMO_ELEGIDA === undefined && estadoDiscos() === "grabar");
+});
+caso("Ajustes de sonido: nivel con nombre, álbum y resumen en «Elegir»", "elegir", async (p) => {
+  await sleep(200);
+  const antes = await p.textContent("#sonido-res-t");
+  await p.click("#sonido-cambiar"); await sleep(300);
+  const enfocado = await p.evaluate(() => document.activeElement.id === "s-volumen" && document.getElementById("s-silencios").checked);
+  await p.selectOption("#s-volumen", "fuerte");
+  const ayuda = await p.textContent("#s-volumen-a");
+  await p.check("#s-album"); await p.check("#s-fundido");
+  await p.click("#s-save"); await sleep(200);
+  const despues = await p.textContent("#sonido-res-t");
+  return /Volumen normal/.test(antes) && enfocado && /ruido de carretera/.test(ayuda)
+    && /Volumen fuerte para coche ruidoso, respetando cada álbum/.test(despues) && /final suave/.test(despues);
+});
+caso("Escuchar: no aparece mientras se prepara", "preparando", async (p) => {
+  await sleep(200);
+  return p.evaluate(() => !document.getElementById("oir-caja").checkVisibility());
+});
 
 (async () => {
   const browser = await chromium.launch();

@@ -16,19 +16,20 @@ y tokens en `DESIGN.md` (esta misma carpeta). Para ideas nuevas, combínala con 
 ## Tokens (variables CSS en `listacd/web/app.css`, nunca valores sueltos)
 | Token | Valor | Uso |
 |---|---|---|
-| `--mesa` | #DADFE3 | Fondo |
-| `--mesa-hondo` | #C9CFD5 | Fondo de controles agrupados |
-| `--papel` | #FCFCFA | Carátula y diálogos |
-| `--tinta` | #1F2733 | Texto principal |
-| `--lapiz` | #4A5361 | Texto secundario (≥ 4,5:1 sobre mesa, mesa-hondo y papel) |
-| `--rotulador` | #1E43C8 | Acción principal, selección, foco |
-| `--grabado` | #3B2F5C | Zona grabada del disco |
-| `--ok` / `--error` / `--aviso` | #22643A / #A8342A / #8A5E00 | Estados, siempre con texto |
-| `--borde` | #727B86 | Bordes de controles (≥ 3:1 sobre mesa) |
+| `--fondo` | #EEF1F4 | Fondo de la ventana y de las zonas de vista previa |
+| `--superficie` / `--hundido` / `--lateral` | #FFFFFF / #F6F8FA / #F3F5F7 | Contenido, hover, paneles laterales |
+| `--texto` / `--texto-2` / `--texto-3` | #1B222A / #4D5763 / #5E6874 | Texto principal, secundario (≥ 4,5:1 sobre fondo) |
+| `--acento` (+ `-hover`, `-pulsado`, `-suave`) | #0E6470 | Acción principal, selección, foco (3 px) |
+| `--grabado` | #3B2F5C | Zona grabada del CD-R |
+| `--aviso` / `--aviso-fondo` | #7A5200 / #FBF4E4 | Avisos y esperas, siempre con texto |
+| `--borde` | #78828D | Bordes de controles (≥ 3:1) |
+| `--tab-off` | #5E6874 | Pestaña o botón desactivado (con candado o borde discontinuo) |
 
-- Tipografía: Atkinson Hyperlegible Next para todo; Permanent Marker **solo** en el título del disco
-  y los números de los pasos vacíos. Escala 13/15/18/22/28 px. Cifras tabulares en duraciones.
-- Espaciado: 4/8/12/16/24/28 px. Radios: 4 (papel), 8 (campos), 10 (botones), 12 (grupos), 50 % (discos).
+- Tipografía: Segoe UI Variable Text para todo; Segoe UI Variable Display (700) en los títulos `h1`.
+  Cifras tabulares (`.num`) en duraciones y porcentajes.
+- Disco: `.cdr` con `--lleno` (hasta dónde llega la música) y `--grab` (lo grabado); es decorativo
+  (`aria-hidden`), el dato siempre va en texto.
+- Rejilla de cada pestaña: banda superior, zona principal + panel lateral, pie con la acción principal.
 
 ## Reglas
 - **Debe**: cada control tiene estados normal, hover, foco visible (contorno de 3 px `--rotulador`),

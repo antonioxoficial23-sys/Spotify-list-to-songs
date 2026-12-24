@@ -355,6 +355,38 @@ class Api:
         self._thread(job)
         return {"ok": True}
 
+    # ------------------------------------------------------ tus últimos CD
+    def history_list(self, limit: int = 8):
+        """Los últimos discos grabados (el más reciente primero) para «Tus últimos CD»."""
+        items = history.load()
+        out = []
+        for k in range(len(items) - 1, -1, -1):
+            e = items[k]
+            if not isinstance(e, dict) or not e.get("tracks"):
+                continue
+            out.append({"id": k, "name": e.get("name") or "CD sin nombre", "fecha": e.get("fecha", ""),
+                        "mode": "mp3" if e.get("mode") == "mp3" else "audio", "tracks": len(e["tracks"]),
+                        "seconds": round(sum(e.get("seconds") or []))})
+            if len(out) >= limit:
+                break
+        return out
+
+    def history_open(self, entry_id: int):
+        """Carga un disco del historial como lista, para volver a grabarlo o añadirle canciones."""
+        if self._busy:
+            return {"ok": False, "error": "Espera a que termine lo que se está haciendo."}
+        items = history.load()
+        try:
+            e = items[int(entry_id)]
+            tracks = [history.track_from_dict(t) for t in e["tracks"]]
+        except (IndexError, KeyError, TypeError, ValueError):
+            return {"ok": False, "error": "Ese disco ya no está en el historial."}
+        col = spotify.Collection(name=e.get("name") or "CD sin nombre", kind="playlist", tracks=tracks)
+        self._col, self._result = col, None
+        self._burned.clear()
+        self._send_collection(col, "", "")
+        return {"ok": True, "mode": "mp3" if e.get("mode") == "mp3" else "audio"}
+
     # ---------------------------------------------------------------- grabar
     def drives(self):
         if not burner.available():

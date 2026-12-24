@@ -806,3 +806,26 @@ def test_settings_has_discogs_token():
 
 def test_collection_upc_default():
     assert spotify.Collection(name="x", kind="album").upc == ""
+
+
+def test_history_list_and_open(fake_env, monkeypatch, config_tmp):
+    """«Tus últimos CD»: los discos grabados, del más reciente al más antiguo, y abrir uno lo carga."""
+    from listacd import webapp, history
+    col, s, _ = fake_env
+    monkeypatch.setattr(webapp.Settings, "load", classmethod(lambda cls: s))
+    api = webapp.Api()
+    assert api.history_list() == []
+    history.record("Verano", "audio", 1, col.tracks[:2], [200.0, 180.0])
+    history.record("Verano", "audio", 2, col.tracks[2:], [120.0])
+    history.record("Coche", "mp3", 1, col.tracks, [60.0, 60.0, 60.0])
+    lista = api.history_list()
+    assert [e["name"] for e in lista] == ["Coche", "Verano (Disco 2)", "Verano"]
+    assert lista[0]["mode"] == "mp3" and lista[0]["tracks"] == 3 and lista[0]["seconds"] == 180
+    assert lista[2]["tracks"] == 2 and lista[2]["fecha"]
+    assert api.history_open(lista[2]["id"])["ok"]
+    loaded = _esperar(api, "loaded")["collection"]
+    assert loaded["name"] == "Verano" and [t["title"] for t in loaded["tracks"]] == ["Canción Uno", "Canción Dos"]
+    assert api._col.tracks[0].spotify_id == "a1"
+    assert not api.history_open(99)["ok"]
+    api._busy = True
+    assert not api.history_open(lista[0]["id"])["ok"]

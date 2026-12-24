@@ -1,31 +1,37 @@
 ---
 name: ListaCD
-colors:
-  mesa: "#DADFE3"
-  mesa-hondo: "#C9CFD5"
-  papel: "#FCFCFA"
-  tinta: "#1F2733"
-  lapiz: "#4A5361"
-  rotulador: "#1E43C8"
+colors:            # tokens reales de listacd/web/app.css (docs/bocetos + extra.css)
+  fondo: "#EEF1F4"
+  superficie: "#FFFFFF"
+  hundido: "#F6F8FA"
+  lateral: "#F3F5F7"
+  linea: "#DCE1E6"
+  texto: "#1B222A"
+  texto-2: "#4D5763"
+  texto-3: "#5E6874"
+  acento: "#0E6470"
+  acento-suave: "#E2EFF0"
   grabado: "#3B2F5C"
-  ok: "#22643A"
-  error: "#A8342A"
-  aviso: "#8A5E00"
-  borde: "#727B86"
+  aviso: "#7A5200"
+  aviso-fondo: "#FBF4E4"
+  borde: "#78828D"
+  tab-off: "#5E6874"
 typography:
-  body: { fontFamily: "Atkinson Hyperlegible Next", sourceScale: "13/15/18/22/28" }
-  disc-title: { fontFamily: "Permanent Marker" }
-rounded: { papel: 4px, campo: 8px, boton: 10px, grupo: 12px }
-spacing: { sourceScale: "4/8/12/16/24/28" }
+  body: { fontFamily: "Segoe UI Variable Text", sourceScale: "13/14/15/16" }
+  titulo: { fontFamily: "Segoe UI Variable Display", sourceScale: "28/32/36/40", weight: 700 }
+rounded: { s: 4px, m: 6px, l: 8px, disco: 50% }
+spacing: { sourceScale: "4/8/12/16/24/32/56" }
+components:
+  cdr: "Disco CD-R (.cdr, --lleno y --grab 0..1; tamaños mini 40, medio 88, grande 180-300 px)"
 ---
 
 ## Resumen
 Un escritorio gris aluminio donde descansan un CD-R y la carátula de papel con la lista.
-Lo memorable es el disco: plateado, con el título a rotulador, y se oscurece del centro hacia
+Lo memorable es el disco (componente `.cdr`): plateado, con un anillo teal que marca hasta dónde llega la música, y se oscurece del centro hacia
 fuera al prepararse y grabarse, como un CD-R de verdad. Todo lo demás es sobrio.
 
 ## Por qué estos colores
-- El azul `rotulador` es el de un rotulador permanente: la acción principal «escribe» en el disco.
+- El teal `acento` marca la acción principal, la selección, el foco (3 px) y el borde de la música en el disco.
 - `grabado` imita el tono violeta oscuro de la zona ya grabada de un CD-R.
 - Fondo claro y frío en lugar del habitual casi negro de las apps de música: es una herramienta de
   escritorio a la luz del día, no un reproductor.

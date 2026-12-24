@@ -143,6 +143,8 @@ class Api:
 
         if not self._col:
             return {"ok": False, "message": "Primero carga una lista."}
+        if self._busy:
+            return {"ok": False, "message": "Espera a que termine lo que se está haciendo."}
         try:
             index = int(index)
         except (TypeError, ValueError):
@@ -155,7 +157,6 @@ class Api:
         if not path:
             t.local_path = ""
             propios.delete(key)
-            self._result = None
             return {"ok": True, "index": index, "name": ""}
         p = Path(path)
         if p.suffix.lower() not in core.LOCAL_EXTS:
@@ -163,8 +164,7 @@ class Api:
         if not p.is_file() or p.stat().st_size == 0:
             return {"ok": False, "message": "No se encuentra ese archivo (o está vacío)."}
         t.local_path = str(p)
-        propios.put(key, str(p))
-        self._result = None
+        propios.put(key, str(p))  # lo preparado sigue valiendo; se usará al pulsar «Reintentar»
         return {"ok": True, "index": index, "name": p.name}
 
     def choose_file(self, index: int):

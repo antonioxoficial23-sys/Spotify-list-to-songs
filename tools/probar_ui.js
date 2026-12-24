@@ -337,6 +337,80 @@ caso("Mapa de discos: cada tramo dice canción y duración, y «Casi vacío» ig
   return /Bohemian Rhapsody, Queen \(5:54\)/.test(tit) && lista === 1 && discos === 1;
 });
 
+// ------------------------------------------------------------ extras (extras.js)
+caso("Extras: un logro se ve con su pegatina y abre la vitrina", "logro", async (p) => {
+  await sleep(700);
+  const t = await p.textContent(".ex-toast");
+  await p.click(".ex-toast [data-ver-logros]"); await sleep(250);
+  const n = await p.$$eval("#ex-pegatinas li", (l) => l.length);
+  return /2 logros nuevos/.test(t) && /Primer CD, Maratón/.test(t) && n >= 10
+    && (await p.evaluate(() => document.getElementById("dlg-logros").open && document.activeElement.textContent === "Cerrar"));
+});
+caso("Extras: suena al grabar y se calla al apagar «Sonidos» en Ajustes", "hecho", async (p) => {
+  await sleep(300);
+  await p.evaluate(() => { EXTRAS.X.sonidos.length = 0; onEvent({ type: "burn_done", disc: 2, more: false }); });
+  const antes = await p.evaluate(() => EXTRAS.X.sonidos.slice());
+  await p.evaluate(() => { S.burned.clear(); });
+  await p.click("#open-settings"); await sleep(400);
+  const marcado = await p.isChecked("#ex-s-sonidos");
+  await p.uncheck("#ex-s-sonidos"); await p.click("#s-save"); await sleep(250);
+  await p.evaluate(() => { EXTRAS.X.sonidos.length = 0; onEvent({ type: "burn_done", disc: 1, more: true }); onEvent({ type: "load_error", message: "x" }); });
+  const despues = await p.evaluate(() => EXTRAS.X.sonidos.length);
+  return antes.includes("final") && marcado && despues === 0 && (await p.evaluate(() => window.__ex.ajustes.sonidos === false));
+});
+caso("Extras: «Tu año» se recorre con el teclado y guarda la imagen", "vacia", async (p) => {
+  await sleep(300);
+  await p.click("#ex-año-btn"); await sleep(250);
+  const n = await p.evaluate(() => EXTRAS.cartas(EXTRAS.X.resumen).length);
+  for (let k = 0; k < n + 2; k++) { await p.keyboard.press("ArrowRight"); await sleep(60); }
+  const final = await p.evaluate(() => document.getElementById("ex-carta").classList.contains("final")
+    && document.getElementById("ex-sig").hidden && document.activeElement.id === "ex-guardar");
+  await p.keyboard.press("Enter"); await sleep(300);
+  const ok = await p.evaluate(() => /^data:image\/png;base64,/.test(window.__ex.guardado || "")
+    && /Guardada en/.test(document.getElementById("ex-guardado").textContent) && !document.getElementById("ex-carpeta").hidden);
+  await p.keyboard.press("Escape"); await sleep(100);
+  return final && ok && (await p.evaluate(() => !document.getElementById("dlg-año").open));
+});
+caso("Extras: sin CD grabados no hay «Tu año» arriba y el resumen dice qué hacer", "año-vacio", async (p) => {
+  await sleep(700);
+  return p.evaluate(() => document.getElementById("ex-año-btn").hidden && document.getElementById("ex-hist-año").hidden
+    && /Aún no has grabado/.test(document.getElementById("ex-carta").textContent) && !!document.querySelector("[data-año-cerrar]"));
+});
+caso("Extras: cerrar mientras graba ofrece seguir en segundo plano", "cerrar", async (p) => {
+  await sleep(700);
+  const txt = await p.evaluate(() => document.getElementById("dlg-cerrar").open && document.getElementById("ex-c-t").textContent);
+  const peligro = await p.textContent("#ex-c-cerrar");
+  await p.click("#ex-c-fondo"); await sleep(150);
+  return /inservible/.test(txt) && /estropear/.test(peligro) && (await p.evaluate(() => window.__ex.segundoPlano === 1 && window.__ex.cerrar === 0));
+});
+caso("Extras: «Preparar más tarde» programa, se ve arriba y empieza solo", "elegir", async (p) => {
+  await sleep(300);
+  await p.click("#ex-luego"); await sleep(100);
+  await p.fill("#ex-l-hora", "02:30"); await p.uncheck("#ex-l-bandeja"); await p.click("#ex-l-ok"); await sleep(150);
+  await p.click("#m-ok"); await sleep(100);
+  const chip = await p.evaluate(() => !document.getElementById("ex-prog-chip").hidden && document.getElementById("ex-prog-chip").textContent);
+  const fuera = await p.evaluate(() => JSON.stringify(window.__ex.programa.excluded) === JSON.stringify(excluidas()));
+  await p.evaluate(() => onEvent({ type: "programa", estado: "empezado", excluded: excluidas() })); await sleep(100);
+  return /02:30/.test(chip) && fuera && (await p.evaluate(() => S.busy && estadoDiscos() === "preparando" && document.getElementById("ex-prog-chip").hidden));
+});
+caso("Extras: «Preparar más tarde» con otra lista se anula", "programado", async (p) => {
+  await sleep(800);
+  const activo = await p.evaluate(() => document.getElementById("dlg-luego").open && !document.getElementById("ex-l-activo").hidden);
+  await p.click("#ex-l-acc-activo .b.p"); await sleep(100);
+  await p.evaluate(() => onEvent({ type: "loaded", collection: { ...S.col } })); await sleep(150);
+  return activo && (await p.evaluate(() => !window.__ex.programa.activo && document.getElementById("ex-prog-chip").hidden));
+});
+caso("Extras: el título con el progreso de preparar llega a la ventana de Windows", "preparando", async (p) => {
+  await sleep(400);
+  const t = await p.evaluate(() => window.__ex.titulos[window.__ex.titulos.length - 1] || "");
+  return /^\d+ % preparando \(11 de \d+\), ListaCD$/.test(t);
+});
+caso("Extras: sin confeti si se pide menos movimiento", "hecho", async (p) => {
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.evaluate(() => onEvent({ type: "logros", nuevos: [{ id: "buho", titulo: "Búho", texto: "x", sello: "☾" }] })); await sleep(80);
+  return p.evaluate(() => !EXTRAS.X.confeti && /Búho/.test(document.querySelector(".ex-toast").textContent));
+});
+
 (async () => {
   const browser = await chromium.launch();
   let fallos = 0;

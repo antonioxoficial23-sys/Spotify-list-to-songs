@@ -690,7 +690,7 @@ function render() {
 function tituloVentana() {
   const est = S.col ? estadoDiscos() : "";
   document.title = S.burning ? `${Math.round(S.burnFrac * 100)} % grabando el CD ${S.burnDisc}, ListaCD`
-    : est === "preparando" ? `${S.done} de ${S.total || "?"} preparadas, ListaCD`
+    : est === "preparando" ? `${S.total ? `${Math.round((S.done / S.total) * 100)} % ` : ""}preparando (${S.done} de ${S.total || "?"}), ListaCD`
     : est === "hecho" ? "CD listos, ListaCD" : "ListaCD";
 }
 function pintar() {
@@ -759,6 +759,10 @@ async function readDisc(paraCaratula = false) {
 async function prepare() {
   const fuera = excluidas();
   if (!(await S.api.start(fuera))) return;
+  empezoPreparar(fuera);
+}
+// También la llama extras.js cuando empieza sola una preparación programada («Preparar más tarde»)
+function empezoPreparar(fuera) {
   S.busy = true; S.prepared = false; S.status = {}; S.errors = {}; S.failed = []; S.burned.clear(); S.esperaHasta = 0;
   S.t0 = Date.now(); S.done = 0; S.total = S.col.tracks.length - fuera.length;
   S.avisoPrep = ""; S.esperaTxt = ""; renderEspera();
@@ -989,6 +993,7 @@ function onEvent(e) {
       S.busy = S.burning = false; render();
       tell(`No se pudo grabar el CD ${e.disc}`, e.message); break;
   }
+  if (window.EXTRAS) window.EXTRAS.evento(e);  // sonidos, logros, bandeja (extras.js)
 }
 async function pump() {
   try { for (const e of await S.api.poll()) onEvent(e); } catch (err) { console.error(err); }

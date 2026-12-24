@@ -985,11 +985,12 @@ class Api(ExtrasMixin):
         return self.cover_add_image(lado, "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode())
 
     def cover_google(self, lado: str, artist: str = "", title: str = ""):
-        """Abre Google Imágenes para buscar a mano la portada o la contraportada."""
+        """«Buscar en internet»: abre DuckDuckGo Imágenes para buscar a mano la portada o la contraportada."""
         from urllib.parse import quote_plus
 
         que = "contraportada" if lado == "back" else "portada"
-        self.open_url("https://www.google.com/search?tbm=isch&q=" + quote_plus(f"{artist} {title} {que} CD".strip()))
+        q = quote_plus(f"{artist} {title} {que} CD".strip())
+        self.open_url(f"https://duckduckgo.com/?q={q}&iax=images&ia=images")
 
     def cover_pdf(self, front_i: int = 0, back_i: int = 0):
         o = self._cover

@@ -813,10 +813,10 @@ h1{font-family:var(--f-titulo)}
 .dlg .ver .ahora-et{color:var(--acento)!important;font-weight:600}
 .dlg .ver .par.dudosa{color:var(--aviso)!important;font-weight:600}
 /* ---- Carátula: galería de estilos, IA y etiqueta del disco (ronda 2, agente F) ---- */
-#v-caratula .cov-estilos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 12px}
-#v-caratula .cov-estilo{display:flex;flex-direction:column;gap:4px;padding:4px;border:2px solid transparent;border-radius:var(--r-m);background:var(--fondo);cursor:pointer;font:inherit;font-size:12px;color:var(--texto);text-align:center}
-#v-caratula .cov-estilo img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;display:block;box-shadow:0 1px 3px rgba(0,0,0,.18)}
-#v-caratula .cov-estilo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#v-caratula .cov-estilos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0 12px}
+#v-caratula .cov-estilo{display:flex;flex-direction:row;align-items:center;gap:8px;padding:4px 8px 4px 4px;text-align:left;border:2px solid transparent;border-radius:var(--r-m);background:var(--fondo);cursor:pointer;font:inherit;font-size:13px;color:var(--texto)}
+#v-caratula .cov-estilo img{width:44px;flex:none;aspect-ratio:1;object-fit:cover;border-radius:4px;display:block;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+#v-caratula .cov-estilo span{min-width:0;line-height:1.25;overflow-wrap:anywhere}
 #v-caratula .cov-estilo:hover{border-color:var(--linea-fuerte)}
 #v-caratula .cov-estilo[aria-checked=true]{border-color:var(--acento);font-weight:600}
 #v-caratula .cov-estilo:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
@@ -865,3 +865,6 @@ h1{font-family:var(--f-titulo)}
   #v-lista .lista > *{max-width:1240px}
   #v-discos .cuerpo{grid-template-columns:minmax(0,1fr) 360px}
 }
+
+/* Con la galería de estilos, la delantera se elige solo ahí (sin un segundo carrusel debajo) */
+#v-caratula:has(#cov-estilos:not([hidden])) #cov-front .flechas{visibility:hidden}

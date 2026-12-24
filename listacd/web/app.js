@@ -113,12 +113,21 @@ function cambiaLista() { S.prepared = false; S.burned.clear(); S.failed = []; re
 // --------------------------------------------------------------- pestañas
 const puedeDiscos = () => !!S.col && !S.cargando && (S.discos.length > 0 || S.prepared || S.busy);
 const PESTAÑAS = ["lista", "discos", "caratula"];
-function irA(p) {
+// teclado = se llegó con las flechas o Ctrl+1/2/3: el foco va a la pestaña. Con el ratón la pestaña ya lo
+// tiene; desde otro botón («Imprimir la carátula», «Personalizar») va al título de la vista, sin caja de foco.
+function irA(p, teclado = false) {
   if (p === "discos" && !puedeDiscos()) return;
   S.pestaña = p;
   if (p === "caratula") entrarCaratula();
   render();
-  $(`tab-${p}`).focus();
+  if (teclado) $(`tab-${p}`).focus();
+  else if (document.activeElement !== $(`tab-${p}`)) enfocarVista(p);
+}
+function enfocarVista(p) {
+  const v = $(`v-${p}`), h = [...v.querySelectorAll("h1")].find((x) => x.offsetParent !== null && !x.isContentEditable);
+  const destino = h || v;
+  if (!destino.hasAttribute("tabindex")) destino.tabIndex = -1;
+  destino.focus({ preventScroll: true });
 }
 
 // ============================================================== 1. LISTA
@@ -1331,7 +1340,7 @@ async function start() {
   document.addEventListener("keydown", (ev) => {
     if (document.querySelector("dialog[open]")) return;
     const k = { 1: "lista", 2: "discos", 3: "caratula" }[ev.key];
-    if (k && (ev.ctrlKey || ev.metaKey) && !ev.altKey) { ev.preventDefault(); irA(k); return; }
+    if (k && (ev.ctrlKey || ev.metaKey) && !ev.altKey) { ev.preventDefault(); irA(k, true); return; }
     if (ev.key === "?" && !ev.target.closest("input, textarea, select, [contenteditable=plaintext-only]")) { ev.preventDefault(); $("dlg-atajos").showModal(); }
   });
   $("atajos").addEventListener("click", () => $("dlg-atajos").showModal());
@@ -1342,7 +1351,7 @@ async function start() {
     if (!ev.target.matches(".tab") || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
     const libres = PESTAÑAS.filter((p) => p !== "discos" || puedeDiscos());
     const k = libres.indexOf(S.pestaña), paso = ev.key === "ArrowRight" ? 1 : -1;
-    irA(libres[(k + paso + libres.length) % libres.length]);
+    irA(libres[(k + paso + libres.length) % libres.length], true);
   });
   enlazarLista(); enlazarDiscos(); enlazarCaratula(); enlazarRobustez(); enlazarListas(); enlazarSonido(); enlazarEtiqueta();
   $("s-ia-web").addEventListener("click", () => {

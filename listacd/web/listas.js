@@ -227,7 +227,7 @@ function enlazarViaje() {
   };
   $("viaje-deshacer").addEventListener("click", quitarViaje);
   $("etq-viaje-x").addEventListener("click", () => {
-    const p = quitarViaje(); if (p) p.then(() => { avisar("Modo viaje quitado: vuelven a estar marcadas las de antes."); $("titulo").focus(); });
+    const p = quitarViaje(); if (p) p.then(() => { avisar("Modo viaje quitado: vuelven a estar marcadas las de antes."); enfocarVista("lista"); });
   });
 }
 
@@ -290,7 +290,7 @@ async function quitarUltimo() {
   await cambiaLista();
   avisar(`Quitadas ${canc(LISTAS.quitadasCoche.length)}: todo cabe en ${S.discos.length} CD. Siguen abajo, en «No se grabarán», por si quieres marcar alguna.`);
   resaltar(LISTAS.quitadasCoche);
-  $("titulo").focus();
+  enfocarVista("lista");
 }
 function enlazarRellenar() {
   $("rell-buscar").addEventListener("click", buscarParecidas);

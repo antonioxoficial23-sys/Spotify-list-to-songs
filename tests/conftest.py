@@ -13,3 +13,11 @@ def _descargas_sin_esperas(monkeypatch):
     downloader.SESION_ILEGIBLE.clear()
     yield
     downloader.SESION_ILEGIBLE.clear()
+
+
+@pytest.fixture(autouse=True)
+def _logros_aparte(tmp_path, monkeypatch):
+    """Los logros (extras) se guardan en una carpeta temporal, no en la del usuario."""
+    from listacd import logros
+
+    monkeypatch.setattr(logros, "config_dir", lambda: tmp_path)

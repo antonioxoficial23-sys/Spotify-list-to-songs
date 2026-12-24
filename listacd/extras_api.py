@@ -236,7 +236,8 @@ class ExtrasMixin:
         self.programa_cancelar()
         t = threading.Timer(max(0.0, (cuando - datetime.now()).total_seconds()), self._programa_disparar)
         t.daemon = True
-        self._programa = {"hora": cuando.strftime("%H:%M"), "cuando": cuando, "excluded": list(excluded or []), "order": order, "fijas": fijas, "timer": t}
+        self._programa = {"hora": cuando.strftime("%H:%M"), "cuando": cuando, "excluded": list(excluded or []), "order": order, "fijas": fijas, "timer": t,
+                         "col": self._col}  # atado a ESTA lista: si cambia, se anula
         t.start()
         self._despierto.activar(True)
         self._extras_evento("programa")
@@ -250,9 +251,18 @@ class ExtrasMixin:
                 self._despierto.activar(False)
         return {"ok": True}
 
+    def _lista_cambiada(self):
+        """Lo llaman los sitios que cambian `self._col`: lo programado era para la lista anterior."""
+        if getattr(self, "_programa", None):
+            self.programa_cancelar()
+
     def _programa_disparar(self):
         p, self._programa = self._programa, None
         if not p:
+            return
+        if p.get("col") is not None and p["col"] is not self._col:
+            self._despierto.activar(self._busy or self._segundo_plano)
+            self._emit("programa", estado="anulado", excluded=p["excluded"])
             return
         ok = bool(self.start(p["excluded"], p.get("order"), p.get("fijas")))
         self._emit("programa", estado="empezado" if ok else "fallo", excluded=p["excluded"])

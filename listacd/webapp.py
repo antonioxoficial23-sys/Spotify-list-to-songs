@@ -298,6 +298,7 @@ class Api(ExtrasMixin):
                     note = f"Se han añadido {added} canciones" + (
                         f" ({skipped} ya estaban)." if skipped else ".")
                 self._col, self._result = col, None
+                self._lista_cambiada()
                 self._burned.clear()
                 self._send_collection(col, warn, note)
             except Exception as exc:
@@ -686,6 +687,7 @@ class Api(ExtrasMixin):
                     note += (" Para añadir canciones, pulsa «Añadir» con otra lista. Se grabará todo junto "
                              "en un CD nuevo (o en este mismo, si es un CD-RW).")
                 self._col, self._result = col, None
+                self._lista_cambiada()
                 self._burned.clear()
                 self._send_collection(col, "", note)
             except Exception as exc:
@@ -720,6 +722,7 @@ class Api(ExtrasMixin):
             return {"ok": False, "error": "Ese disco ya no está en el historial."}
         col = spotify.Collection(name=g["name"], kind="playlist", tracks=tracks)
         self._col, self._result = col, None
+        self._lista_cambiada()
         self._burned.clear()
         self._send_collection(col, "", "")
         return {"ok": True, "mode": g["mode"]}

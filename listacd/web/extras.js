@@ -366,6 +366,7 @@
       case "programa":
         X.programa = { activo: false }; pintarPrograma();
         if (e.estado === "empezado") { if (S.col) empezoPreparar(e.excluded || []); }
+        else if (e.estado === "anulado") tell("Se anuló lo programado", "Cambiaste de lista, así que no se ha preparado nada. Prográmalo otra vez si quieres.");
         else tell("No se pudo empezar a preparar", "Algo lo impidió a la hora programada. Pulsa «Preparar» para hacerlo ahora.");
         break;
     }

@@ -220,3 +220,31 @@ def test_descarga_fallida_se_anota(monkeypatch, tmp_path):
     with pytest.raises(downloader.DownloadFailed):
         downloader.download_original(m, tmp_path)
     assert anotadas == [False]
+
+
+# ------------------------------------------------------------- 3. «Preparar más tarde» atado a su lista
+from tests.test_extras import api, datos, _t  # noqa: E402,F401  (fixtures)
+
+
+def test_programa_no_se_dispara_sobre_otra_lista(api, monkeypatch):
+    from listacd import spotify, webapp
+    api._col = spotify.Collection(name="L", kind="playlist", tracks=[_t("A", "X")])
+    llamadas = []
+    monkeypatch.setattr(webapp.Api, "start", lambda self, ex, order=None, fijas=None: llamadas.append(ex) or True)
+    assert api.programar("03:00", [1])["ok"]
+    api._col = spotify.Collection(name="Otra", kind="playlist", tracks=[_t("B", "Y")])  # cambiada sin avisar
+    api._programa_disparar()
+    assert llamadas == []
+    ev = [e for e in api.poll() if e["type"] == "programa"]
+    assert ev and ev[-1]["estado"] == "anulado"
+
+
+def test_cargar_otra_cosa_anula_lo_programado(api, monkeypatch):
+    from listacd import history, spotify, webapp
+    api._col = spotify.Collection(name="L", kind="playlist", tracks=[_t("A", "X")])
+    monkeypatch.setattr(webapp.Api, "start", lambda self, *a, **k: True)
+    assert api.programar("03:00", [])["ok"]
+    monkeypatch.setattr(history, "grupo", lambda i: {"name": "Viejo", "mode": "audio", "discos": {
+        1: {"tracks": [{"title": "Z", "artists": ["W"], "duration_ms": 1000}]}}})
+    assert api.history_open("x")["ok"]
+    assert not api.programa_info()["activo"]
